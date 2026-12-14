@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Primal Bond</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- Title screen -->
+<div id="title" class="screen">
+  <div class="title-box">
+    <h1>PRIMAL BOND</h1>
+    <p class="subtitle" data-i18n="subtitle"></p>
+    <button id="btn-new" class="big" data-i18n="newGame"></button>
+    <button id="btn-continue" class="big" data-i18n="continue"></button>
+    <div class="lang-row">
+      <button class="lang" data-lang="en">English</button>
+      <button class="lang" data-lang="fr">Français</button>
+    </div>
+    <p class="hint" data-i18n="controlsHint"></p>
+  </div>
+</div>
+
+<!-- Character creator -->
+<div id="creator" class="screen hidden">
+  <div class="panel creator-panel">
+    <h2 data-i18n="createTitle"></h2>
+    <label data-i18n="name"></label>
+    <input id="cc-name" maxlength="14" value="Ren">
+    <label data-i18n="gender"></label>
+    <div class="opts" id="cc-gender"></div>
+    <label data-i18n="skin"></label>
+    <div class="opts swatches" id="cc-skin"></div>
+    <label data-i18n="hairStyle"></label>
+    <div class="opts" id="cc-hair"></div>
+    <label data-i18n="hairColor"></label>
+    <div class="opts swatches" id="cc-haircolor"></div>
+    <label data-i18n="outfit"></label>
+    <div class="opts swatches" id="cc-outfit"></div>
+    <button id="cc-done" class="big" data-i18n="begin"></button>
+  </div>
+</div>
+
+<!-- Starter choice -->
+<div id="starter" class="screen hidden">
+  <div class="panel starter-panel">
+    <h2 data-i18n="chooseStarter"></h2>
+    <div id="starter-cards"></div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="objective"></div>
+  <div id="party"></div>
+  <div id="enemy-bar" class="hidden">
+    <div class="ename"></div>
+    <div class="bar"><div class="fill hp"></div></div>
+    <div class="calm-tag hidden" data-i18n="calmTag"></div>
+  </div>
+  <div id="tether"><span data-i18n="tether"></span><div class="bar"><div class="fill"></div></div></div>
+  <div id="moves"></div>
+  <div id="prompt" class="hidden"></div>
+  <div id="toast"></div>
+  <button id="btn-menu" class="icon-btn">☰</button>
+</div>
+
+<!-- Mobile controls -->
+<div id="touch" class="hidden">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="tbuttons">
+    <button data-k="1">1</button><button data-k="2">2</button>
+    <button data-k="3">3</button><button data-k="4">4</button>
+    <button data-k="dodge" class="wide" data-i18n="dodgeBtn"></button>
+    <button data-k="back" class="wide" data-i18n="backBtn"></button>
+    <button data-k="tether" data-i18n="tetherBtn"></button>
+    <button data-k="echo" data-i18n="echoBtn"></button>
+    <button data-k="act" class="wide accent">E</button>
+  </div>
+</div>
+
+<!-- Dialogue -->
+<div id="dialogue" class="hidden">
+  <div class="speaker"></div>
+  <div class="text"></div>
+  <div class="choices"></div>
+  <div class="next">▼</div>
+</div>
+
+<!-- Resonance minigame -->
+<div id="resonance" class="hidden">
+  <div class="res-title" data-i18n="resonance"></div>
+  <div class="res-ring-wrap"><div class="res-target"></div><div class="res-ring"></div></div>
+  <div class="res-pips"></div>
+  <div class="res-hint" data-i18n="resonanceHint"></div>
+</div>
+
+<!-- Menu -->
+<div id="menu" class="screen hidden">
+  <div class="panel">
+    <h2 data-i18n="menu"></h2>
+    <div id="menu-party"></div>
+    <div class="lang-row">
+      <button class="lang" data-lang="en">English</button>
+      <button class="lang" data-lang="fr">Français</button>
+    </div>
+    <button id="menu-save" class="big" data-i18n="save"></button>
+    <button id="menu-close" class="big" data-i18n="close"></button>
+  </div>
+</div>
+
+<div id="fade"></div>
+<div id="loading">Loading…</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

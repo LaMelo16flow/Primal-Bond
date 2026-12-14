@@ -1,0 +1,168 @@
+// Primal Bond — dialogue, toasts, HUD, Resonance minigame
+import { t } from './i18n.js';
+import { SPECIES, MOVES, TYPES, statsFor, kinName as kn, kinMoves } from './data.js';
+import { getLang } from './i18n.js';
+
+const $ = id => document.getElementById(id);
+let busy = false;
+export const isBusy = () => busy;
+
+// ---------- dialogue ----------
+export function say(speaker, lines, choices = null) {
+  return new Promise(resolve => {
+    busy = true;
+    const box = $('dialogue'), sp = box.querySelector('.speaker'), tx = box.querySelector('.text'), ch = box.querySelector('.choices'), nx = box.querySelector('.next');
+    box.classList.remove('hidden');
+    sp.textContent = speaker; sp.style.display = speaker ? '' : 'none';
+    let i = 0, typing = null, full = '';
+    const showLine = () => {
+      full = lines[i]; tx.textContent = ''; ch.innerHTML = ''; nx.style.display = '';
+      let n = 0; clearInterval(typing);
+      typing = setInterval(() => { n += 2; tx.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); typing = null; maybeChoices(); } }, 18);
+    };
+    const maybeChoices = () => {
+      if (i === lines.length - 1 && choices) {
+        nx.style.display = 'none';
+        choices.forEach((c, k) => {
+          const b = document.createElement('button'); b.textContent = c;
+          b.onclick = e => { e.stopPropagation(); finish(k); };
+          ch.appendChild(b);
+        });
+      }
+    };
+    const advance = () => {
+      if (typing) { clearInterval(typing); typing = null; tx.textContent = full; maybeChoices(); return; }
+      if (i === lines.length - 1 && choices) return;
+      i++;
+      if (i >= lines.length) finish(-1); else showLine();
+    };
+    const onKey = e => {
+      if (['Space', 'KeyE', 'Enter'].includes(e.code)) { e.preventDefault(); advance(); }
+      if (choices && i === lines.length - 1 && !typing) { const k = parseInt(e.key) - 1; if (k >= 0 && k < choices.length) finish(k); }
+    };
+    const onClick = () => advance();
+    function finish(k) {
+      clearInterval(typing);
+      removeEventListener('keydown', onKey, true); box.removeEventListener('click', onClick);
+      box.classList.add('hidden');
+      setTimeout(() => { busy = false; resolve(k); }, 120);
+    }
+    addEventListener('keydown', onKey, true); box.addEventListener('click', onClick);
+    showLine();
+  });
+}
+
+// ---------- toast ----------
+let toastT = null;
+export function toast(msg, ms = 1800) {
+  const el = $('toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+export function floatText(x, y, text, eff = false, color = null) {
+  const d = document.createElement('div');
+  d.className = 'dmg' + (eff ? ' eff' : ''); d.textContent = text;
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  if (color) d.style.color = color;
+  document.body.appendChild(d); setTimeout(() => d.remove(), 900);
+}
+
+export function objective(text) { $('objective').textContent = text; $('objective').style.display = text ? '' : 'none'; }
+export function prompt(text) { const p = $('prompt'); if (text) { p.textContent = text; p.classList.remove('hidden'); } else p.classList.add('hidden'); }
+
+// ---------- HUD ----------
+export function kinName(k) { return kn(k); }
+export function renderParty(state) {
+  const el = $('party');
+  const card = (k, role) => {
+    const mx = statsFor(k.species, k.level, k.stage || 0, k.path || null).maxHp, pct = Math.max(0, k.hp / mx * 100);
+    return `<div class="pmem ${role === 'partner' ? 'active' : ''} ${k.hp <= 0 ? 'fainted' : ''}">
+      <div class="row"><b>${role === 'echo' ? '◇ ' : '★ '}${kinName(k)}</b><span>${t('lv')} ${k.level}</span></div>
+      ${role === 'echo' ? `<div class="bar"><div class="fill" id="echo-cd" style="width:100%;background:#9ff0ff"></div></div><small style="opacity:.7">${t('echoKey')}</small>` : `<div class="bar"><div class="fill hp ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>`}</div>`;
+  };
+  const p = state.party[state.active];
+  let ei = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active);
+  el.innerHTML = (p ? card(p, 'partner') : '') + (ei >= 0 ? card(state.party[ei], 'echo') : '') +
+    `<div class="pmem" style="width:auto">◆ ${t('shards')}: ${state.shards || 0}</div>`;
+}
+export function setEchoCd(frac) { const e = $('echo-cd'); if (e) e.style.width = (1 - frac) * 100 + '%'; }
+export function renderMoves(kin) {
+  const el = $('moves');
+  if (!kin) { el.innerHTML = ''; return; }
+  const L = getLang();
+  el.innerHTML = kinMoves(kin).map((m, i) => {
+    const mv = MOVES[m];
+    const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
+    if (tb) { tb.classList.add('mv'); tb.innerHTML = `${i + 1}<br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
+    return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
+  }).join('');
+}
+export function updateCooldowns(kin, cds) {
+  if (!kin) return;
+  kinMoves(kin).forEach((m, i) => {
+    const el = $('cd' + i); if (!el) return;
+    el.style.height = Math.max(0, (cds[m] || 0) / MOVES[m].cd * 100) + '%';
+    const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
+    if (tb) tb.classList.toggle('cool', (cds[m] || 0) > 0);
+  });
+}
+export function setTether(v) {
+  $('tether').querySelector('.fill').style.width = v + '%';
+  $('tether').classList.toggle('full', v >= 100);
+}
+export function enemyBar(w) {
+  const el = $('enemy-bar');
+  if (!w) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.querySelector('.ename').textContent = (w.hollow ? '☾ ' : '') + SPECIES[w.species].name + '  ' + t('lv') + ' ' + w.level;
+  el.querySelector('.fill').style.width = Math.max(0, w.hp / w.maxHp * 100) + '%';
+  el.querySelector('.calm-tag').classList.toggle('hidden', w.state !== 'calm');
+  el.querySelector('.calm-tag').textContent = w.hollow ? t('calmPurify') : t('calmTag');
+}
+
+// ---------- Resonance minigame ----------
+// rings: number of rings; need: hits needed; tol: pixel tolerance
+export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
+  return new Promise(resolve => {
+    busy = true;
+    const el = $('resonance'), ring = el.querySelector('.res-ring'), pips = el.querySelector('.res-pips');
+    el.classList.remove('hidden');
+    pips.innerHTML = Array.from({ length: rings }, () => '<span>○</span>').join('');
+    let idx = 0, hits = 0, start = performance.now(), raf, locked = false;
+    const TARGET = 90, MAX = 240;
+    const size = () => MAX - (MAX * (performance.now() - start)) / dur;
+    const mark = ok => {
+      pips.children[idx].textContent = ok ? '✦' : '✕';
+      pips.children[idx].style.color = ok ? '#ffd36e' : '#ff6a5a';
+      if (ok) hits++;
+      idx++; locked = true;
+      setTimeout(() => {
+        locked = false;
+        if (idx >= rings || hits >= need || rings - idx + hits < need) return done();
+        start = performance.now();
+      }, 350);
+    };
+    const tick = () => {
+      if (!locked) {
+        const s = size();
+        if (s <= 0) mark(false);
+        ring.style.width = ring.style.height = Math.max(0, s) + 'px';
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const tap = e => {
+      if (e.type === 'keydown') { if (!['Space', 'KeyE', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopPropagation(); }
+      if (locked) return;
+      mark(Math.abs(size() - TARGET) <= tol);
+    };
+    function done() {
+      cancelAnimationFrame(raf);
+      removeEventListener('keydown', tap, true); el.removeEventListener('pointerdown', tap);
+      setTimeout(() => { el.classList.add('hidden'); busy = false; resolve(hits >= need); }, 300);
+    }
+    addEventListener('keydown', tap, true); el.addEventListener('pointerdown', tap);
+    tick();
+  });
+}
+
+export function fade(on) { $('fade').classList.toggle('on', on); return new Promise(r => setTimeout(r, 650)); }

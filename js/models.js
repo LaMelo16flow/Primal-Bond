@@ -1,0 +1,414 @@
+// Primal Bond — procedural anime cel-shaded models (low poly, runs on weak hardware)
+import * as THREE from 'three';
+import { LINEAGES, SPECIES } from './data.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ---------- Blender-made Kin (models/<species>.glb) ----------
+const KIN_GLB = {};
+export async function loadKinModels() {
+  const loader = new GLTFLoader();
+  await Promise.all(Object.keys(SPECIES).map(id => new Promise(res => {
+    loader.load(`models/${id}.glb`, g => { KIN_GLB[id] = g.scene; res(); }, undefined, () => res()); // missing: code-built fallback
+  })));
+}
+function fromGlb(species) {
+  const src = KIN_GLB[species]; if (!src) return null;
+  const g = src.clone(true);
+  const parts = { legs: [], wings: [], segs: [] };
+  const meshes = [];
+  g.traverse(o => {
+    const n = o.name || '';
+    if (n === 'head') parts.head = o;
+    else if (n === 'tail') parts.tail = o;
+    else if (n === 'orbit') parts.orbit = o;
+    else if (/^leg_\d/.test(n)) parts.legs.push(o);
+    else if (/^wing_/.test(n)) { o.userData.side = n.startsWith('wing_L') ? -1 : 1; parts.wings.push(o); }
+    else if (/^seg_\d/.test(n)) parts.segs.push(o);
+    if (o.isMesh) meshes.push(o);
+  });
+  for (const o of meshes) {
+    const mn = (o.material && o.material.name) || '';
+    const hex = '#' + o.material.color.getHexString();
+    const isGlow = mn.startsWith('glow');
+    o.material = isGlow ? toon(hex, new THREE.Color(hex).multiplyScalar(0.75).getHex(), 1.0) : toon(hex);
+    if (/wingskin|maskplate/.test(o.name)) { o.material = o.material.clone(); o.material.side = THREE.DoubleSide; }
+    o.castShadow = true;
+    if (!isGlow && !/wingskin|maskplate|eye/.test(o.name)) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
+  }
+  const wrap = new THREE.Group(); wrap.add(g);
+  if (species === 'umbrisk') parts.flyer = true;
+  if (species === 'solvyrm') parts.serpent = true;
+  if (!parts.legs.length) delete parts.legs;
+  if (!parts.wings.length) delete parts.wings;
+  wrap.userData.parts = parts;
+  return wrap;
+}
+
+let gradientMap = null;
+function grad() {
+  if (gradientMap) return gradientMap;
+  const data = new Uint8Array([70, 70, 70, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
+  gradientMap = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
+  gradientMap.needsUpdate = true;
+  return gradientMap;
+}
+const matCache = new Map();
+export function toon(color, emissive = 0x000000, emissiveIntensity = 1) {
+  const key = color + '|' + emissive + '|' + emissiveIntensity;
+  if (matCache.has(key)) return matCache.get(key);
+  const m = new THREE.MeshToonMaterial({ color, gradientMap: grad(), emissive, emissiveIntensity });
+  matCache.set(key, m);
+  return m;
+}
+const outlineMat = new THREE.ShaderMaterial({
+  uniforms: { thickness: { value: 0.025 } },
+  vertexShader: `uniform float thickness; void main(){ vec3 p = position + normal * thickness; gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }`,
+  fragmentShader: `void main(){ gl_FragColor = vec4(0.09,0.05,0.16,1.0); }`,
+  side: THREE.BackSide,
+});
+// mesh with ink outline
+export function inked(geo, mat, outline = true) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  if (outline) { const o = new THREE.Mesh(geo, outlineMat); o.raycast = () => {}; m.add(o); }
+  return m;
+}
+function at(obj, x, y, z) { obj.position.set(x, y, z); return obj; }
+
+const G = {
+  sphere: (r, w = 18, h = 12, ...rest) => new THREE.SphereGeometry(r, w, h, ...rest),
+  cap: (r, l) => new THREE.CapsuleGeometry(r, l, 4, 10),
+  cone: (r, h, s = 8) => new THREE.ConeGeometry(r, h, s),
+  box: (x, y, z) => new THREE.BoxGeometry(x, y, z),
+  cyl: (a, b, h, s = 10) => new THREE.CylinderGeometry(a, b, h, s),
+};
+
+// Anime eye: dark outline, colored iris, pupil and two shine dots. Tagged for blinking.
+function eye(white = true, size = 0.07, iris = '#3a2a6a') {
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(G.sphere(size, 14, 10), toon('#1a1030'));
+  rim.scale.set(0.82, 1.18, 0.45); g.add(rim);
+  const ir = new THREE.Mesh(G.sphere(size * 0.78, 14, 10), toon(iris, iris, 0.35));
+  ir.scale.set(0.8, 1.15, 0.4); ir.position.z = size * 0.12; ir.position.y = -size * 0.08; g.add(ir);
+  const pu = new THREE.Mesh(G.sphere(size * 0.38, 10, 8), toon('#0d0820'));
+  pu.scale.set(0.8, 1.1, 0.4); pu.position.set(0, -size * 0.1, size * 0.22); g.add(pu);
+  if (white) {
+    const wm = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const hl = new THREE.Mesh(G.sphere(size * 0.3, 8, 6), wm); hl.position.set(size * 0.25, size * 0.38, size * 0.3); g.add(hl);
+    const hl2 = new THREE.Mesh(G.sphere(size * 0.14, 6, 4), wm); hl2.position.set(-size * 0.22, -size * 0.4, size * 0.3); g.add(hl2);
+  }
+  g.userData.eye = true;
+  return g;
+}
+function blush(parent, x, y, z, r = 0.05) {
+  for (const s of [-1, 1]) {
+    const b = new THREE.Mesh(G.sphere(r, 10, 6), new THREE.MeshBasicMaterial({ color: 0xff7f9a, transparent: true, opacity: 0.55 }));
+    b.scale.set(1.3, 0.6, 0.3); b.position.set(x * s, y, z); parent.add(b);
+  }
+}
+// Collect eyes of a model and return a blink updater
+function blinker(root) {
+  const eyes = []; root.traverse(o => { if (o.userData && o.userData.eye) eyes.push(o); });
+  let next = 1 + Math.random() * 3, t = -1;
+  return dt => {
+    next -= dt;
+    if (next <= 0 && t < 0) { t = 0; next = 2 + Math.random() * 4; }
+    if (t >= 0) { t += dt; const k = t < 0.07 ? 1 - t / 0.07 : t < 0.14 ? (t - 0.07) / 0.07 : 1; eyes.forEach(e => (e.scale.y = Math.max(0.08, k))); if (t >= 0.14) t = -1; }
+  };
+}
+
+// ---------- Humans ----------
+export const SKINS = ['#ffe0c4', '#f1c09a', '#d79a6c', '#a86b43', '#7a4a2a', '#4d2e1c'];
+export const HAIRCOLORS = ['#2a1d1a', '#6b3b1f', '#d9a441', '#e8e2d6', '#c43b3b', '#3b6fd1', '#7f4ad9'];
+export const OUTFITS = ['#e8573c', '#3c8ce8', '#3fae5a', '#f2b632', '#8a4fd1', '#2d2d3a'];
+
+export function buildHuman(look = {}) {
+  const L = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
+  const root = new THREE.Group();
+  const body = new THREE.Group(); root.add(body);
+  const skin = toon(L.skin), cloth = toon(L.outfit), pants = toon(L.helmet ? '#3a3a44' : '#2f3550'), hairM = toon(L.hairColor), shoe = toon('#3a2418');
+  const girl = L.gender === 'girl';
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = at(new THREE.Group(), 0.12 * s, 0.78, 0);
+    const leg = at(inked(G.cap(0.085, 0.5), pants), 0, -0.33, 0); hip.add(leg);
+    const foot = at(inked(G.box(0.14, 0.09, 0.24), shoe), 0, -0.68, 0.04); hip.add(foot);
+    body.add(hip); legs.push(hip);
+  }
+  const torso = at(inked(G.cap(girl ? 0.2 : 0.23, 0.36), cloth), 0, 1.05, 0);
+  torso.scale.set(1, 1, 0.75); body.add(torso);
+  if (girl) { const skirt = at(inked(G.cone(0.3, 0.32, 10), cloth), 0, 0.82, 0); body.add(skirt); }
+  if (L.elder) { const shawl = at(inked(G.cone(0.36, 0.35, 10), toon('#6d4fa0')), 0, 1.22, 0); body.add(shawl); }
+  if (L.helmet) { const plate = at(inked(G.box(0.5, 0.35, 0.36), toon('#55596b')), 0, 1.14, 0); body.add(plate); }
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const sh = at(new THREE.Group(), (girl ? 0.25 : 0.29) * s, 1.27, 0);
+    const arm = at(inked(G.cap(0.065, 0.36), cloth), 0, -0.22, 0); sh.add(arm);
+    const hand = at(inked(G.sphere(0.07, 8, 6), skin), 0, -0.47, 0); sh.add(hand);
+    body.add(sh); arms.push(sh);
+  }
+  const headG = at(new THREE.Group(), 0, 1.6, 0); body.add(headG);
+  const head = inked(G.sphere(0.25), skin); head.scale.set(1, 1.05, 0.95); headG.add(head);
+  for (const s of [-1, 1]) { const e = at(eye(true, 0.06, L.eyeColor || '#5a3a2a'), 0.09 * s, -0.01, 0.21); headG.add(e); }
+  blush(headG, 0.14, -0.08, 0.2, 0.04);
+  const mouth = at(new THREE.Mesh(G.box(0.06, 0.012, 0.01), toon('#7a2a2a')), 0, -0.12, 0.235); headG.add(mouth);
+  if (L.elder) { const glasses = at(new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12), toon('#c9a64a')), 0.09, 0, 0.23); headG.add(glasses); const g2 = glasses.clone(); g2.position.x = -0.09; headG.add(g2); }
+  if (L.helmet) {
+    const h = at(inked(G.sphere(0.29, 14, 10), toon('#55596b')), 0, 0.05, -0.02); h.scale.set(1, 0.95, 1); headG.add(h);
+    const visor = at(new THREE.Mesh(G.box(0.36, 0.08, 0.1), toon('#ff3b3b', 0xff2020, 0.9)), 0, 0.02, 0.24); headG.add(visor);
+  } else {
+    const capH = at(inked(G.sphere(0.27, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM), 0, 0.04, -0.02);
+    headG.add(capH);
+    // anime bangs: small cones hanging over the forehead
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 0.085;
+      const bang = at(inked(G.cone(0.065, 0.2, 5), hairM), x, 0.13 - Math.abs(i - 2) * 0.015, 0.2 - Math.abs(i - 2) * 0.03);
+      bang.rotation.set(Math.PI - 0.5, 0, x * 1.5); headG.add(bang);
+    }
+    if (L.hair === 'long') {
+      const back = at(inked(G.cap(0.2, 0.42), hairM), 0, -0.25, -0.12); back.scale.set(1.2, 1, 0.6); headG.add(back);
+    } else if (L.hair === 'spiky') {
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const sp = at(inked(G.cone(0.08, 0.26, 5), hairM), Math.cos(a) * 0.15, 0.2, Math.sin(a) * 0.15 - 0.03);
+        sp.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9); headG.add(sp);
+      }
+    } else if (L.hair === 'bun') {
+      const bun = at(inked(G.sphere(0.12, 10, 8), hairM), 0, 0.12, -0.26); headG.add(bun);
+    } else {
+      const back = at(inked(G.sphere(0.25, 12, 8), hairM), 0, -0.02, -0.07); back.scale.set(1.05, 0.9, 0.95); headG.add(back);
+    }
+  }
+  root.scale.setScalar(L.scale * (L.elder ? 0.93 : 1));
+  let phase = 0;
+  const blink = blinker(root);
+  root.userData.anim = (dt, speed) => {
+    blink(dt);
+    const moving = speed > 0.3;
+    phase += dt * (moving ? 6 + speed * 0.9 : 2);
+    const sw = moving ? Math.min(1, speed / 6) * 0.8 : 0;
+    legs[0].rotation.x = Math.sin(phase) * sw; legs[1].rotation.x = -Math.sin(phase) * sw;
+    arms[0].rotation.x = -Math.sin(phase) * sw * 0.8; arms[1].rotation.x = Math.sin(phase) * sw * 0.8;
+    body.position.y = moving ? Math.abs(Math.sin(phase)) * 0.05 : Math.sin(phase) * 0.008;
+    headG.rotation.z = moving ? 0 : Math.sin(phase * 0.5) * 0.03;
+  };
+  return root;
+}
+
+// ---------- Kin: Primal fragments ----------
+// Stone and crystal bodies, glowing rune seams, mask faces. Built from simple shapes so they run on any phone.
+
+const glowMat = (lin, k = 1.3) => toon(LINEAGES[lin].color, LINEAGES[lin].glow, k);
+function shard(r, h, mat, sides = 4) { const m = inked(new THREE.ConeGeometry(r, h, sides), mat); return m; }
+function crystal(r, mat, stretch = 1.6) { const m = inked(new THREE.OctahedronGeometry(r, 0), mat); m.scale.y = stretch; return m; }
+function seam(parent, w, h, d, x, y, z, mat, rz = 0, ry = 0) { const m = at(new THREE.Mesh(G.box(w, h, d), mat), x, y, z); m.rotation.set(0, ry, rz); parent.add(m); return m; }
+// Mask face: a carved plate with two glowing slits
+function mask(parent, w, h, x, y, z, plateColor, lin, tilt = 0.25) {
+  const g = at(new THREE.Group(), x, y, z);
+  const plate = inked(new THREE.CylinderGeometry(w / 2, w / 2 * 0.75, 0.05, 6), toon(plateColor));
+  plate.rotation.x = Math.PI / 2; plate.scale.z = h / w; g.add(plate);
+  for (const s of [-1, 1]) { const e = at(new THREE.Mesh(G.box(w * 0.28, h * 0.09, 0.03), glowMat(lin, 1.8)), s * w * 0.2, h * 0.06, 0.03); e.rotation.z = -tilt * s; g.add(e); }
+  const mark = at(new THREE.Mesh(G.box(0.012, h * 0.3, 0.02), glowMat(lin, 1.2)), 0, -h * 0.2, 0.03); g.add(mark);
+  parent.add(g); return g;
+}
+function orbitRing(parent, n, radius, y, mat, size = 0.06, stretch = 1.8) {
+  const o = at(new THREE.Group(), 0, y, 0);
+  for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; const c = at(crystal(size, mat, stretch), Math.cos(a) * radius, Math.sin(i * 1.7) * 0.06, Math.sin(a) * radius); o.add(c); }
+  parent.add(o); return o;
+}
+
+const BUILDERS = {
+  kharnling() { // forge hound
+    const g = new THREE.Group(); const stone = toon('#34303a'), plate = toon('#4a4450'), glow = glowMat('forge');
+    const body = at(inked(new THREE.DodecahedronGeometry(0.32, 0), stone), 0, 0.5, 0); body.scale.set(0.95, 0.85, 1.45); g.add(body);
+    for (let i = 0; i < 3; i++) { const p = at(inked(G.box(0.34 - i * 0.04, 0.07, 0.2), plate), 0, 0.76 - i * 0.02, 0.18 - i * 0.2); p.rotation.x = 0.25; g.add(p); }
+    for (const s of [-1, 1]) { seam(g, 0.02, 0.03, 0.62, 0.29 * s, 0.5, 0, glow); seam(g, 0.02, 0.16, 0.02, 0.27 * s, 0.42, 0.2, glow, 0.5 * s); }
+    const head = at(new THREE.Group(), 0, 0.72, 0.48); g.add(head);
+    const skull = inked(G.box(0.32, 0.26, 0.3), stone); head.add(skull);
+    const snout = at(inked(G.box(0.2, 0.14, 0.22), plate), 0, -0.05, 0.2); head.add(snout);
+    mask(head, 0.3, 0.2, 0, 0.04, 0.16, '#e8dcc8', 'forge');
+    for (const s of [-1, 1]) { const ear = at(shard(0.07, 0.24, stone, 3), 0.12 * s, 0.2, -0.06); ear.rotation.z = -0.3 * s; head.add(ear); }
+    const jaw = at(new THREE.Mesh(G.box(0.16, 0.02, 0.02), glow), 0, -0.12, 0.31); head.add(jaw);
+    const legs = [];
+    for (const [x, z] of [[-0.17, 0.28], [0.17, 0.28], [-0.17, -0.3], [0.17, -0.3]]) { const l = at(inked(G.box(0.1, 0.32, 0.12), plate), x, 0.18, z); g.add(l); legs.push(l); }
+    const orbit = orbitRing(g, 5, 0.3, 0.92, glow, 0.045); orbit.position.z = 0.32;
+    const tail = at(new THREE.Group(), 0, 0.6, -0.5); g.add(tail);
+    for (let i = 0; i < 3; i++) tail.add(at(crystal(0.06 - i * 0.012, i === 2 ? glow : plate), 0, i * 0.1, -i * 0.1));
+    g.userData.parts = { head, legs, tail, orbit };
+    return g;
+  },
+  solvyrm() { // dawn serpent
+    const g = new THREE.Group(); const gold = toon('#efd99a'), pale = toon('#fff4d6'), glow = glowMat('dawn');
+    const segs = [];
+    for (let i = 0; i < 7; i++) {
+      const r = 0.2 - i * 0.018;
+      const sgm = at(inked(new THREE.IcosahedronGeometry(r, 0), i % 2 ? pale : gold), 0, 0.22 + Math.max(0, 3 - i) * 0.12, 0.3 - i * 0.2);
+      g.add(sgm); segs.push(sgm);
+      if (i < 6) seam(g, 0.16 - i * 0.015, 0.02, 0.02, 0, sgm.position.y, sgm.position.z - 0.1, glow);
+    }
+    const tip = at(crystal(0.06, glow, 2.4), 0, 0.22, -1.1); tip.rotation.x = Math.PI / 2; g.add(tip);
+    const head = at(new THREE.Group(), 0, 0.78, 0.48); g.add(head);
+    head.add(inked(new THREE.IcosahedronGeometry(0.2, 0), gold));
+    const disc = at(inked(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 12), toon('#f6c64a')), 0, 0.02, 0.12); disc.rotation.x = Math.PI / 2; head.add(disc);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const ray = at(shard(0.03, 0.12, glow, 3), Math.cos(a) * 0.27, Math.sin(a) * 0.27 + 0.02, 0.12); ray.rotation.z = a - Math.PI / 2; head.add(ray); }
+    mask(head, 0.24, 0.17, 0, 0.0, 0.15, '#fff4d6', 'dawn', 0.1);
+    const halo = at(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 6, 24), glow), 0, 0.32, -0.02); halo.rotation.x = Math.PI / 2; head.add(halo);
+    g.userData.parts = { head, segs, orbit: null, serpent: true };
+    return g;
+  },
+  umbrisk() { // grief moth
+    const g = new THREE.Group(); const ash = toon('#3b3442'), pale = toon('#cfc6d6'), glow = glowMat('grief');
+    const body = at(crystal(0.16, ash, 2.2), 0, 0.95, 0); body.rotation.x = Math.PI / 2.4; g.add(body);
+    const head = at(new THREE.Group(), 0, 1.08, 0.26); g.add(head);
+    head.add(inked(new THREE.IcosahedronGeometry(0.13, 0), ash));
+    mask(head, 0.2, 0.18, 0, 0, 0.1, '#d8d0dc', 'grief', 0.45);
+    for (const s of [-1, 1]) { const an = at(shard(0.02, 0.24, pale, 3), 0.07 * s, 0.2, 0.0); an.rotation.set(-0.3, 0, -0.35 * s); head.add(an); }
+    const wings = [];
+    for (const s of [-1, 1]) for (const [up, sz] of [[1, 1], [-1, 0.65]]) {
+      const w = at(new THREE.Group(), 0.06 * s, 0.98 + up * 0.04, 0); g.add(w);
+      const wm = at(new THREE.Mesh(new THREE.CircleGeometry(0.38 * sz, 5), new THREE.MeshToonMaterial({ color: '#2c2634', gradientMap: grad(), side: THREE.DoubleSide })), 0.3 * sz * s, 0.16 * up * sz, -0.05); wm.rotation.z = up * 0.5 * s; w.add(wm);
+      const rim = at(new THREE.Mesh(new THREE.RingGeometry(0.34 * sz, 0.38 * sz, 5), new THREE.MeshBasicMaterial({ color: 0x150f1c, side: THREE.DoubleSide })), 0.3 * sz * s, 0.16 * up * sz, -0.045); rim.rotation.z = up * 0.5 * s; w.add(rim);
+      for (const zz of [-0.04, -0.06]) { const eyeSpot = at(new THREE.Mesh(new THREE.RingGeometry(0.05 * sz, 0.09 * sz, 12), new THREE.MeshBasicMaterial({ color: 0xc08aff, side: THREE.DoubleSide })), 0.32 * sz * s, 0.16 * up * sz, zz); w.add(eyeSpot); }
+      w.userData.side = s; wings.push(w);
+    }
+    const orbit = orbitRing(g, 6, 0.45, 0.8, toon('#6a6070'), 0.025, 1);
+    g.userData.parts = { head, wings, orbit, flyer: true, moth: true };
+    return g;
+  },
+  vaelynx() { // storm lynx
+    const g = new THREE.Group(); const slate = toon('#5a6272'), dark = toon('#3c4250'), glow = glowMat('storm');
+    const body = at(inked(new THREE.DodecahedronGeometry(0.3, 0), slate), 0, 0.5, 0); body.scale.set(0.85, 0.8, 1.5); g.add(body);
+    for (const s of [-1, 1]) { seam(g, 0.02, 0.2, 0.02, 0.24 * s, 0.52, 0.1, glow, 0.7 * s); seam(g, 0.02, 0.2, 0.02, 0.25 * s, 0.5, -0.12, glow, -0.6 * s); }
+    const head = at(new THREE.Group(), 0, 0.74, 0.44); g.add(head);
+    head.add(inked(new THREE.DodecahedronGeometry(0.17, 0), slate));
+    mask(head, 0.24, 0.18, 0, 0, 0.13, '#2c3240', 'storm', 0.4);
+    for (const s of [-1, 1]) { const ear = at(shard(0.06, 0.26, dark, 3), 0.1 * s, 0.2, -0.02); ear.rotation.z = -0.2 * s; head.add(ear); head.add(at(crystal(0.025, glow, 2), 0.12 * s, 0.36, -0.02)); }
+    const legs = [];
+    for (const [x, z] of [[-0.15, 0.28], [0.15, 0.28], [-0.15, -0.3], [0.15, -0.3]]) { const l = at(inked(G.cap(0.055, 0.24), dark), x, 0.18, z); g.add(l); legs.push(l); }
+    const orbit = orbitRing(g, 4, 0.48, 0.7, toon('#cfe0ff', 0x6aa8ff, 0.5), 0.05, 3);
+    const tail = at(new THREE.Group(), 0, 0.6, -0.48); g.add(tail);
+    const tl = inked(G.cap(0.05, 0.3), slate); tl.rotation.x = -0.9; tail.add(tl);
+    tail.add(at(crystal(0.05, glow, 2), 0, 0.15, -0.2));
+    g.userData.parts = { head, legs, tail, orbit };
+    return g;
+  },
+  thalossk() { // coral-ruin crab
+    const g = new THREE.Group(); const coral = toon('#d9776a'), stone = toon('#d8d0c0'), glow = glowMat('tide'), shellC = toon('#b85a58');
+    const shell = at(inked(new THREE.DodecahedronGeometry(0.38, 0), shellC), 0, 0.5, -0.08); shell.scale.set(1.1, 0.8, 1); g.add(shell);
+    const pillar = at(inked(G.cyl(0.07, 0.08, 0.36, 6), stone), 0.1, 0.92, -0.1); pillar.rotation.z = 0.15; g.add(pillar);
+    const broken = at(inked(G.box(0.18, 0.06, 0.18), stone), 0.13, 1.1, -0.1); broken.rotation.z = 0.3; g.add(broken);
+    for (let i = 0; i < 4; i++) { const c = at(crystal(0.05, glow, 1.6), Math.cos(i * 1.6) * 0.3, 0.68, Math.sin(i * 1.6) * 0.25 - 0.08); g.add(c); }
+    seam(g, 0.5, 0.02, 0.02, 0, 0.42, 0.22, glow);
+    const head = at(new THREE.Group(), 0, 0.36, 0.3); g.add(head);
+    head.add(inked(G.box(0.3, 0.14, 0.12), coral));
+    for (const s of [-1, 1]) { head.add(at(inked(G.cyl(0.02, 0.02, 0.18, 5), coral), 0.1 * s, 0.14, 0)); head.add(at(new THREE.Mesh(G.sphere(0.035, 8, 6), glowMat('tide', 1.8)), 0.1 * s, 0.24, 0)); }
+    const legs = [];
+    for (const s of [-1, 1]) {
+      const claw = at(new THREE.Group(), 0.3 * s, 0.3, 0.32); g.add(claw);
+      claw.add(at(inked(new THREE.DodecahedronGeometry(s > 0 ? 0.13 : 0.1, 0), coral), 0, 0, 0.05));
+      const pin = at(shard(0.05, 0.18, coral, 4), 0.03 * s, 0.07, 0.17); pin.rotation.x = 1.3; claw.add(pin);
+      legs.push(claw);
+      for (let i = 0; i < 2; i++) { const l = at(inked(G.box(0.26, 0.04, 0.04), shellC), 0.34 * s, 0.14, -0.05 - i * 0.18); l.rotation.z = 0.6 * s; g.add(l); }
+    }
+    g.userData.parts = { head, legs, claws: true, orbit: null };
+    return g;
+  },
+  fawnroot() { // bark-and-jade fawn
+    const g = new THREE.Group(); const bark = toon('#6b4a32'), light = toon('#a6805a'), glow = glowMat('bloom');
+    const body = at(inked(new THREE.DodecahedronGeometry(0.27, 0), bark), 0, 0.62, 0); body.scale.set(0.8, 0.8, 1.35); g.add(body);
+    for (let i = 0; i < 4; i++) g.add(at(crystal(0.05, glow, 2), (i % 2 ? 0.08 : -0.08), 0.85, 0.2 - i * 0.14));
+    const head = at(new THREE.Group(), 0, 0.92, 0.36); g.add(head);
+    head.add(inked(new THREE.DodecahedronGeometry(0.15, 0), bark));
+    mask(head, 0.2, 0.17, 0, 0, 0.12, '#cdb48c', 'bloom', 0.15);
+    for (const s of [-1, 1]) {
+      const ear = at(shard(0.05, 0.18, light, 3), 0.14 * s, 0.06, -0.04); ear.rotation.z = -1.1 * s; head.add(ear);
+      const ant = at(new THREE.Group(), 0.06 * s, 0.16, -0.02); head.add(ant);
+      const a1 = shard(0.025, 0.22, glow, 4); a1.rotation.z = -0.3 * s; a1.position.y = 0.1; ant.add(a1);
+      const a2 = at(shard(0.02, 0.12, glow, 4), 0.06 * s, 0.14, 0); a2.rotation.z = -0.9 * s; ant.add(a2);
+    }
+    const legs = [];
+    for (const [x, z] of [[-0.12, 0.22], [0.12, 0.22], [-0.12, -0.24], [0.12, -0.24]]) { const l = at(inked(G.cap(0.03, 0.36), light), x, 0.24, z); g.add(l); legs.push(l); }
+    const tail = at(shard(0.06, 0.16, glow, 4), 0, 0.72, -0.38); tail.rotation.x = -2; g.add(tail);
+    g.userData.parts = { head, legs, tail, orbit: null };
+    return g;
+  },
+};
+
+// Awakening look: Calm adds a crystal halo and wings, Fury adds spikes and horns.
+function addAwakening(g, species, stage, path) {
+  if (!stage) return;
+  const lin = SPECIES[species].type, glow = glowMat(lin, 1.5 + stage * 0.3);
+  const box = new THREE.Box3().setFromObject(g); const top = box.max.y, zBack = box.min.z, zFront = box.max.z;
+  const P = g.userData.parts;
+  if (path === 'calm') {
+    P.calmOrbit = orbitRing(g, stage === 1 ? 4 : 7, 0.65, top * 0.6, toon('#ffffff', LINEAGES[lin].glow, 0.9), 0.06, 2.2);
+    if (stage === 2) {
+      for (const s of [-1, 1]) { const w = at(new THREE.Group(), 0.15 * s, top * 0.75, 0); for (let i = 0; i < 4; i++) { const c = at(crystal(0.055, glow, 2.8), (0.12 + i * 0.1) * s, i * 0.05, -i * 0.04); c.rotation.z = (0.9 + i * 0.15) * -s; w.add(c); } g.add(w); }
+      const halo = at(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 6, 28), glow), 0, top + 0.18, (zFront + zBack) / 2 + 0.2); halo.rotation.x = Math.PI / 2; g.add(halo);
+    }
+  } else {
+    const n = stage === 1 ? 3 : 5, spine = top * (P.flyer ? 0.85 : 0.72);
+    for (let i = 0; i < n; i++) { const z = zFront * 0.3 - (i / n) * (zFront - zBack) * 0.55; const sp = at(shard(0.045, 0.14 + stage * 0.05 - i * 0.015, glow, 4), 0, spine, z); sp.rotation.x = -1.0; g.add(sp); }
+    for (const sd of [-1, 1]) { const flank = at(shard(0.035, 0.12 + stage * 0.04, glow, 4), 0.2 * sd, spine * 0.85, 0); flank.rotation.set(0, 0, -1.1 * sd); g.add(flank); }
+    if (stage === 2 && P.head) for (const s of [-1, 1]) { const h = at(shard(0.05, 0.32, toon('#2a2228'), 4), 0.12 * s, 0.25, 0); h.rotation.set(-0.6, 0, -0.5 * s); P.head.add(h); P.head.add(at(crystal(0.03, glow, 2), 0.2 * s, 0.4, -0.1)); }
+  }
+}
+
+function hollowify(group) {
+  // Corruption: dark stone and violet glow everywhere
+  group.traverse(o => {
+    if (o.isMesh && o.material && o.material.isMeshToonMaterial) {
+      const e = o.material.emissive.getHex();
+      if (e) o.material = toon('#a04cff', 0x8a2cff, 1.5);
+      else { const c = o.material.color.clone().lerp(new THREE.Color('#1c1426'), 0.7); o.material = toon('#' + c.getHexString()); }
+    }
+  });
+  const aura = new THREE.Group();
+  const am = new THREE.MeshBasicMaterial({ color: 0xa040ff, transparent: true, opacity: 0.55 });
+  for (let i = 0; i < 8; i++) { const p = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), am); p.userData.a = (i / 8) * Math.PI * 2; p.userData.h = Math.random(); aura.add(p); }
+  group.add(aura);
+  return aura;
+}
+
+export function buildKin(species, { hollow = false, scale = 1, stage = 0, path = null, echo = false } = {}) {
+  const root = new THREE.Group();
+  const g = fromGlb(species) || BUILDERS[species]();
+  addAwakening(g, species, stage, path);
+  root.add(g);
+  const aura = hollow ? hollowify(g) : null;
+  if (echo) g.traverse(o => { if (o.isMesh && o.material) { o.material = new THREE.MeshBasicMaterial({ color: LINEAGES[SPECIES[species].type].color, transparent: true, opacity: 0.45, depthWrite: false }); } });
+  g.scale.setScalar(scale);
+  const P = g.userData.parts;
+  let ph = Math.random() * 6;
+  root.userData.anim = (dt, speed, attacking = 0) => {
+    ph += dt * (speed > 0.3 ? 10 : 2.5);
+    const mv = speed > 0.3;
+    g.scale.setScalar(scale * (1 + Math.sin(ph * 0.8) * 0.012));
+    if (P.flyer) {
+      g.position.y = 0.05 + Math.sin(ph * 0.5) * 0.08;
+      if (P.wings) P.wings.forEach(w => (w.rotation.y = Math.sin(ph * (mv ? 1.2 : 0.7)) * 0.6 * -w.userData.side));
+    } else {
+      g.position.y = mv ? Math.abs(Math.sin(ph)) * 0.06 : Math.sin(ph) * 0.012;
+      if (P.legs) P.legs.forEach((l, i) => (l.rotation.x = mv ? Math.sin(ph + (i % 2) * Math.PI) * 0.6 : 0));
+      if (P.tail) P.tail.rotation.y = Math.sin(ph * (mv ? 1 : 0.7)) * 0.35;
+    }
+    if (P.serpent) P.segs.forEach((s, i) => { if (s.userData.x0 === undefined) s.userData.x0 = s.position.x; s.position.x = s.userData.x0 + Math.sin(ph * 0.6 - i * 0.8) * 0.08 * (i + 1) * 0.5; });
+    if (P.orbit) P.orbit.rotation.y += dt * 1.2;
+    if (P.calmOrbit) P.calmOrbit.rotation.y -= dt * 0.8;
+    if (P.head) P.head.rotation.x = attacking > 0 ? -0.4 * attacking : Math.sin(ph * 0.5) * 0.05;
+    if (aura) aura.children.forEach(p => {
+      p.userData.a += dt * 1.5; p.userData.h = (p.userData.h + dt * 0.4) % 1;
+      p.position.set(Math.cos(p.userData.a) * 0.55, 0.2 + p.userData.h * 1.0, Math.sin(p.userData.a) * 0.55);
+      p.rotation.y += dt * 3;
+    });
+  };
+  return root;
+}
+
+export function purifyModel(root, species, opts = {}) {
+  const fresh = buildKin(species, opts);
+  root.clear();
+  fresh.children.slice().forEach(c => root.add(c));
+  root.userData.anim = fresh.userData.anim;
+}

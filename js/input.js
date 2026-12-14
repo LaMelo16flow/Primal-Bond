@@ -1,0 +1,84 @@
+// Primal Bond — keyboard, mouse and touch input
+export const input = {
+  keys: new Set(),
+  pressed: new Set(),     // actions pressed this frame
+  move: { x: 0, y: 0 },   // joystick
+  camDX: 0, camDY: 0, zoom: 0,
+  touch: false,
+};
+
+const ACTIONS = {
+  Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4',
+  Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4',
+  Space: 'dodge', KeyQ: 'back', KeyF: 'tether', KeyE: 'act', Enter: 'act',
+  KeyR: 'echo', Escape: 'menu',
+};
+
+export function initInput(canvas) {
+  input.touch = ('ontouchstart' in window) || matchMedia('(pointer: coarse)').matches;
+  if (input.touch) document.body.classList.add('touch');
+
+  addEventListener('keydown', e => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (!input.keys.has(e.code) && ACTIONS[e.code]) input.pressed.add(ACTIONS[e.code]);
+    input.keys.add(e.code);
+    if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  });
+  addEventListener('keyup', e => input.keys.delete(e.code));
+  addEventListener('blur', () => input.keys.clear());
+
+  // mouse drag camera
+  let dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  addEventListener('mouseup', () => (dragging = false));
+  addEventListener('mousemove', e => {
+    if (!dragging) return;
+    input.camDX += e.clientX - lx; input.camDY += e.clientY - ly; lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener('wheel', e => { input.zoom += Math.sign(e.deltaY); }, { passive: true });
+
+  // touch: drag on canvas = camera
+  const camTouches = new Map();
+  canvas.addEventListener('touchstart', e => { for (const t of e.changedTouches) camTouches.set(t.identifier, [t.clientX, t.clientY]); }, { passive: true });
+  canvas.addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      const p = camTouches.get(t.identifier); if (!p) continue;
+      input.camDX += (t.clientX - p[0]) * 1.2; input.camDY += (t.clientY - p[1]) * 1.2; camTouches.set(t.identifier, [t.clientX, t.clientY]);
+    }
+  }, { passive: true });
+  canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) camTouches.delete(t.identifier); });
+
+  // virtual joystick
+  const stick = document.getElementById('stick'), knob = document.getElementById('knob');
+  let sid = null;
+  const setKnob = (x, y) => { knob.style.left = 40 + x * 40 + 'px'; knob.style.top = 40 + y * 40 + 'px'; };
+  const stickMove = t => {
+    const r = stick.getBoundingClientRect();
+    let x = (t.clientX - (r.left + r.width / 2)) / 45, y = (t.clientY - (r.top + r.height / 2)) / 45;
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    input.move.x = x; input.move.y = y; setKnob(x, y);
+  };
+  stick.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; sid = t.identifier; stickMove(t); }, { passive: false });
+  stick.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === sid) stickMove(t); }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) if (t.identifier === sid) { sid = null; input.move.x = input.move.y = 0; setKnob(0, 0); } };
+  stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
+
+  document.querySelectorAll('#tbuttons button').forEach(b => {
+    b.addEventListener('touchstart', e => { e.preventDefault(); input.pressed.add(b.dataset.k); }, { passive: false });
+    b.addEventListener('mousedown', e => { e.preventDefault(); input.pressed.add(b.dataset.k); });
+  });
+}
+
+export function moveVector() {
+  const k = input.keys;
+  let x = 0, y = 0;
+  if (k.has('KeyW') || k.has('ArrowUp')) y -= 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) y += 1;
+  if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+  x += input.move.x; y += input.move.y;
+  const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+  return { x, y, run: k.has('ShiftLeft') || k.has('ShiftRight') };
+}
+
+export function endFrame() { input.pressed.clear(); input.camDX = input.camDY = 0; input.zoom = 0; }
