@@ -1,10 +1,13 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
 import { toon, inked } from './models.js';
+import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
+export { inThornwood, TW_PLACES };
 
 function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 export function height(x, z) {
+  if (inThornwood(z)) return thornHeight(x, z);
   let h = Math.sin(x * 0.06) * Math.cos(z * 0.05) * 0.8 + Math.sin(x * 0.13 + 1.3) * Math.sin(z * 0.11) * 0.35 + 0.75;
   if (z < -30) h += (-30 - z) * 0.12;                // northern cliffs
   if (z > 27) h -= (z - 27) * 0.1;                  // beach slopes down to the sea
@@ -36,6 +39,10 @@ export const ZONES = [
   { species: 'vaelynx', x: 32, z: 4, r: 11, levels: [3, 5], max: 2 },
   { species: 'thalossk', x: 16, z: 31, r: 7, levels: [3, 5], max: 2, needsFlag: 'hollowDone' },
   { species: 'fawnroot', x: -38, z: -8, r: 9, levels: [4, 6], max: 2 },
+  // the Thornwood
+  { species: 'mossgrim', x: -26, z: -420, r: 10, levels: [8, 11], max: 2, needsFlag: 'twOpen' },
+  { species: 'gloamkit', x: 26, z: -430, r: 10, levels: [8, 11], max: 2, needsFlag: 'twOpen' },
+  { species: 'fawnroot', x: -20, z: -362, r: 8, levels: [7, 9], max: 1, needsFlag: 'twOpen' },
 ];
 
 export function buildWorld(scene) {
@@ -52,7 +59,7 @@ export function buildWorld(scene) {
     vertexShader: 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: 'varying vec3 vp; void main(){ float h = vp.y; vec3 top = vec3(0.22,0.32,0.62); vec3 mid = vec3(0.98,0.74,0.46); vec3 low = vec3(1.0,0.9,0.66); vec3 c = h>0.15 ? mix(mid, top, smoothstep(0.15,0.7,h)) : mix(low, mid, smoothstep(-0.05,0.15,h)); gl_FragColor = vec4(c,1.0); }',
   });
-  scene.add(new THREE.Mesh(skyGeo, skyMat));
+  const sky = new THREE.Mesh(skyGeo, skyMat); scene.add(sky);
 
   // lights
   scene.add(new THREE.HemisphereLight(0xffe6d0, 0x4a3a6a, 1.4));
@@ -63,6 +70,7 @@ export function buildWorld(scene) {
   const sc = sun.shadow.camera; sc.left = -30; sc.right = 30; sc.top = 30; sc.bottom = -30; sc.near = 1; sc.far = 120;
   sun.shadow.bias = -0.0015;
   scene.add(sun); scene.add(sun.target);
+  const rim = new THREE.DirectionalLight(0x9fc8ff, 0.7); rim.position.set(30, 20, -40); scene.add(rim); // cool back light outlines shapes
 
   // ground
   const size = 170, seg = 110;
@@ -145,7 +153,8 @@ export function buildWorld(scene) {
   for (let i = 0; i < 10; i++) rock(-38 + rnd() * 10 - 5, -8 + rnd() * 12 - 6, 0.5 + rnd() * 0.9);
   for (let i = 0; i < 8; i++) rock(rnd() * 60 - 30, 30 + rnd() * 8, 0.4 + rnd() * 0.6);
   // boulders blocking the north path (opens in v0.2)
-  for (let i = -3; i <= 3; i++) rock(i * 1.6, -45 + Math.abs(i) * 0.3, 1.3);
+  const gateRocks = [];
+  for (let i = -3; i <= 3; i++) { rock(i * 1.6, -45 + Math.abs(i) * 0.3, 1.3); gateRocks.push({ mesh: scene.children[scene.children.length - 1], col: colliders[colliders.length - 1] }); }
 
   // houses
   const wallM = toon('#f6ead2'), roofs = [toon('#d1493f'), toon('#3d6fc4'), toon('#3f9a6a'), toon('#c98a2a')], doorM = toon('#6a4026'), winM = toon('#ffe08a', 0xffb040, 0.8);
@@ -263,10 +272,16 @@ export function buildWorld(scene) {
   }
   updaters.push((dt, t) => skyCrystals.forEach(g => { g.position.y = g.userData.base + Math.sin(t * 0.3 + g.userData.o) * 1.2; g.rotation.y += dt * 0.03; }));
 
+  const tw = buildThornwood(scene, colliders, updaters);
+  const coastFog = { color: new THREE.Color('#f4c896'), near: 55, far: 170 }, twFog = { color: new THREE.Color('#3e5a58'), near: 18, far: 85 };
   return {
-    colliders, sun,
+    colliders, sun, tw,
+    openGate() { gateRocks.forEach(g => { scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     update(dt, t, focus) {
       updaters.forEach(u => u(dt, t));
+      sky.position.set(focus.x, 0, focus.z);
+      const f = inThornwood(focus.z) ? twFog : coastFog, k = Math.min(1, dt * 2);
+      scene.fog.color.lerp(f.color, k); scene.fog.near += (f.near - scene.fog.near) * k; scene.fog.far += (f.far - scene.fog.far) * k;
       sun.position.set(focus.x - 30, 40, focus.z + 30);
       sun.target.position.set(focus.x, 0, focus.z);
     },

@@ -53,6 +53,21 @@ export const MOVES = {
   seedVolley:   { type: 'bloom', kind: 'proj',  power: 14, cd: 1.5, range: 14,  en: 'Seed Volley',   fr: 'Salve de Graines' },
   verdantMend:  { type: 'bloom', kind: 'heal',  power: 0.28, cd: 10, range: 0,  en: 'Verdant Mend',  fr: 'Soin Verdoyant' },
   thornBloom:   { type: 'bloom', kind: 'area',  power: 24, cd: 6,   range: 4.4, en: 'Thorn Bloom',   fr: 'Éclosion d\'Épines' },
+  // Mossgrim — moss-stone bear cub
+  boulderSwipe: { type: 'bloom', kind: 'melee', power: 19, cd: 1.4, range: 2.3, en: 'Boulder Swipe', fr: 'Coup de Rocher' },
+  sporeLob:     { type: 'bloom', kind: 'proj',  power: 15, cd: 1.8, range: 12,  en: 'Spore Lob',     fr: 'Lancer de Spores' },
+  barkHide:     { type: 'bloom', kind: 'guard', power: 0,  cd: 9,   range: 0,   en: 'Bark Hide',     fr: 'Peau d\'Écorce' },
+  rootQuake:    { type: 'bloom', kind: 'area',  power: 26, cd: 6,   range: 4.5, en: 'Root Quake',    fr: 'Séisme de Racines' },
+  // Gloamkit — mourning fox-cat
+  shadeSnap:    { type: 'grief', kind: 'melee', power: 17, cd: 1.1, range: 2.2, en: 'Shade Snap',    fr: 'Morsure d\'Ombre' },
+  wispFire:     { type: 'grief', kind: 'proj',  power: 16, cd: 1.5, range: 15,  en: 'Wisp Fire',     fr: 'Feu Follet' },
+  fadeStep:     { type: 'grief', kind: 'dash',  power: 17, cd: 2.8, range: 7,   en: 'Fade Step',     fr: 'Pas Évanoui' },
+  dirge:        { type: 'grief', kind: 'area',  power: 24, cd: 6,   range: 4.6, en: 'Dirge',         fr: 'Chant Funèbre' },
+  // Sylvara, the Verdant Stag (boss)
+  antlerCharge: { type: 'bloom', kind: 'dash',  power: 30, cd: 3.5, range: 9,   en: 'Antler Charge', fr: 'Charge des Bois' },
+  thornStorm:   { type: 'bloom', kind: 'proj',  power: 22, cd: 2,   range: 18,  en: 'Thorn Storm',   fr: 'Tempête d\'Épines' },
+  rootSnare:    { type: 'bloom', kind: 'area',  power: 32, cd: 5,   range: 6,   en: 'Root Snare',    fr: 'Piège de Racines' },
+  forestWrath:  { type: 'bloom', kind: 'area',  power: 40, cd: 8,   range: 8,   en: 'Forest Wrath',  fr: 'Colère de la Forêt' },
   // Hollow corruption
   hollowClaw:   { type: 'grief', kind: 'melee', power: 16, cd: 1.4, range: 2.3, en: 'Hollow Claw',   fr: 'Griffe Creuse' },
   hollowPulse:  { type: 'grief', kind: 'area',  power: 22, cd: 5.5, range: 4.4, en: 'Hollow Pulse',  fr: 'Pulsation Creuse' },
@@ -103,6 +118,23 @@ export const SPECIES = {
     en: 'A fawn of bark and jade crystal, with tiny glowing antlers. A splinter of Sylvara, gentle and curious.',
     fr: 'Un faon d\'écorce et de cristal de jade aux petits bois lumineux. Un éclat de Sylvara, doux et curieux.',
   },
+  mossgrim: {
+    name: 'Mossgrim', type: 'bloom', hp: 78, atk: 14, def: 14, spd: 5.5, origin: 'Sylvara',
+    moves: ['boulderSwipe', 'sporeLob', 'barkHide', 'rootQuake'],
+    en: 'A bear cub of mossy stone, slow and stubborn. It guards the old trees.',
+    fr: 'Un ourson de pierre moussue, lent et têtu. Il garde les vieux arbres.',
+  },
+  gloamkit: {
+    name: 'Gloamkit', type: 'grief', hp: 58, atk: 15, def: 9, spd: 8.5, origin: 'Umbriel',
+    moves: ['shadeSnap', 'wispFire', 'fadeStep', 'dirge'],
+    en: 'A fox-cat with a veil of smoke and a mourning mask. It appears where something was lost.',
+    fr: 'Un renard-chat voilé de fumée au masque de deuil. Il apparaît là où quelque chose a été perdu.',
+  },
+  sylvara: {
+    name: 'Sylvara', type: 'bloom', hp: 150, atk: 15, def: 13, spd: 6, origin: 'Sylvara', boss: true,
+    moves: ['antlerCharge', 'thornStorm', 'rootSnare', 'forestWrath'],
+    en: 'The Verdant Stag, a shard of a Primal, sick with the forest\'s pain.', fr: 'Le Cerf Verdoyant, éclat d\'un Primal, malade de la douleur de la forêt.',
+  },
 };
 export const STARTERS = ['kharnling', 'solvyrm', 'umbrisk'];
 
@@ -120,6 +152,8 @@ export const AWAKEN_NAMES = {
   vaelynx:   { calm: ['Skyhush', 'Zephyrion'],       fury: ['Stormrend', 'Thundermane'] },
   thalossk:  { calm: ['Reefward', 'Tidewarden'],     fury: ['Riptalon', 'Maelcrag'] },
   fawnroot:  { calm: ['Mossvelt', 'Elderhart'],      fury: ['Thornbuck', 'Brambleking'] },
+  mossgrim:  { calm: ['Grovebear', 'Oakmother'],     fury: ['Bramblemaul', 'Ruinclaw'] },
+  gloamkit:  { calm: ['Vesperkit', 'Lumenmourn'],    fury: ['Wraithfang', 'Nightrend'] },
 };
 export const kinStage = k => k.stage || 0;
 export function kinName(k) { const s = kinStage(k); return s ? AWAKEN_NAMES[k.species][k.path][s - 1] : SPECIES[k.species].name; }

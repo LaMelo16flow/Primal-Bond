@@ -114,7 +114,7 @@ export function enemyBar(w) {
   const el = $('enemy-bar');
   if (!w) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
-  el.querySelector('.ename').textContent = (w.hollow ? '☾ ' : '') + SPECIES[w.species].name + '  ' + t('lv') + ' ' + w.level;
+  el.querySelector('.ename').textContent = (w.hollow ? '☾ ' : '') + (w.displayName || SPECIES[w.species].name) + '  ' + t('lv') + ' ' + w.level;
   el.querySelector('.fill').style.width = Math.max(0, w.hp / w.maxHp * 100) + '%';
   el.querySelector('.calm-tag').classList.toggle('hidden', w.state !== 'calm');
   el.querySelector('.calm-tag').textContent = w.hollow ? t('calmPurify') : t('calmTag');
@@ -153,7 +153,7 @@ export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
     const tap = e => {
       if (e.type === 'keydown') { if (!['Space', 'KeyE', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopPropagation(); }
       if (locked) return;
-      mark(Math.abs(size() - TARGET) <= tol);
+      const ok = Math.abs(size() - TARGET) <= tol; window.__pbTap && window.__pbTap(ok); mark(ok);
     };
     function done() {
       cancelAnimationFrame(raf);

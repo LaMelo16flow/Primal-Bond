@@ -31,6 +31,12 @@ Open `index.html` through any web server (GitHub Pages works). No install, no bu
 
 Wear a Kin down until it becomes **CALM** (it never gets knocked out while it is still fighting), walk up to it and press **E**. In the Resonance minigame, tap when the blue ring meets the gold ring. Lower HP and higher trust make it easier.
 
+## Version 0.3
+
+- The Thornwood: a new region with the Iron Covenant camp, Corin Vale, Tavi and the Sylvara boss
+- 8 Kin made in Blender, combos, smarter enemies, synthesized sound and music
+- See `DEVLOG.md` for every version
+
 ## Version 0.1
 
 - Character creator: gender, skin tone, hair style and color, outfit

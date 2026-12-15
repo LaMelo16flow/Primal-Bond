@@ -148,6 +148,20 @@ export function buildHuman(look = {}) {
     const hand = at(inked(G.sphere(0.07, 8, 6), skin), 0, -0.47, 0); sh.add(hand);
     body.add(sh); arms.push(sh);
   }
+  // clothing details
+  const dark = toon('#2a2230'), metal = toon('#c9a64a');
+  const belt = at(inked(G.cyl(0.215, 0.215, 0.06, 12), dark), 0, 0.86, 0); belt.scale.z = 0.78; body.add(belt);
+  body.add(at(new THREE.Mesh(G.box(0.07, 0.06, 0.02), metal), 0, 0.86, 0.17));
+  const collar = at(inked(G.cyl(0.13, 0.16, 0.07, 10), toon(L.helmet ? '#3a3d46' : '#f2efe6')), 0, 1.37, 0); body.add(collar);
+  if (L.pack) { // the player's travel pack with a little lantern
+    const pack = at(inked(G.box(0.3, 0.36, 0.16), toon('#7a5236')), 0, 1.08, -0.22); body.add(pack);
+    body.add(at(inked(G.box(0.32, 0.08, 0.18), toon('#5a3a22')), 0, 1.28, -0.22));
+    const lamp = at(new THREE.Mesh(G.sphere(0.06, 8, 6), toon('#fff2b0', 0xffc860, 1.4)), 0.17, 0.98, -0.22); body.add(lamp);
+    for (const s of [-1, 1]) body.add(at(new THREE.Mesh(G.box(0.035, 0.42, 0.02), toon('#5a3a22')), 0.11 * s, 1.12, 0.165));
+  }
+  if (L.cape) { const cape = at(inked(G.box(0.46, 0.75, 0.04), toon(L.cape)), 0, 1.0, -0.2); cape.rotation.x = 0.12; body.add(cape); body.add(at(new THREE.Mesh(G.box(0.48, 0.05, 0.05), metal), 0, 1.37, -0.19)); }
+  if (L.scarf) { const sc = at(inked(new THREE.TorusGeometry(0.15, 0.05, 6, 12), toon(L.scarf)), 0, 1.4, 0); sc.rotation.x = Math.PI / 2; body.add(sc); const tail = at(inked(G.box(0.08, 0.3, 0.04), toon(L.scarf)), 0.08, 1.24, -0.15); tail.rotation.z = 0.2; body.add(tail); }
+  if (L.helmet) for (const s of [-1, 1]) { const pad = at(inked(G.sphere(0.12, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), toon('#55596b')), 0.3 * s, 1.3, 0); body.add(pad); }
   const headG = at(new THREE.Group(), 0, 1.6, 0); body.add(headG);
   const head = inked(G.sphere(0.25), skin); head.scale.set(1, 1.05, 0.95); headG.add(head);
   for (const s of [-1, 1]) { const e = at(eye(true, 0.06, L.eyeColor || '#5a3a2a'), 0.09 * s, -0.01, 0.21); headG.add(e); }
@@ -373,7 +387,7 @@ function hollowify(group) {
 
 export function buildKin(species, { hollow = false, scale = 1, stage = 0, path = null, echo = false } = {}) {
   const root = new THREE.Group();
-  const g = fromGlb(species) || BUILDERS[species]();
+  const g = fromGlb(species) || (BUILDERS[species] || BUILDERS.fawnroot)();
   addAwakening(g, species, stage, path);
   root.add(g);
   const aura = hollow ? hollowify(g) : null;

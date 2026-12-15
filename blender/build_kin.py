@@ -160,7 +160,67 @@ def fawnroot():
     tail = empty('tail', (0, 0.72, -0.38), root)
     prim('cone', (0.06, 0.16, 4), (0, 0, 0), (-2, 0, 0), m=g, parent=tail, name='leaf')
 
-ALL = {'kharnling': kharnling, 'solvyrm': solvyrm, 'umbrisk': umbrisk, 'vaelynx': vaelynx, 'thalossk': thalossk, 'fawnroot': fawnroot}
+
+def mossgrim():  # moss-stone bear cub
+    root = empty('kin'); stone, moss, g = mat('stone_6e6a5e', '#6e6a5e'), mat('stone_4f8a3a', '#4f8a3a'), glow('bloom')
+    prim('ico', (0.38,), (0, 0.55, 0), scale=(1.05, 0.9, 1.25), m=stone, parent=root, name='body', rough=0.06, bevel=0.01)
+    for i in range(7):  # moss cape over the back
+        prim('ico', (0.12,), (math.cos(i * 0.9) * 0.22, 0.86 - (i % 3) * 0.04, 0.2 - i * 0.08), scale=(1.2, 0.45, 1.2), m=moss, parent=root, name='moss')
+    for i in range(3):
+        prim('octa', (0.05,), (-0.12 + i * 0.12, 0.98, -0.05 - i * 0.1), scale=(1, 2.2, 1), m=g, parent=root, name='sprout')
+    head = empty('head', (0, 0.78, 0.46), root)
+    prim('ico', (0.2,), m=stone, parent=head, name='skull', bevel=0.01, rough=0.02)
+    prim('box', (0.16, 0.12, 0.14), (0, -0.06, 0.16), m=mat('stone_8a8270', '#8a8270'), parent=head, name='muzzle', bevel=0.03)
+    mask(head, 0.22, 0.16, (0, 0.05, 0.17), '#cfc4a8', 'bloom', 0.3)
+    for s in (-1, 1):
+        prim('ico', (0.06,), (0.15 * s, 0.17, -0.02), m=moss, parent=head, name='ear')
+    legs4(root, [(-0.22, 0.26), (0.22, 0.26), (-0.22, -0.28), (0.22, -0.28)], (0.14, 0.3, 0.16), stone)
+
+def gloamkit():  # mourning fox-cat
+    root = empty('kin'); fur, dark, g = mat('stone_4a4458', '#4a4458'), mat('stone_2a2634', '#2a2634'), glow('grief')
+    prim('ico', (0.25,), (0, 0.52, 0), scale=(0.8, 0.8, 1.45), m=fur, parent=root, name='body', bevel=0.01, rough=0.02)
+    for i in range(4):  # smoke veil
+        prim('octa', (0.09,), (0, 0.72 - i * 0.02, 0.15 - i * 0.14), scale=(2.2, 0.5, 1.2), m=mat('stone_6a6080', '#6a6080'), parent=root, name='veil')
+    head = empty('head', (0, 0.74, 0.4), root)
+    prim('ico', (0.16,), m=fur, parent=head, name='skull', bevel=0.008)
+    mask(head, 0.2, 0.2, (0, 0, 0.12), '#e4dce8', 'grief', 0.5)
+    for s in (-1, 1):
+        prim('cone', (0.06, 0.24, 3), (0.1 * s, 0.2, -0.02), (0, 0, -0.25 * s), m=dark, parent=head, name='ear')
+        prim('sphere', (0.025,), (0.1 * s, 0.33, -0.02), m=g, parent=head, name='eartip')
+    legs4(root, [(-0.12, 0.24), (0.12, 0.24), (-0.12, -0.26), (0.12, -0.26)], (0.04, 0.32), dark, kind='cyl')
+    tail = empty('tail', (0, 0.6, -0.4), root)
+    for i in range(4):
+        prim('ico', (0.08 - i * 0.012,), (0, 0.05 + i * 0.1, -0.08 - i * 0.06), m=fur if i < 3 else g, parent=tail, name='tailpart')
+    for k in range(3):
+        prim('sphere', (0.04,), (math.cos(k * 2.1) * 0.35, 0.9, math.sin(k * 2.1) * 0.35), m=g, parent=root, name='wisp')
+
+def sylvara():  # the Verdant Stag, boss (about 3x a Kin)
+    root = empty('kin'); bark, light, moss, g = mat('stone_5a4230', '#5a4230'), mat('stone_9a7a54', '#9a7a54'), mat('stone_3f7a3a', '#3f7a3a'), glow('bloom', 5)
+    prim('ico', (0.5,), (0, 1.35, 0), scale=(0.85, 0.9, 1.6), m=bark, parent=root, name='body', rough=0.08, bevel=0.01)
+    for i in range(9):
+        prim('ico', (0.16,), (math.cos(i * 1.3) * 0.32, 1.72 - (i % 2) * 0.06, 0.55 - i * 0.14), scale=(1.2, 0.5, 1.2), m=moss, parent=root, name='moss')
+    for i in range(6):
+        prim('octa', (0.07,), ((i % 2 - 0.5) * 0.3, 1.82, 0.4 - i * 0.18), scale=(1, 2.4, 1), m=g, parent=root, name='crystal')
+    neck = empty('neck', (0, 1.6, 0.65), root, (-0.5, 0, 0))
+    prim('cyl', (0.16, 0.22, 0.7, 7), (0, 0.3, 0), m=bark, parent=neck, name='neckpart', rough=0.03)
+    head = empty('head', (0, 2.2, 1.0), root)
+    prim('ico', (0.24,), scale=(0.9, 0.9, 1.3), m=bark, parent=head, name='skull', bevel=0.01, rough=0.02)
+    mask(head, 0.34, 0.3, (0, 0.04, 0.27), '#e8dcc0', 'bloom', 0.2)
+    for s in (-1, 1):
+        prim('cone', (0.08, 0.3, 3), (0.24 * s, 0.1, -0.05), (0, 0, -1.2 * s), m=light, parent=head, name='ear')
+        ant = empty('antler', (0.12 * s, 0.22, -0.05), head)
+        # a forest grows from its antlers: branching beams tipped with leaves
+        prim('cone', (0.05, 1.1, 5), (0.15 * s, 0.5, 0), (0, 0, -0.35 * s), m=light, parent=ant, name='beam')
+        for k, (x, y, r) in enumerate([(0.32, 0.55, -1.0), (0.22, 0.85, -0.6), (0.4, 0.95, -1.2), (0.3, 1.1, -0.2)]):
+            prim('cone', (0.03, 0.45, 5), (x * s, y, 0.02 * k), (0, 0, r * s), m=light, parent=ant, name='tine')
+            prim('ico', (0.13,), ((x + 0.15) * s, y + 0.2, 0.02 * k), scale=(1, 0.7, 1), m=moss if k % 2 else mat('stone_5a9a4a', '#5a9a4a'), parent=ant, name='leaves')
+            prim('octa', (0.04,), ((x + 0.2) * s, y + 0.3, 0.02 * k), scale=(1, 2, 1), m=g, parent=ant, name='bud')
+    legs4(root, [(-0.3, 0.55), (0.3, 0.55), (-0.3, -0.6), (0.3, -0.6)], (0.07, 1.05), light, y=1.05, kind='cyl')
+    tail = empty('tail', (0, 1.45, -0.8), root)
+    prim('cone', (0.1, 0.3, 5), (0, 0, 0), (-2.2, 0, 0), m=g, parent=tail, name='leaf')
+    orbit(root, 8, 1.2, 1.4, g, 0.06, 2.4)
+
+ALL = {'kharnling': kharnling, 'solvyrm': solvyrm, 'umbrisk': umbrisk, 'vaelynx': vaelynx, 'thalossk': thalossk, 'fawnroot': fawnroot, 'mossgrim': mossgrim, 'gloamkit': gloamkit, 'sylvara': sylvara}
 if __name__ == '__main__':
     out = sys.argv[1]; names = sys.argv[2:] or list(ALL)
     for n in names:
