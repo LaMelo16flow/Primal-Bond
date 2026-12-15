@@ -1,7 +1,7 @@
 # Build every Primal Bond Kin in Blender and export one .glb per Kin.
 # Run: python3 build_kin.py <out_dir> [names...]
 import sys, math
-sys.path.insert(0, '/home/claude/blender')
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from kinlib import reset, mat, empty, prim, export
 
 LIN = {'dawn': '#ffd76a', 'tide': '#3fd0d8', 'forge': '#ff7a2a', 'bloom': '#7be06a', 'storm': '#8fb8ff', 'grief': '#b07aff'}

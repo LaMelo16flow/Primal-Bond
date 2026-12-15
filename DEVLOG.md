@@ -1,5 +1,34 @@
 # Primal Bond — Dev log
 
+## v0.4 — 2026-12-14: painterly fantasy makeover
+
+**Look and light**
+- Painterly rendering: softer shading ramp, ACES colour, bloom so lanterns, runes, crystals and the sun glow softly
+- Painted sky with a sun glow and drifting clouds; different sky and fog for the coast (golden) and the Thornwood (misty teal)
+- Softer, larger shadows; the camera no longer clips into houses, trees or ruins
+
+**Environment (31 new pieces modeled in Blender, `blender/build_env.py`)**
+- Oaks in three colours, pines, palms, giant forest trees with roots, flowering bushes, mossy rocks
+- Timber-frame cottages with glowing windows and flower boxes, a detailed lighthouse, a covered well, lamp posts, fences
+- A wooden dock with sailing boats bobbing on the water, ruined columns and arches with glowing runes, standing stones, glowing mushroom clusters
+- Painterly colour baked into every piece (darker at the base, lighter at the top)
+
+**Layout**
+- Village rebuilt around a paved plaza with the well, lamps and six cottages; stone-tile roads to the lighthouse, beach, meadow, cove and north gate
+- Beach with a pier, boats and palms; the meadow is a sea of tall grass and flowers around the ruins
+- Thornwood: a winding stream with a log bridge, shafts of light through the canopy, the shrine with a still pool
+
+**Grass, flowers and water**
+- Over 100,000 grass blades swaying in the wind, plus thousands of flowers
+- New sea: shallow turquoise to deep blue, sparkles, and foam that moves along the shore
+
+**Kin and people**
+- All Kin rebuilt with smooth, rounded bodies (subdivided in Blender)
+- Thinner, warmer outlines
+
+**Menus and HUD**
+- Parchment panels with gold trim, serif titles, gem-style buttons, ornate bars and a banner-style objective
+
 ## v0.3 — 2026-12-14: the Thornwood
 
 **New region and story**

@@ -128,7 +128,7 @@ export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
     const el = $('resonance'), ring = el.querySelector('.res-ring'), pips = el.querySelector('.res-pips');
     el.classList.remove('hidden');
     pips.innerHTML = Array.from({ length: rings }, () => '<span>○</span>').join('');
-    let idx = 0, hits = 0, start = performance.now(), raf, locked = false;
+    let idx = 0, hits = 0, start = performance.now(), raf, locked = false, shown = 240;
     const TARGET = 90, MAX = 240;
     const size = () => MAX - (MAX * (performance.now() - start)) / dur;
     const mark = ok => {
@@ -146,14 +146,15 @@ export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
       if (!locked) {
         const s = size();
         if (s <= 0) mark(false);
-        ring.style.width = ring.style.height = Math.max(0, s) + 'px';
+        shown = Math.max(0, s); ring.style.width = ring.style.height = shown + 'px';
       }
       raf = requestAnimationFrame(tick);
     };
     const tap = e => {
       if (e.type === 'keydown') { if (!['Space', 'KeyE', 'Enter'].includes(e.code)) return; e.preventDefault(); e.stopPropagation(); }
       if (locked) return;
-      const ok = Math.abs(size() - TARGET) <= tol; window.__pbTap && window.__pbTap(ok); mark(ok);
+      // judge against the ring the player actually sees, so slow screens stay fair
+      const ok = Math.abs(shown - TARGET) <= tol; window.__pbTap && window.__pbTap(ok); mark(ok);
     };
     function done() {
       cancelAnimationFrame(raf);

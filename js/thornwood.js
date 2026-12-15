@@ -1,6 +1,7 @@
 // Primal Bond — the Thornwood: Sylvara's forest, north of Brinehollow (its own area, reached through the north gate)
 import * as THREE from 'three';
-import { toon, inked } from './models.js';
+import { toon, inked, envObj } from './models.js';
+import { grassField, flowerField } from './world.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const TW_Z = -400;                 // the Thornwood's centre
@@ -17,6 +18,8 @@ export const TW_PLACES = {
   shrine: { x: 0, z: -452 },
   shards: [{ x: -38, z: -398 }, { x: 40, z: -420 }, { x: -10, z: -440 }],
 };
+
+export const streamX = z => -18 + Math.sin(z * 0.045) * 9 + Math.sin(z * 0.11) * 3;
 
 export function thornHeight(x, z) {
   const lz = z - TW_Z;
@@ -51,34 +54,57 @@ export function buildThornwood(scene, colliders, updaters) {
   const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
   ground.position.z = TW_Z; ground.receiveShadow = true; scene.add(ground);
 
-  // giant ancient trees
-  const bark = toon('#4a3828'), barkL = toon('#5e4632'), leafA = toon('#2f6a4e'), leafB = toon('#47805a'), leafV = toon('#5a4a80');
-  function giant(x, z, s) {
-    const g = new THREE.Group();
-    const tr = inked(new THREE.CylinderGeometry(0.7 * s, 1.3 * s, 11 * s, 8), bark); tr.position.y = 5.5 * s; g.add(tr);
-    for (let i = 0; i < 4; i++) { const root = inked(new THREE.ConeGeometry(0.5 * s, 3 * s, 5), barkL); const a = i * 1.57 + rnd(); root.position.set(Math.cos(a) * 1.2 * s, 0.6 * s, Math.sin(a) * 1.2 * s); root.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); g.add(root); }
-    for (let i = 0; i < 4; i++) { const c = inked(new THREE.IcosahedronGeometry((2.6 - i * 0.3) * s, 0), [leafA, leafB, leafV][i % 3]); c.position.set((rnd() - 0.5) * 3 * s, (10 + i * 1.4) * s, (rnd() - 0.5) * 3 * s); g.add(c); }
-    g.position.set(x, H(x, z) - 0.2, z); g.rotation.y = rnd() * 6; scene.add(g);
-    colliders.push({ x, z, r: 1.2 * s });
-  }
-  const clear = (x, z) => Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 16 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 12 || Math.abs(x - Math.sin(z * 0.06) * 4) < 4 || Math.hypot(x, z + 345) < 9;
-  for (let i = 0; i < 70; i++) {
-    const a = rnd() * Math.PI * 2, r = 8 + rnd() * 50, x = Math.cos(a) * r, z = TW_Z + Math.sin(a) * r / 0.85;
-    if (clear(x, z) || H(x, z) < 0) continue;
-    giant(x, z, 0.7 + rnd() * 0.6);
-  }
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
+  const clear = (x, z) => Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 16 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 12 || Math.abs(x - Math.sin(z * 0.06) * 4) < 4.5 || Math.hypot(x, z + 345) < 10 || Math.abs(streamX(z) - x) < 3;
 
-  // glowing mushrooms and hanging light motes
-  const shroomCap = [toon('#7fe0ff', 0x40c8ff, 0.9), toon('#c08aff', 0x9050ff, 0.9), toon('#9fff9a', 0x50e060, 0.8)], stem = toon('#e8e0d0');
-  for (let i = 0; i < 60; i++) {
-    const x = (rnd() - 0.5) * 100, z = TW_Z + (rnd() - 0.5) * 110; if (H(x, z) < 0.3) continue;
-    const g = new THREE.Group(); const s = 0.4 + rnd() * 0.9;
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.09 * s, 0.5 * s, 6), stem); st.position.y = 0.25 * s; g.add(st);
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.25 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), shroomCap[i % 3]); cap.position.y = 0.5 * s; g.add(cap);
-    g.position.set(x, H(x, z), z); scene.add(g);
+  // giant ancient trees, bushes and glowing mushroom clusters (Blender pieces)
+  for (let i = 0; i < 80; i++) {
+    const a = rnd() * Math.PI * 2, r = 8 + rnd() * 52, x = Math.cos(a) * r, z = TW_Z + Math.sin(a) * r / 0.85;
+    if (clear(x, z) || H(x, z) < 0) continue;
+    put('giant' + (i % 2), x, z, rnd() * 6, 0.65 + rnd() * 0.5, 1.3);
+    if (rnd() < 0.6) put('bush' + (i % 3), x + (rnd() - 0.5) * 5, z + (rnd() - 0.5) * 5, rnd() * 6, 1 + rnd() * 0.6);
   }
+  for (let i = 0; i < 45; i++) { const x = (rnd() - 0.5) * 100, z = TW_Z + (rnd() - 0.5) * 110; if (H(x, z) < 0.3 || Math.abs(x - Math.sin(z * 0.06) * 4) < 2.5) continue; put('shroom' + (i % 3), x, z, rnd() * 6, 0.7 + rnd() * 0.8); }
+  for (let i = 0; i < 14; i++) { const x = (rnd() - 0.5) * 90, z = TW_Z + (rnd() - 0.5) * 100; if (clear(x, z)) continue; put('rock' + (i % 2), x, z, rnd() * 6, 0.6 + rnd() * 0.8, 0.9); }
+
+  // a stream winding through the forest, with a log bridge where the path crosses
+  const pts = []; for (let z = -338; z >= -470; z -= 4) pts.push(new THREE.Vector3(streamX(z), 0, z));
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const sg = new THREE.BufferGeometry(), sp = [], suv = [], sidx = [];
+  const N = 90; for (let i = 0; i <= N; i++) {
+    const p = curve.getPoint(i / N), tng = curve.getTangent(i / N), nx = -tng.z, nz = tng.x, w = 1.6;
+    for (const s of [-1, 1]) { const x = p.x + nx * w * s, z = p.z + nz * w * s; sp.push(x, H(x, z) * 0 + H(p.x, p.z) - 0.12, z); suv.push(s < 0 ? 0 : 1, i / N * 30); }
+    if (i < N) { const k = i * 2; sidx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+  }
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2)); sg.setIndex(sidx); sg.computeVertexNormals();
+  const streamMat = new THREE.ShaderMaterial({ transparent: true, uniforms: { time: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform float time; varying vec2 vUv; void main(){ float e = smoothstep(0.0,0.2,vUv.x)*smoothstep(1.0,0.8,vUv.x); float f = sin(vUv.y*6.0 - time*3.0 + sin(vUv.x*9.0))*0.5+0.5; vec3 c = mix(vec3(0.2,0.55,0.6), vec3(0.6,0.95,0.9), f*0.35 + (1.0-e)*0.6); gl_FragColor = vec4(c, 0.85*e + 0.1); }' });
+  const stream = new THREE.Mesh(sg, streamMat); scene.add(stream);
+  updaters.push((dt, t) => (streamMat.uniforms.time.value = t));
+  // flatten the stream bed visually with dark stones along its banks
+  for (let i = 0; i < 40; i++) { const p = curve.getPoint(rnd()), s = rnd() < 0.5 ? -1 : 1; const o = put('rock' + (i % 2), p.x + s * (1.8 + rnd()), p.z, rnd() * 6, 0.25 + rnd() * 0.25); }
+  const bz = -396, bx = streamX(bz);
+  const logM = toon('#6a4a30');
+  for (let i = 0; i < 2; i++) { const log = inked(new THREE.CylinderGeometry(0.35, 0.35, 5, 10), logM); log.rotation.z = Math.PI / 2; log.position.set(bx, H(bx, bz) + 0.35, bz - 0.4 + i * 0.75); scene.add(log); }
+
+  // shafts of light through the canopy
+  const rayM = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const rays = [];
+  for (let i = 0; i < 16; i++) {
+    const x = (rnd() - 0.5) * 80, z = TW_Z + (rnd() - 0.5) * 90;
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.6, 26, 10, 1, true), rayM); r.position.set(x, H(x, z) + 12, z); r.rotation.set(0.35, 0, 0.25); scene.add(r); rays.push(r);
+  }
+  updaters.push((dt, t) => (rayM.opacity = 0.06 + Math.sin(t * 0.5) * 0.02));
+
+  // forest grass: darker, taller, blue-green
+  const pick = () => { const x = (Math.random() - 0.5) * 110, z = TW_Z + (Math.random() - 0.5) * 120, h = H(x, z); if (h < 0.3 || Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 13 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 9 || Math.abs(x - Math.sin(z * 0.06) * 4) < 1.6 || Math.abs(streamX(z) - x) < 2.2) return null; return [x, h, z]; };
+  const gt = grassField(scene, 38000, pick, ['#1f4a3a', '#6aaa7a'], 1.3); updaters.push((dt, t) => gt(t));
+  flowerField(scene, 900, pick, ['#7fe0ff', '#c08aff', '#b8ffcf']);
+
+  // drifting light motes
   const motes = new THREE.Group(); const moteM = new THREE.MeshBasicMaterial({ color: 0xb8ffcf });
-  for (let i = 0; i < 40; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 5, 4), moteM); m.userData.o = rnd() * 9; m.userData.x = (rnd() - 0.5) * 80; m.userData.z = TW_Z + (rnd() - 0.5) * 90; motes.add(m); }
+  for (let i = 0; i < 50; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 5, 4), moteM); m.userData.o = rnd() * 9; m.userData.x = (rnd() - 0.5) * 80; m.userData.z = TW_Z + (rnd() - 0.5) * 90; motes.add(m); }
   scene.add(motes);
   updaters.push((dt, t) => motes.children.forEach(m => m.position.set(m.userData.x + Math.sin(t * 0.3 + m.userData.o) * 3, H(m.userData.x, m.userData.z) + 1.5 + Math.sin(t + m.userData.o) * 0.8, m.userData.z + Math.cos(t * 0.2 + m.userData.o) * 3)));
 
@@ -110,17 +136,18 @@ export function buildThornwood(scene, colliders, updaters) {
   const lid = inked(new THREE.CylinderGeometry(1.55, 1.55, 0.15, 10), steel); lid.position.y = 2.4; cage.add(lid);
   cage.position.set(TW_PLACES.cage.x, H(TW_PLACES.cage.x, TW_PLACES.cage.z), TW_PLACES.cage.z); scene.add(cage);
 
-  // Sylvara's shrine: a ring of standing stones around a mossy altar
-  const stoneM = toon('#8f8a7a'), mossM = toon('#4f8a3a');
+  // Sylvara's shrine: a ring of Blender standing stones around a mossy altar and a still pool
   for (let i = 0; i < 9; i++) {
     const a = i / 9 * Math.PI * 2, x = TW_PLACES.shrine.x + Math.cos(a) * 12, z = TW_PLACES.shrine.z + Math.sin(a) * 12;
-    const st = inked(new THREE.BoxGeometry(1.2, 4 + rnd() * 2, 0.8), stoneM); st.position.set(x, H(x, z) + 2.2, z); st.rotation.y = -a; st.rotation.z = (rnd() - 0.5) * 0.15; scene.add(st);
-    const rn = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.6, 0.05), runeM); rn.position.set(x - Math.cos(a) * 0.42, H(x, z) + 2.4, z - Math.sin(a) * 0.42); rn.rotation.y = -a + Math.PI / 2; scene.add(rn);
-    colliders.push({ x, z, r: 0.9 });
+    put('stone' + (i % 2), x, z, -a + Math.PI / 2, 1, 0.9);
   }
-  const altar = inked(new THREE.CylinderGeometry(1.6, 2, 0.8, 8), stoneM); altar.position.set(TW_PLACES.shrine.x, H(TW_PLACES.shrine.x, TW_PLACES.shrine.z - 7) + 0.4, TW_PLACES.shrine.z - 7); scene.add(altar);
-  const altarMoss = inked(new THREE.CylinderGeometry(1.4, 1.6, 0.2, 8), mossM); altarMoss.position.copy(altar.position); altarMoss.position.y += 0.45; scene.add(altarMoss);
+  const stoneM = toon('#8f8a7a'), mossM = toon('#4f8a3a');
+  const altar = inked(new THREE.CylinderGeometry(1.6, 2, 0.8, 12), stoneM); altar.position.set(TW_PLACES.shrine.x, H(TW_PLACES.shrine.x, TW_PLACES.shrine.z - 7) + 0.4, TW_PLACES.shrine.z - 7); scene.add(altar);
+  const altarMoss = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.6, 0.2, 12), mossM); altarMoss.position.copy(altar.position); altarMoss.position.y += 0.45; scene.add(altarMoss);
   colliders.push({ x: TW_PLACES.shrine.x, z: TW_PLACES.shrine.z - 7, r: 1.9 });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 32), new THREE.MeshToonMaterial({ color: '#5ab8a8', emissive: new THREE.Color('#2a8a7a'), emissiveIntensity: 0.5, gradientMap: toon('#fff').gradientMap }));
+  pool.rotation.x = -Math.PI / 2; pool.position.set(TW_PLACES.shrine.x + 6, H(TW_PLACES.shrine.x + 6, TW_PLACES.shrine.z + 4) + 0.05, TW_PLACES.shrine.z + 4); scene.add(pool);
+  put('shroom2', TW_PLACES.shrine.x + 9, TW_PLACES.shrine.z + 6, 0, 1.3); put('shroom0', TW_PLACES.shrine.x - 8, TW_PLACES.shrine.z + 5, 0, 1.2);
 
   return { cagePos: cage.position };
 }

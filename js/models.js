@@ -3,6 +3,33 @@ import * as THREE from 'three';
 import { LINEAGES, SPECIES } from './data.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
+// ---------- Blender-made environment pieces (models/env/<name>.glb) ----------
+const ENV = {};
+export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'giant1', 'bush0', 'bush1', 'bush2', 'rock0', 'rock1', 'cottage0', 'cottage1', 'cottage2', 'lighthouse', 'pillar0', 'pillar1', 'pillar2', 'arch', 'fence', 'lamp', 'dock', 'boat0', 'boat1', 'stone0', 'stone1', 'well', 'shroom0', 'shroom1', 'shroom2'];
+const envMats = new Map();
+function envMaterial(src, hasColor) {
+  const glow = (src.name || '').startsWith('glow');
+  const hex = '#' + src.color.getHexString();
+  const key = (glow ? 'g' : hasColor ? 'v' : 'c') + hex;
+  if (envMats.has(key)) return envMats.get(key);
+  const m = glow ? new THREE.MeshToonMaterial({ color: hex, emissive: new THREE.Color(hex), emissiveIntensity: 1.6, gradientMap: grad() })
+    : new THREE.MeshToonMaterial({ color: hasColor ? 0xffffff : hex, vertexColors: hasColor, gradientMap: grad() });
+  envMats.set(key, m); return m;
+}
+export async function loadEnv() {
+  const loader = new GLTFLoader();
+  await Promise.all(ENV_NAMES.map(n => new Promise(res => loader.load(`models/env/${n}.glb`, g => {
+    g.scene.traverse(o => { if (o.isMesh) { o.material = envMaterial(o.material, !!o.geometry.attributes.color); o.castShadow = true; o.receiveShadow = true; } });
+    ENV[n] = g.scene; res();
+  }, undefined, () => res()))));
+}
+// a placed copy of an environment piece (shares geometry and materials)
+export function envObj(name, x, y, z, rotY = 0, scale = 1) {
+  const src = ENV[name]; if (!src) return null;
+  const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = rotY; o.scale.setScalar(scale);
+  return o;
+}
+
 // ---------- Blender-made Kin (models/<species>.glb) ----------
 const KIN_GLB = {};
 export async function loadKinModels() {
@@ -47,9 +74,10 @@ function fromGlb(species) {
 let gradientMap = null;
 function grad() {
   if (gradientMap) return gradientMap;
-  const data = new Uint8Array([70, 70, 70, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
-  gradientMap = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
+  // soft painterly ramp: four tones blended smoothly instead of hard cel bands
+  const data = new Uint8Array([105, 105, 120, 255, 160, 156, 168, 255, 214, 210, 214, 255, 255, 255, 255, 255]);
+  gradientMap = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
+  gradientMap.minFilter = gradientMap.magFilter = THREE.LinearFilter;
   gradientMap.needsUpdate = true;
   return gradientMap;
 }
@@ -62,9 +90,9 @@ export function toon(color, emissive = 0x000000, emissiveIntensity = 1) {
   return m;
 }
 const outlineMat = new THREE.ShaderMaterial({
-  uniforms: { thickness: { value: 0.025 } },
+  uniforms: { thickness: { value: 0.016 } },
   vertexShader: `uniform float thickness; void main(){ vec3 p = position + normal * thickness; gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }`,
-  fragmentShader: `void main(){ gl_FragColor = vec4(0.09,0.05,0.16,1.0); }`,
+  fragmentShader: `void main(){ gl_FragColor = vec4(0.16,0.1,0.14,1.0); }`,
   side: THREE.BackSide,
 });
 // mesh with ink outline

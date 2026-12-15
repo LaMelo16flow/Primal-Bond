@@ -9,6 +9,7 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 _mats = {}
+SMOOTH = True   # painterly: round, subdivided bodies instead of hard facets
 def mat(name, color, emit=0.0):
     key = name
     if key in _mats: return _mats[key]
@@ -88,9 +89,12 @@ def prim(kind, size, pos=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), m=None, pare
     if rough:
         mod = o.modifiers.new('sub', 'SUBSURF'); mod.levels = 1; mod.subdivision_type = 'SIMPLE'
         tex = bpy.data.textures.new('stone', 'VORONOI'); tex.noise_scale = 0.12
-        d = o.modifiers.new('chisel', 'DISPLACE'); d.texture = tex; d.strength = rough; d.mid_level = 0.5
+        d = o.modifiers.new('chisel', 'DISPLACE'); d.texture = tex; d.strength = rough * 0.5; d.mid_level = 0.5
     if bevel:
-        b = o.modifiers.new('bevel', 'BEVEL'); b.width = bevel; b.segments = 2; b.limit_method = 'ANGLE'
+        b = o.modifiers.new('bevel', 'BEVEL'); b.width = bevel * 1.6; b.segments = 3; b.limit_method = 'ANGLE'
+    if SMOOTH and kind in ('ico', 'sphere', 'cyl', 'torus') and not name.startswith(('eye', 'mark', 'shard', 'crystal', 'tip', 'fin', 'tuft', 'ray', 'bud')):
+        s2 = o.modifiers.new('soft', 'SUBSURF'); s2.levels = 2 if kind == 'ico' else 1
+        for p in o.data.polygons: p.use_smooth = True
     if smooth:
         s = o.modifiers.new('smooth', 'SUBSURF'); s.levels = 1
     return o

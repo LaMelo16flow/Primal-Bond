@@ -1,8 +1,12 @@
 // Primal Bond v0.1 — main game
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld, height, walkable, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES } from './world.js';
 import * as SFX from './audio.js';
-import { buildHuman, buildKin, purifyModel, toon, loadKinModels, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
+import { buildHuman, buildKin, purifyModel, toon, loadKinModels, loadEnv, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
@@ -17,13 +21,22 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const canvas = $('game');
 initInput(canvas);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, input.touch ? 1.25 : 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// painterly glow: bright things (lanterns, runes, crystals, the sun) softly bleed light
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
+await loadEnv();
 const world = buildWorld(scene);
 await loadKinModels();
 
@@ -932,6 +945,16 @@ function updateCamera(dt) {
   camTarget.lerp(goal, Math.min(1, dt * 6));
   const d = camDist + fight;
   camera.position.set(camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * d, camTarget.y + Math.sin(camPitch) * d, camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * d);
+  // keep the camera out of houses, trees and ruins: pull it in front of the first big obstacle
+  const cdx = camera.position.x - camTarget.x, cdz = camera.position.z - camTarget.z, clen = Math.hypot(cdx, cdz);
+  let best = 1;
+  for (const c of world.colliders) {
+    if (c.r < 0.9) continue;
+    const fx = camTarget.x - c.x, fz = camTarget.z - c.z, a = cdx * cdx + cdz * cdz, b = 2 * (fx * cdx + fz * cdz), cc = fx * fx + fz * fz - (c.r + 0.3) ** 2;
+    const disc = b * b - 4 * a * cc; if (disc < 0 || cc < 0) continue;
+    const tt = (-b - Math.sqrt(disc)) / (2 * a); if (tt > 0 && tt < best) best = tt;
+  }
+  if (best < 1) { const k = Math.max(0.25, best - 0.05); camera.position.set(camTarget.x + cdx * k, camTarget.y + (camera.position.y - camTarget.y) * k, camTarget.z + cdz * k); }
   const gy = height(camera.position.x, camera.position.z) + 0.6;
   if (camera.position.y < gy) camera.position.y = gy;
   if (shake > 0) { shake -= dt; camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; }
@@ -1038,7 +1061,7 @@ function frame() {
   updateEffects(dt);
   world.update(dt, elapsed, player.pos);
   updateCamera(dt);
-  renderer.render(scene, camera);
+  composer.render();
   endFrame();
 }
 
