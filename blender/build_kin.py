@@ -227,5 +227,6 @@ if __name__ == '__main__':
         reset()
         import kinlib; kinlib._mats.clear()
         ALL[n]()
+        kinlib.paint_all()
         export(f'{out}/{n}.glb')
         print('built', n, flush=True)

@@ -179,3 +179,5 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 #bars.on div { height: 11vh; }
 #hud.dim { opacity: 0; transition: opacity .4s; }
 #hud { transition: opacity .4s; }
+
+#flash { position: fixed; inset: 0; pointer-events: none; z-index: 27; opacity: 0; }

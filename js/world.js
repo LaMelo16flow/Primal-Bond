@@ -1,6 +1,6 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj } from './models.js';
+import { toon, inked, envObj, setGlowBoost } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 export { inThornwood, TW_PLACES };
 
@@ -48,7 +48,7 @@ export const ZONES = [
 // ---------- shared painterly pieces: sky, grass, water ----------
 const SKY_VERT = 'varying vec3 vp; void main(){ vp = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
 const SKY_FRAG = `
-uniform float time; uniform vec3 sunDir; uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vp;
+uniform float time; uniform float night; uniform float rain; uniform vec3 sunDir; uniform vec3 top; uniform vec3 mid; uniform vec3 low; varying vec3 vp;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
 float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*n(p); p*=2.03; a*=0.5; } return s; }
@@ -61,8 +61,18 @@ void main(){
     vec2 uv = vp.xz / (y + 0.25) * 1.4 + vec2(time * 0.008, time * 0.003);
     float cl = smoothstep(0.5, 0.8, fbm(uv));
     vec3 cc = mix(vec3(1.0, 0.86, 0.74), vec3(1.0, 0.97, 0.92), smoothstep(0.55, 0.85, fbm(uv + 1.7)));
-    c = mix(c, cc + vec3(1.0,0.7,0.4) * pow(sd, 4.0) * 0.3, cl * 0.8 * smoothstep(0.02, 0.2, y));
+    cc = mix(cc, vec3(0.16, 0.18, 0.3), night * 0.85);
+    c = mix(c, cc + vec3(1.0,0.7,0.4) * pow(sd, 4.0) * 0.3 * (1.0 - night), cl * 0.8 * smoothstep(0.02, 0.2, y));
   }
+  // night: stars and a moon opposite the sun
+  if (night > 0.01) {
+    vec2 sp = vp.xz / (abs(vp.y) + 0.3) * 60.0;
+    float st = step(0.985, h(floor(sp))) * smoothstep(0.0, 0.25, y) * (0.6 + 0.4 * sin(time * 2.0 + h(floor(sp)) * 40.0));
+    c += vec3(0.9, 0.95, 1.0) * st * night * (1.0 - rain);
+    float md = max(dot(normalize(vp), normalize(-sunDir * vec3(1.0, -1.0, 1.0))), 0.0);
+    c += vec3(0.75, 0.85, 1.0) * (pow(md, 600.0) * 1.6 + pow(md, 30.0) * 0.12) * night;
+  }
+  c = mix(c, vec3(0.55, 0.58, 0.62) * (1.0 - night * 0.7), rain * 0.65);
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -154,12 +164,12 @@ export function buildWorld(scene) {
 
   // painted sky with sun and clouds (follows the player)
   const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { time: { value: 0 }, sunDir: { value: new THREE.Vector3(-0.5, 0.35, 0.6) }, top: { value: new THREE.Color('#5a78c8') }, mid: { value: new THREE.Color('#f8c890') }, low: { value: new THREE.Color('#ffe2b8') } },
+    uniforms: { time: { value: 0 }, night: { value: 0 }, rain: { value: 0 }, sunDir: { value: new THREE.Vector3(-0.5, 0.35, 0.6) }, top: { value: new THREE.Color('#5a78c8') }, mid: { value: new THREE.Color('#f8c890') }, low: { value: new THREE.Color('#ffe2b8') } },
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), skyMat); scene.add(sky);
 
   // light: warm low sun, sky fill, cool rim
-  scene.add(new THREE.HemisphereLight(0xffe8d0, 0x5a4a70, 1.05));
+  const hemi = new THREE.HemisphereLight(0xffe8d0, 0x5a4a70, 1.05); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffd0a0, 2.6);
   sun.position.set(-30, 40, 30); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -308,6 +318,23 @@ export function buildWorld(scene) {
   // the Thornwood (its own area north of the gate)
   const tw = buildThornwood(scene, colliders, updaters);
 
+  // ---------- fireflies (night) and rain ----------
+  const ffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,220,1)'); r.addColorStop(1, 'rgba(255,255,200,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+  const ffMat = new THREE.SpriteMaterial({ map: ffTex, color: 0xd8ff8a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const flies = [];
+  for (let i = 0; i < 90; i++) { const f = new THREE.Sprite(ffMat); f.scale.setScalar(0.16); f.userData = { o: Math.random() * 9, r: 3 + Math.random() * 10 }; scene.add(f); flies.push(f); }
+  const RAIN_N = 2200, rainGeo = new THREE.BufferGeometry(), rainPos = new Float32Array(RAIN_N * 6);
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = new THREE.LineBasicMaterial({ color: 0xc8dcf0, transparent: true, opacity: 0 });
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; scene.add(rainLines);
+  const drops = Array.from({ length: RAIN_N }, () => ({ x: (Math.random() - 0.5) * 50, y: Math.random() * 22, z: (Math.random() - 0.5) * 50 }));
+  let rain = 0, rainGoal = 0, weatherT = 60 + Math.random() * 120;
+  const daySky = [new THREE.Color('#4a7ad8'), new THREE.Color('#bfe0ff'), new THREE.Color('#fff0d8')];
+  const sunsetSky = [new THREE.Color('#4a4a98'), new THREE.Color('#ffa86a'), new THREE.Color('#ffd8a0')];
+  const nightSky = [new THREE.Color('#060a1c'), new THREE.Color('#18224a'), new THREE.Color('#2a3260')];
+  const tmpC = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+  const sunCol = new THREE.Color(), fogCol = new THREE.Color();
+
   const coastFog = { color: new THREE.Color('#f4d2a8'), near: 50, far: 190 }, twFog = { color: new THREE.Color('#4a6a62'), near: 14, far: 90 };
   const coastSky = [new THREE.Color('#5a78c8'), new THREE.Color('#f8c890'), new THREE.Color('#ffe2b8')], twSky = [new THREE.Color('#2a4a5a'), new THREE.Color('#6a9a88'), new THREE.Color('#9ac0a0')];
   return {
@@ -321,14 +348,50 @@ export function buildWorld(scene) {
       coastFog.far = q === 'low' ? 120 : 190; twFog.far = q === 'low' ? 70 : 90;
     },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
-    update(dt, t, focus) {
+    get raining() { return rain > 0.3; },
+    setRain(v) { rain = rainGoal = v; weatherT = 200; },
+    // hour: 0..24. Drives the sun, sky colours, light, stars, glowing windows, fireflies and rain.
+    update(dt, t, focus, hour = 16) {
       updaters.forEach(u => u(dt, t));
       sky.position.set(focus.x, 0, focus.z); skyMat.uniforms.time.value = t;
-      const inTw = inThornwood(focus.z), f = inTw ? twFog : coastFog, k = Math.min(1, dt * 2), sk = inTw ? twSky : coastSky;
-      scene.fog.color.lerp(f.color, k); scene.fog.near += (f.near - scene.fog.near) * k; scene.fog.far += (f.far - scene.fog.far) * k;
-      ['top', 'mid', 'low'].forEach((n, i) => skyMat.uniforms[n].value.lerp(sk[i], k));
-      sun.position.set(focus.x - 30, 40, focus.z + 30);
+      const ang = (hour - 6) / 12 * Math.PI, sy = Math.sin(ang);                        // sun height: 0 at 6h/18h, 1 at noon
+      const sunDir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(-0.4, sy), 0.45).normalize();
+      const night = 1 - smooth(-0.18, 0.12, sy), dusk = smooth(0.45, 0.05, Math.abs(sy)) * (1 - night * 0.6);
+      // weather: rain comes and goes
+      weatherT -= dt; if (weatherT <= 0) { rainGoal = rainGoal > 0 ? 0 : (Math.random() < 0.35 ? 1 : 0); weatherT = 90 + Math.random() * 150; }
+      rain += (rainGoal - rain) * Math.min(1, dt * 0.25);
+      const inTw = inThornwood(focus.z), f = inTw ? twFog : coastFog, k = Math.min(1, dt * 2);
+      for (let i = 0; i < 3; i++) {
+        tmpC[i].copy(daySky[i]).lerp(sunsetSky[i], dusk).lerp(nightSky[i], night);
+        if (inTw) tmpC[i].lerp(twSky[i], 0.6 * (1 - night * 0.5));
+        skyMat.uniforms[['top', 'mid', 'low'][i]].value.lerp(tmpC[i], k);
+      }
+      skyMat.uniforms.sunDir.value.copy(sunDir); skyMat.uniforms.night.value = night; skyMat.uniforms.rain.value = rain;
+      fogCol.copy(tmpC[1]).lerp(tmpC[2], 0.5); if (inTw) fogCol.lerp(f.color, 0.5); fogCol.lerp(new THREE.Color('#8a949c'), rain * 0.5 * (1 - night * 0.6));
+      scene.fog.color.lerp(fogCol, k);
+      const far = f.far * (1 - rain * 0.35); scene.fog.near += (f.near * (1 - rain * 0.4) - scene.fog.near) * k; scene.fog.far += (far - scene.fog.far) * k;
+      // lights: warm sun by day, orange at dusk, pale blue moonlight at night
+      sunCol.set('#ffe6c8').lerp(new THREE.Color('#ff9a50'), dusk).lerp(new THREE.Color('#8aa0d8'), night);
+      sun.color.copy(sunCol); sun.intensity = (2.6 * (1 - night) + 0.38 * night) * (1 - rain * 0.55);
+      hemi.intensity = (1.05 - night * 0.72) * (1 - rain * 0.2);
+      hemi.color.set('#ffe8d0').lerp(new THREE.Color('#5a6aa8'), night);
+      const lightDir = night > 0.5 ? sunDir.clone().multiply(new THREE.Vector3(-1, -1, 1)) : sunDir;   // the moon casts the shadows at night
+      sun.position.set(focus.x + lightDir.x * 60, Math.max(8, lightDir.y * 60), focus.z + lightDir.z * 60);
       sun.target.position.set(focus.x, 0, focus.z);
+      setGlowBoost(1 + night * 1.6);
+      // fireflies near the player at night
+      ffMat.opacity = night * (1 - rain) * 0.75;
+      flies.forEach(fl => { const u = fl.userData; fl.position.set(focus.x + Math.cos(t * 0.2 + u.o) * u.r, height(focus.x, focus.z) + 0.6 + Math.sin(t * 0.9 + u.o * 2) * 0.6 + (u.o % 1.5), focus.z + Math.sin(t * 0.17 + u.o * 1.3) * u.r); });
+      // rain streaks around the camera
+      rainMat.opacity = rain * 0.55;
+      if (rain > 0.02) {
+        for (let i = 0; i < RAIN_N; i++) {
+          const d = drops[i]; d.y -= dt * 24; if (d.y < -2) { d.y = 20; d.x = (Math.random() - 0.5) * 50; d.z = (Math.random() - 0.5) * 50; }
+          const x = focus.x + d.x, z = focus.z + d.z, y = height(focus.x, focus.z) + d.y;
+          rainPos.set([x, y, z, x - 0.08, y + 0.7, z - 0.05], i * 6);
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
     },
   };
 }

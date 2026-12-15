@@ -23,6 +23,7 @@ def face(head, girl):
         prim('sphere', (0.035,), (0.03 * s, -0.085, -0.004), scale=(1.4, 0.5, 0.25), m=M('blush', '#ff9aa8'), parent=e, name='blushpart')
     prim('sphere', (0.016,), (0, -0.07, 0.205), scale=(0.8, 0.7, 0.8), m=M('skin'), parent=head, name='nose')
     prim('box', (0.055, 0.012, 0.012), (0, -0.115, 0.19), m=M('mouth', '#8a3a3a'), parent=head, name='mouth')
+    mo = prim('sphere', (0.03,), (0, -0.118, 0.188), scale=(1.2, 0.8, 0.4), m=M('mouthin', '#5a1a2a'), parent=head, name='mouthopen')
     for s in (-1, 1):
         prim('sphere', (0.04,), (0.2 * s, -0.01, 0), scale=(0.5, 1, 0.8), m=M('skin'), parent=head, name='ear')
 
@@ -54,12 +55,15 @@ def body(kind):
         prim('sphere', (0.07,), (0, 0, 0), m=M('outfit'), parent=sh, name='deltoid')
         prim('cyl', (0.062, 0.054, 0.26, 12), (0, -0.14, 0), m=M('outfit'), parent=sh, name='upperarm')
         el = empty('elbow_' + side, (0, -0.28, 0), sh)
+        prim('sphere', (0.056,), (0, 0, 0), m=M('outfit'), parent=el, name='elbowcap')
         prim('cyl', (0.05, 0.042, 0.24, 10), (0, -0.12, 0), m=M('skin'), parent=el, name='forearm')
         prim('torus', (0.05, 0.014), (0, -0.02, 0), (0, 0, 0), m=M('trim'), parent=el, name='cuff')
         prim('sphere', (0.055,), (0, -0.27, 0.005), scale=(0.85, 1.1, 0.65), m=M('skin'), parent=el, name='hand')
         hp = empty('hip_' + side, (0.095 * s, -0.04, 0), hips)
+        prim('sphere', (0.1,), (0, 0, 0), m=M('pants'), parent=hp, name='hipball')
         prim('cyl', (0.095, 0.072, 0.42, 12), (0, -0.21, 0), m=M('pants'), parent=hp, name='thigh')
         kn = empty('knee_' + side, (0, -0.42, 0), hp)
+        prim('sphere', (0.074,), (0, 0, 0), m=M('pants'), parent=kn, name='kneecap')
         prim('cyl', (0.07, 0.056, 0.4, 12), (0, -0.2, 0), m=M('pants'), parent=kn, name='shin')
         prim('cyl', (0.065, 0.06, 0.16, 10), (0, -0.33, 0), m=M('shoes', '#5a3420'), parent=kn, name='boot')
         prim('sphere', (0.07,), (0, -0.42, 0.05), scale=(0.85, 0.55, 1.45), m=M('shoes'), parent=kn, name='foot')
@@ -74,6 +78,11 @@ def hair(style):
         prim('cone', (0.045, 0.17, 6), (x, 0.1 - abs(i - 3) * 0.012, 0.19 - abs(i - 3) * 0.02), (math.pi - 0.45, 0, x * 1.8), m=H, parent=root, name='bang')
     for s in (-1, 1):
         prim('cone', (0.05, 0.22, 6), (0.2 * s, -0.04, 0.06), (math.pi - 0.15, 0, 0.15 * s), m=H, parent=root, name='sidelock')
+        prim('cone', (0.045, 0.18, 6), (0.16 * s, 0.0, 0.13), (math.pi - 0.3, 0, 0.35 * s), m=H, parent=root, name='sidelock2')
+    for i in range(5):   # layered back of the head
+        a = (i - 2) * 0.45
+        prim('cone', (0.08, 0.24, 6), (math.sin(a) * 0.17, -0.06, -0.15 - math.cos(a) * 0.03), (math.pi - 0.5, a * 0.5, 0), m=H, parent=root, name='layer')
+    prim('cone', (0.025, 0.16, 5), (0.02, 0.28, 0.02), (-0.6, 0, -0.5), m=H, parent=root, name='ahoge')
     if style == 'long':
         prim('sphere', (0.2,), (0, -0.22, -0.13), scale=(1.15, 1.6, 0.55), m=H, parent=root, name='back')
         for s in (-1, 1): prim('cone', (0.06, 0.4, 6), (0.18 * s, -0.25, 0.0), (math.pi, 0, 0.08 * s), m=H, parent=root, name='strand')
@@ -117,7 +126,7 @@ def accessory(name):
 
 def export(path):
     bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True, export_yup=True, export_materials='EXPORT')
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True, export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=True)
 
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
@@ -125,4 +134,4 @@ if __name__ == '__main__':
     jobs += [('hair_' + s, (lambda s=s: hair(s))) for s in ('short', 'long', 'spiky', 'bun')]
     jobs += [('acc_' + a, (lambda a=a: accessory(a))) for a in ('pack', 'cape', 'scarf', 'shawl', 'armor', 'helmet', 'glasses')]
     for name, fn in jobs:
-        reset(); kinlib._mats.clear(); fn(); export(f'{out}/{name}.glb'); print('built', name, flush=True)
+        reset(); kinlib._mats.clear(); fn(); kinlib.paint_all(0.5, shade_only=True); export(f'{out}/{name}.glb'); print('built', name, flush=True)

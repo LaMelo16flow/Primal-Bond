@@ -1,5 +1,22 @@
 # Primal Bond — Dev log
 
+## v0.6 — 2026-12-14: effects, day and night, weather, finer models
+
+**Combat effects** (`js/fx.js`)
+- Each Lineage has its own particles: Forge embers, fire and smoke · Dawn rays and golden rings · Grief violet wisps · Storm lightning bolts · Tide splashes and droplets · Bloom leaves and petals
+- Effects when a move starts, sparkling trails behind projectiles, impact bursts with a white flash, shockwave rings for area moves and boss slams
+- Strong hits freeze the action for a split second; the screen flashes red when your Kin is hurt and gold on a Tether Strike
+
+**Day, night and weather**
+- A full day lasts 20 minutes: midday, golden sunset, then night with stars, a moon and pale blue moonlight
+- Windows, lanterns and runes glow brighter at night; fireflies float around you
+- Rain comes and goes: streaks of rain, a grey sky and shorter view distance
+
+**Finer models**
+- Every Kin, person and outfit now has painted shading baked in: soft gradients, darker undersides and brushed-paint mottling
+- People: knee, hip and elbow joints are rounded (no more seams), layered hair with side locks and a cowlick
+- Facial expressions: happy (cheering after a bond), surprised (when your Kin is hit), sad and angry for story characters while they talk
+
 ## v0.5 — 2026-12-14: people, animation, cutscenes, quality
 
 **People remodeled in Blender** (`blender/build_human.py`)

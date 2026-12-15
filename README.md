@@ -31,6 +31,10 @@ Open `index.html` through any web server (GitHub Pages works). No install, no bu
 
 Wear a Kin down until it becomes **CALM** (it never gets knocked out while it is still fighting), walk up to it and press **E**. In the Resonance minigame, tap when the blue ring meets the gold ring. Lower HP and higher trust make it easier.
 
+## Version 0.6
+
+- Lineage combat effects, day/night cycle with stars and fireflies, rain, painted models and facial expressions
+
 ## Version 0.5
 
 - People remodeled in Blender with real walk/run/gesture animation, story cutscenes, and a Low/Medium/High quality setting in the menu

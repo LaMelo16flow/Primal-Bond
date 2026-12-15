@@ -167,3 +167,10 @@ export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
 }
 
 export function fade(on) { $('fade').classList.toggle('on', on); return new Promise(r => setTimeout(r, 650)); }
+
+// a quick full-screen colour flash (red when your Kin is hurt, gold for a Tether Strike)
+export function flash(color, strength = 0.5) {
+  const el = $('flash'); if (!el) return;
+  el.style.transition = 'none'; el.style.background = `radial-gradient(ellipse at center, transparent 40%, ${color})`; el.style.opacity = strength;
+  requestAnimationFrame(() => { el.style.transition = 'opacity .45s'; el.style.opacity = 0; });
+}

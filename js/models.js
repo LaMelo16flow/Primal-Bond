@@ -16,6 +16,8 @@ function envMaterial(src, hasColor) {
     : new THREE.MeshToonMaterial({ color: hasColor ? 0xffffff : hex, vertexColors: hasColor, gradientMap: grad() });
   envMats.set(key, m); return m;
 }
+// brighten glowing windows, lanterns and runes at night
+export function setGlowBoost(k) { envMats.forEach((m, key) => { if (key[0] === 'g') m.emissiveIntensity = 1.6 * k; }); }
 export async function loadEnv() {
   const loader = new GLTFLoader();
   await Promise.all(ENV_NAMES.map(n => new Promise(res => loader.load(`models/env/${n}.glb`, g => {
@@ -38,6 +40,8 @@ export async function loadKinModels() {
     loader.load(`models/${id}.glb`, g => { KIN_GLB[id] = g.scene; res(); }, undefined, () => res()); // missing: code-built fallback
   })));
 }
+let _painted = null;
+const paintedMat = () => _painted || (_painted = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad() }));
 function fromGlb(species) {
   const src = KIN_GLB[species]; if (!src) return null;
   const g = src.clone(true);
@@ -57,7 +61,8 @@ function fromGlb(species) {
     const mn = (o.material && o.material.name) || '';
     const hex = '#' + o.material.color.getHexString();
     const isGlow = mn.startsWith('glow');
-    o.material = isGlow ? toon(hex, new THREE.Color(hex).multiplyScalar(0.75).getHex(), 1.0) : toon(hex);
+    const painted = !isGlow && !!o.geometry.attributes.color;
+    o.material = isGlow ? toon(hex, new THREE.Color(hex).multiplyScalar(0.75).getHex(), 1.0) : painted ? paintedMat() : toon(hex);
     if (/wingskin|maskplate/.test(o.name)) { o.material = o.material.clone(); o.material.side = THREE.DoubleSide; }
     o.castShadow = true;
     if (!isGlow && !/wingskin|maskplate|eye/.test(o.name)) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
@@ -159,9 +164,9 @@ export async function loadPeople() {
   await Promise.all(PEOPLE_FILES.map(n => new Promise(res => loader.load(`models/people/${n}.glb`, g => { PEOPLE[n] = g.scene; res(); }, undefined, () => res()))));
 }
 const roleMats = new Map();
-function roleMat(role, hex, emissive = false) {
-  const key = role + hex;
-  if (!roleMats.has(key)) roleMats.set(key, new THREE.MeshToonMaterial({ color: hex, gradientMap: grad(), emissive: emissive ? new THREE.Color(hex) : 0x000000, emissiveIntensity: emissive ? 1.4 : 1 }));
+function roleMat(role, hex, emissive = false, vc = false) {
+  const key = role + hex + vc;
+  if (!roleMats.has(key)) roleMats.set(key, new THREE.MeshToonMaterial({ color: hex, vertexColors: vc, gradientMap: grad(), emissive: emissive ? new THREE.Color(hex) : 0x000000, emissiveIntensity: emissive ? 1.4 : 1 }));
   return roleMats.get(key);
 }
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
@@ -178,7 +183,7 @@ function dressUp(obj, L) {
     const role = o.material.name || '';
     const glow = ['shine', 'lamp', 'visor'].includes(role);
     const hex = colors[role] || '#' + o.material.color.getHexString();
-    o.material = role === 'blush' ? new THREE.MeshBasicMaterial({ color: '#ff9aa8', transparent: true, opacity: 0.5 }) : roleMat(role, hex, glow);
+    o.material = role === 'blush' ? new THREE.MeshBasicMaterial({ color: '#ff9aa8', transparent: true, opacity: 0.5 }) : roleMat(role, hex, glow, !glow && !!o.geometry.attributes.color);
     o.castShadow = true;
     if (!['eyewhite', 'iris', 'pupil', 'shine', 'blush', 'mouth', 'lash', 'brow', 'hair'].includes(role) && !/bang|spike|strand|sidelock/.test(o.name)) outlined.push(o);
   });
@@ -201,6 +206,13 @@ function blendedHuman(L) {
   const base = { hips: J.hips.position.y };
   let ph = Math.random() * 6, t = Math.random() * 10, blinkT = 2, gesture = null, gT = 0;
   const eyes = [J.eye_L, J.eye_R].filter(Boolean);
+  const brows = []; eyes.forEach((e, i) => e.traverse(o => { if (o.name.startsWith('brow')) { o.userData.z0 = o.rotation.z; o.userData.y0 = o.position.y; o.userData.side = i ? 1 : -1; brows.push(o); } }));
+  const mouth = J.mouth, mouthOpen = J.mouthopen;
+  if (mouthOpen) mouthOpen.scale.setScalar(0.001);
+  // facial expressions: eye squint/widen, mouth width and opening, brow tilt and lift
+  const FACES = { neutral: [1, 1, 0, 0, 0], happy: [0.38, 1.6, 0.55, -0.1, 0.01], surprised: [1.25, 0.6, 1, 0, 0.03], sad: [0.78, 0.8, 0, 0.4, 0.005], angry: [0.72, 1.1, 0.25, -0.45, -0.01] };
+  let face = 'neutral', faceT = 0; const cur = [1, 1, 0, 0, 0];
+  root.userData.express = (name, dur = 2) => { face = FACES[name] ? name : 'neutral'; faceT = dur; };
   root.userData.gesture = (name, dur = 0.9) => { gesture = name; gT = dur; };
   root.userData.anim = (dt, speed) => {
     t += dt;
@@ -233,7 +245,12 @@ function blendedHuman(L) {
     // blink
     blinkT -= dt; if (blinkT < 0) blinkT = 2 + Math.random() * 3;
     const b = blinkT < 0.12 ? Math.abs(blinkT - 0.06) / 0.06 : 1;
-    eyes.forEach(e => (e.scale.y = Math.max(0.1, b)));
+    if (faceT > 0) { faceT -= dt; if (faceT <= 0) face = 'neutral'; }
+    const goal = FACES[face]; for (let i = 0; i < 5; i++) cur[i] += (goal[i] - cur[i]) * Math.min(1, dt * 10);
+    eyes.forEach(e => (e.scale.y = Math.max(0.08, b * cur[0])));
+    brows.forEach(o => { o.rotation.z = o.userData.z0 + cur[3] * -o.userData.side; o.position.y = o.userData.y0 + cur[4]; });
+    if (mouth) mouth.scale.x = cur[1];
+    if (mouthOpen) mouthOpen.scale.setScalar(Math.max(0.001, cur[2]));
   };
   return root;
 }

@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld, height, walkable, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES } from './world.js';
 import * as SFX from './audio.js';
+import * as FX from './fx.js';
 import { buildHuman, buildKin, purifyModel, toon, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
@@ -47,6 +48,7 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.s
 addEventListener('resize', resize); resize();
 await loadEnv();
 const world = buildWorld(scene);
+FX.initFx(scene);
 applyQuality();
 await loadKinModels();
 await loadPeople();
@@ -56,7 +58,7 @@ const SAVE_KEY = 'pb_save_v2';
 let phase = 'title';
 let state = freshState();
 function freshState() {
-  return { name: 'Ren', look: { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0] }, party: [], active: 0, echo: -1, shards: 0, flags: {}, choices: {}, pos: { ...PLACES.start } };
+  return { time: 16, name: 'Ren', look: { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0] }, party: [], active: 0, echo: -1, shards: 0, flags: {}, choices: {}, pos: { ...PLACES.start } };
 }
 function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
 function save(show = false) {
@@ -101,6 +103,7 @@ let wilds = [];              // wild Kin in the world
 let engaged = null;          // the wild Kin you are fighting
 let projectiles = [], effects = [];
 const trailGeo = new THREE.SphereGeometry(0.13, 6, 4);
+let hitStop = 0;
 let tether = 0, switchCd = 0, interactCd = 0, shake = 0, autosaveT = 0, comboT = 0, comboLog = [];
 
 function activeKin() { return state.party[state.active]; }
@@ -186,7 +189,8 @@ function hitWild(w, power, moveType, atkOverride = null) {
   const [sx, sy] = screenPos(w.pos);
   UI.floatText(sx, sy, dmg, mult > 1, mult > 1 ? null : '#fff');
   if (mult > 1) UI.floatText(sx, sy - 24, t('superEff'), true); else if (mult < 1) UI.floatText(sx, sy - 24, t('weakEff'), false, '#aaa');
-  burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.6, w.pos.z), TYPES[moveType].color);
+  FX.impact(moveType, V(w.pos.x, height(w.pos.x, w.pos.z) + 0.7, w.pos.z), mult > 1);
+  if (mult > 1) hitStop = 0.07;
   tether = Math.min(100, tether + 7);
   if (w.state === 'wander') engage(w);
   if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t('bossPhase2'), 2600); shake = 0.6; SFX.play('roar'); ringFx(w.pos, 9, '#7be06a', 0.9); }
@@ -209,7 +213,7 @@ function hurtComp(power, moveType, w) {
   if (comp.guardT > 0) dmg = Math.ceil(dmg * 0.5);
   if (comp.backT > 0) dmg = Math.ceil(dmg * 0.5);
   dmg = Math.ceil(dmg * 0.8);
-  comp.kin.hp = Math.max(0, comp.kin.hp - dmg); SFX.play('hurt'); comp.obj.userData.recoil = 0.25;
+  comp.kin.hp = Math.max(0, comp.kin.hp - dmg); SFX.play('hurt'); comp.obj.userData.recoil = 0.25; if (player.obj.userData.express) player.obj.userData.express('surprised', 0.8); UI.flash('#ff3a3a', 0.35); FX.impact(moveType, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.6, comp.pos.z));
   const [x, y] = screenPos(comp.pos, 1); UI.floatText(x, y, dmg, mult > 1, '#ff8a8a');
   tether = Math.min(100, tether + 3); shake = 0.15;
   UI.renderParty(state);
@@ -261,7 +265,7 @@ function useMove(i) {
   if (!target && ['melee', 'dash', 'proj', 'area'].includes(mv.kind) && !engaged) { /* still allow a show-off */ }
   comp.cds[id] = mv.cd;
   if (player.obj.userData.gesture) player.obj.userData.gesture('command', 0.7);
-  SFX.play('cast', mv.type);
+  SFX.play('cast', mv.type); FX.cast(mv.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.3, comp.pos.z));
   const now = elapsed; comboLog = comboLog.filter(c => now - c.t < 3.5); comboLog.push({ id, t: now });
   if (new Set(comboLog.map(c => c.id)).size >= 3 && target) { comboLog = []; comboT = 2.5; tether = Math.min(100, tether + 10); UI.toast(t('combo'), 1200); SFX.play('combo'); }
   comp.atkAnim = 1;
@@ -272,14 +276,14 @@ function useMove(i) {
     case 'melee': comp.action = { kind: 'melee', t: 0.22, mv, target, dir }; break;
     case 'dash': comp.action = { kind: 'dash', t: 0.35, mv, target, dir, hit: false }; break;
     case 'proj': {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(color, color, 1.5));
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), toon('#ffffff', new THREE.Color(color).getHex(), 2.2));
       const start = V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z);
       m.position.copy(start); scene.add(m);
       projectiles.push({ m, pos: start, vel: dir.clone().multiplyScalar(18), ally: true, mv, life: mv.range / 18 });
       break;
     }
     case 'area': {
-      ringFx(comp.pos, mv.range, color, 0.5);
+      ringFx(comp.pos, mv.range, color, 0.5); FX.area(mv.type, comp.pos.clone().setY(height(comp.pos.x, comp.pos.z)), mv.range);
       burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.5, comp.pos.z), color, 14, 0.12);
       for (const w of wilds) if (flat(w.pos, comp.pos) <= mv.range + 0.6) hitWild(w, mv.power, mv.type);
       break;
@@ -298,7 +302,7 @@ function tetherStrike() {
   tether = 0; comp.kin.trust = Math.min(100, comp.kin.trust + 1);
   UI.toast(t('tetherStrike'));
   const type = kinTypes(comp.kin)[0], c = TYPES[type].color;
-  ringFx(comp.pos, 6, '#ffd36e', 0.7); ringFx(comp.pos, 4.5, c, 0.6);
+  ringFx(comp.pos, 6, '#ffd36e', 0.7); ringFx(comp.pos, 4.5, c, 0.6); FX.burst(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z), c, 1); UI.flash('#fff3c8');
   burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z), '#ffd36e', 22, 0.14);
   shake = 0.35;
   for (const w of wilds) if (flat(w.pos, comp.pos) <= 6) hitWild(w, 42, type);
@@ -491,7 +495,7 @@ function wildAI(w, dt) {
     if (w.wind.t <= 0) {
       const mv = w.wind.mv; w.obj.scale.setScalar(1);
       if (mv.kind === 'melee') { if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
-      else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (w.boss) shake = 0.3; }
+      else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(TYPES[mv.type].color, 0xff3355, 0.8));
         const start = V(w.pos.x, height(w.pos.x, w.pos.z) + 0.7, w.pos.z); m.position.copy(start); scene.add(m);
@@ -539,7 +543,7 @@ function updateProjectiles(dt) {
     p.pos.addScaledVector(p.vel, dt); p.life -= dt;
     p.pos.y = height(p.pos.x, p.pos.z) + 0.7; p.m.position.copy(p.pos);
     p.trailT = (p.trailT || 0) - dt;
-    if (p.trailT <= 0) { p.trailT = 0.03; const tm = new THREE.Mesh(trailGeo, p.m.material); tm.position.copy(p.pos); scene.add(tm); effects.push({ m: tm, t: 0, dur: 0.3, up: k => tm.scale.setScalar(1 - k) }); }
+    if (p.trailT <= 0) { p.trailT = 0.025; FX.trail(p.mv.type, p.pos); }
     let hit = false;
     if (p.ally) for (const w of wilds) if (w.state === 'aggro' && !w.boss && !p.seen && flat(w.pos, p.pos) < 3.5) { p.seen = true; if (Math.random() < 0.25) { const d = V(-p.vel.z, 0, p.vel.x).normalize().multiplyScalar(Math.random() < 0.5 ? 1 : -1); w.sideT = 0.25; w.sideDir = d; } }
     if (p.ally) { for (const w of wilds) if (w.state !== 'flee' && w.fadeT <= 0 && flat(w.pos, p.pos) < 1.0) { hitWild(w, p.mv.power, p.mv.type); hit = true; break; } }
@@ -668,7 +672,7 @@ async function talkMaren() {
 function healAll() { state.party.forEach(k => (k.hp = maxHp(k))); if (!comp) spawnCompanion(); UI.renderParty(state); }
 
 async function talk(n) {
-  if (n.obj.userData.gesture) n.obj.userData.gesture('talk', 2.5);
+  if (n.obj.userData.gesture) { n.obj.userData.gesture('talk', 2.5); n.obj.userData.express({ maren: 'happy', odo: 'sad', pip: 'happy', scout: 'angry', soldier: 'angry', corin: 'angry', tavi: 'sad' }[n.id] || 'neutral', 6); }
   if (['soldier', 'corin', 'tavi'].includes(n.id)) return talkThornwood(n.id);
   if (n.id === 'maren') return talkMaren();
   if (n.id === 'odo') return UI.say(speaker('odo'), t('d_odo'));
@@ -715,7 +719,7 @@ async function tryBond(w) {
   else if (state.flags.license) { state.flags.bondCount = (state.flags.bondCount || 0) + 1; if (state.flags.bondCount >= 2 && !state.flags.gateOpen) { state.flags.gateOpen = true; world.openGate(); setTimeout(() => UI.toast(t('gateOpened'), 3200), 2600); } }
   removeWild(w);
   UI.toast(t('bonded', { kin: name }), 2200);
-  if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.4);
+  if (player.obj.userData.gesture) { player.obj.userData.gesture('cheer', 1.4); player.obj.userData.express('happy', 2.5); }
   UI.renderParty(state); updateObjective(); save();
 }
 
@@ -804,6 +808,7 @@ async function talkThornwood(id) {
 }
 async function corinYields(w) {
   phase = 'cutscene';
+  const cn = npcs.find(n => n.id === 'corin'); if (cn && cn.obj.userData.express) cn.obj.userData.express('sad', 12);
   await UI.say(t('corin'), t('d_corinLose', { name: state.name }));
   const k = await UI.say(t('corin'), [t('d_corinQ')], t('d_corinA'));
   state.choices.corin = k;
@@ -1111,7 +1116,9 @@ const clock = new THREE.Clock();
 let elapsed = 0;
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, clock.getDelta()); elapsed += dt;
+  let dt = Math.min(0.05, clock.getDelta());
+  if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
+  elapsed += dt;
   handleActions();
   if (phase === 'play' && !UI.isBusy()) {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
@@ -1136,8 +1143,11 @@ function frame() {
     wilds.forEach(w => w.obj.userData.anim(dt, 0));
     updateNpcs(dt);
   }
-  updateEffects(dt);
-  world.update(dt, elapsed, player.pos);
+  updateEffects(dt); FX.update(dt);
+  // time of day: a full day lasts 20 minutes
+  if (phase === 'play') state.time = ((state.time ?? 16) + dt * 24 / 1200) % 24;
+  world.update(dt, elapsed, player.pos, state.time ?? 16);
+  renderer.toneMappingExposure = 1.05;
   updateCamera(dt);
   composer.render();
   endFrame();

@@ -99,8 +99,41 @@ def prim(kind, size, pos=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), m=None, pare
         s = o.modifiers.new('smooth', 'SUBSURF'); s.levels = 1
     return o
 
+def paint_all(strength=1.0, shade_only=False):
+    """Bake a painted look into every non-glowing mesh: apply its modifiers, then colour each vertex from its
+    material colour with a soft top-to-bottom gradient, darker undersides and mottled noise like brushed paint."""
+    from mathutils import noise
+    import random
+    bpy.context.view_layer.update()
+    for o in [x for x in bpy.data.objects if x.type == 'MESH']:
+        if not o.data.materials: continue
+        m = o.data.materials[0]
+        if m.name.startswith('glow'): continue
+        bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+        if o.modifiers: bpy.ops.object.convert(target='MESH')
+        base = m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value
+        lin = [base[0], base[1], base[2]]
+        srgb = [1.0, 1.0, 1.0] if shade_only else [ (12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055) for c in lin ]
+        me = o.data
+        if 'Col' not in me.color_attributes: me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER')
+        col = me.color_attributes['Col']
+        mw = o.matrix_world
+        ws = [mw @ v.co for v in me.vertices]
+        zs = [w.z for w in ws]; z0, z1 = min(zs), max(zs); span = max(1e-4, z1 - z0)
+        nrm = [(mw.to_3x3() @ v.normal).normalized() for v in me.vertices]
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                vi = me.loops[li].vertex_index; w = ws[vi]
+                k = (w.z - z0) / span
+                n1 = noise.noise(w * 9.0) * 0.5 + noise.noise(w * 23.0) * 0.25          # mottled, brushed paint
+                shade = (0.78 + 0.34 * k) * (1 + n1 * 0.16 * strength) * (0.82 + 0.18 * max(0.0, nrm[vi].z + 0.6))
+                c = [min(1.0, x * shade) for x in srgb]
+                c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+                col.data[li].color = (*c, 1)
+
 def export(path):
     # apply modifiers and write a .glb the game can load
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_apply=True, export_yup=True,
-                              export_materials='EXPORT', export_extras=False, use_selection=False)
+                              export_materials='EXPORT', export_extras=False, use_selection=False,
+                              export_vertex_color='ACTIVE', export_all_vertex_colors=True)
