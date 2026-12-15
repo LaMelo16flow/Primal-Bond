@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld, height, walkable, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES } from './world.js';
 import * as SFX from './audio.js';
-import { buildHuman, buildKin, purifyModel, toon, loadKinModels, loadEnv, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
+import { buildHuman, buildKin, purifyModel, toon, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
@@ -34,11 +34,22 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+// ---------- quality: Low / Medium / High ----------
+let quality = 'high';
+try { quality = localStorage.getItem('pb_quality') || (input.touch ? 'medium' : 'high'); } catch (e) {}
+function applyQuality() {
+  renderer.setPixelRatio({ low: 0.75, medium: 1, high: Math.min(devicePixelRatio, 1.75) }[quality]);
+  bloom.enabled = quality !== 'low'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
+  if (world) world.setQuality(quality);
+  resize();
+}
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 await loadEnv();
 const world = buildWorld(scene);
+applyQuality();
 await loadKinModels();
+await loadPeople();
 
 // ---------- state ----------
 const SAVE_KEY = 'pb_save_v2';
@@ -168,7 +179,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (comboT > 0) power *= 1.3;
   const { dmg, mult } = calcDamage(power, moveType, atk, w.def * (w.guardT > 0 ? 2 : 1), w.type);
   SFX.play(mult > 1 ? 'crit' : 'hit');
-  w.flashT = 0.12;
+  w.flashT = 0.12; w.obj.userData.recoil = 0.22;
   const wasFighting = w.state !== 'calm';
   w.hp -= dmg;
   if (wasFighting && w.hp <= 0) w.hp = 1; // a fighting Kin always gets a chance to calm down first
@@ -198,7 +209,7 @@ function hurtComp(power, moveType, w) {
   if (comp.guardT > 0) dmg = Math.ceil(dmg * 0.5);
   if (comp.backT > 0) dmg = Math.ceil(dmg * 0.5);
   dmg = Math.ceil(dmg * 0.8);
-  comp.kin.hp = Math.max(0, comp.kin.hp - dmg); SFX.play('hurt');
+  comp.kin.hp = Math.max(0, comp.kin.hp - dmg); SFX.play('hurt'); comp.obj.userData.recoil = 0.25;
   const [x, y] = screenPos(comp.pos, 1); UI.floatText(x, y, dmg, mult > 1, '#ff8a8a');
   tether = Math.min(100, tether + 3); shake = 0.15;
   UI.renderParty(state);
@@ -208,7 +219,8 @@ function hurtComp(power, moveType, w) {
 function compFaint() {
   UI.toast(t('fainted', { kin: kinName(comp.kin) }));
   burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.5, comp.pos.z), '#ffffff', 12);
-  scene.remove(comp.obj); comp = null; UI.renderMoves(null);
+  const fo = comp.obj; effects.push({ m: fo, t: 0, dur: 0.8, up: k => { fo.rotation.z = k * 1.5; fo.position.y -= 0.002; fo.scale.setScalar(1 - k * 0.4); } });
+  comp = null; UI.renderMoves(null);
   const next = state.party.findIndex(k => k.hp > 0);
   if (next >= 0) setTimeout(() => { state.active = next; spawnCompanion(); UI.toast(t('stepsIn', { kin: kinName(activeKin()) })); }, 900);
   else blackout();
@@ -248,6 +260,7 @@ function useMove(i) {
   const target = nearestTarget();
   if (!target && ['melee', 'dash', 'proj', 'area'].includes(mv.kind) && !engaged) { /* still allow a show-off */ }
   comp.cds[id] = mv.cd;
+  if (player.obj.userData.gesture) player.obj.userData.gesture('command', 0.7);
   SFX.play('cast', mv.type);
   const now = elapsed; comboLog = comboLog.filter(c => now - c.t < 3.5); comboLog.push({ id, t: now });
   if (new Set(comboLog.map(c => c.id)).size >= 3 && target) { comboLog = []; comboT = 2.5; tether = Math.min(100, tether + 10); UI.toast(t('combo'), 1200); SFX.play('combo'); }
@@ -338,6 +351,9 @@ async function awaken(k, path) {
     const p = V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z), col = path === 'calm' ? '#bfefff' : '#ff6a3a';
     for (let i = 0; i < 4; i++) setTimeout(() => { ringFx(comp.pos, 2.5 + i, col, 0.6); burstFx(p, TYPES[SPECIES[k.species].type].color, 16, 0.1); }, i * 320);
     const o = comp.obj; let tt = 0;
+    const cp = comp.pos.clone();
+    $('bars').classList.add('on');
+    camShot = { fp: at(cp.x + 3, 1.2, cp.z + 3), fl: at(cp.x, 0.6, cp.z), tp: at(cp.x - 3, 2.2, cp.z + 2), tl: at(cp.x, 0.8, cp.z), dur: 1.6, t: 0, res: null };
     const t0 = performance.now();
     await new Promise(res => { const iv = setInterval(() => { tt = (performance.now() - t0) / 1000; o.visible = Math.floor(tt * 10) % 2 === 0; o.rotation.y += 0.4; if (tt > 1.5) { clearInterval(iv); o.visible = true; res(); } }, 50); });
   }
@@ -346,6 +362,7 @@ async function awaken(k, path) {
   state.choices[path] = (state.choices[path] || 0) + 1; // the Primals remember how you awaken your Kin
   k.hp = Math.round(maxHp(k) * Math.max(ratio, 0.6));
   k.awakeAsked = null;
+  camShot = null; $('bars').classList.remove('on');
   if (isComp) { const pos = comp.pos.clone(); spawnCompanion(); comp.pos.copy(pos); place(comp, 1); ringFx(comp.pos, 5, '#ffd36e', 0.8); shake = 0.35; }
   phase = 'play';
   UI.renderParty(state); if (isComp) UI.renderMoves(k);
@@ -618,9 +635,15 @@ function spawnStoryHollow() {
 async function talkMaren() {
   const f = state.flags, M = speaker('maren'), name = state.name;
   if (!f.metMaren) {
-    await UI.say(M, t('d_wake', { name }));
-    shake = 0.8; UI.toast('♪ DONG… DONG… ♪', 1500);
-    await UI.say(M, t('d_bell'));
+    await cutscene(async () => {
+      const mp = PLACES.maren, pp = player.pos;
+      await sayDuring(M, t('d_wake', { name }), shot(at(mp.x + 3.5, 1.8, mp.z + 2.5), at(mp.x, 1.5, mp.z), at(mp.x + 2.2, 1.7, mp.z + 1.2), at((mp.x + pp.x) / 2, 1.4, (mp.z + pp.z) / 2), 5));
+      // the bell rings in the village, then the camera races to the beach where something dark stirs
+      SFX.play('slam'); shake = 0.8; UI.toast('♪ DONG… DONG… ♪', 1800);
+      await shot(at(9, 4, 10), at(5, 2.6, 5), at(8, 3.2, 8.5), at(5, 2.4, 5), 1.6);
+      await shot(at(12, 6, 20), at(6, 0.5, 31), at(9, 3, 25), at(6, 0.8, 31), 2.2);
+      await sayDuring(M, t('d_bell'), shot(at(mp.x + 2.2, 1.7, mp.z + 1.2), at(mp.x, 1.5, mp.z), at(mp.x + 1.8, 1.6, mp.z + 0.8), at(mp.x, 1.5, mp.z), 2));
+    });
     const sp = await chooseStarter();
     state.party = [makeKin(sp, 5)]; state.active = 0;
     spawnCompanion();
@@ -645,6 +668,7 @@ async function talkMaren() {
 function healAll() { state.party.forEach(k => (k.hp = maxHp(k))); if (!comp) spawnCompanion(); UI.renderParty(state); }
 
 async function talk(n) {
+  if (n.obj.userData.gesture) n.obj.userData.gesture('talk', 2.5);
   if (['soldier', 'corin', 'tavi'].includes(n.id)) return talkThornwood(n.id);
   if (n.id === 'maren') return talkMaren();
   if (n.id === 'odo') return UI.say(speaker('odo'), t('d_odo'));
@@ -691,6 +715,7 @@ async function tryBond(w) {
   else if (state.flags.license) { state.flags.bondCount = (state.flags.bondCount || 0) + 1; if (state.flags.bondCount >= 2 && !state.flags.gateOpen) { state.flags.gateOpen = true; world.openGate(); setTimeout(() => UI.toast(t('gateOpened'), 3200), 2600); } }
   removeWild(w);
   UI.toast(t('bonded', { kin: name }), 2200);
+  if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.4);
   UI.renderParty(state); updateObjective(); save();
 }
 
@@ -718,7 +743,14 @@ async function travel(dest, music, title) {
   await UI.fade(false);
   UI.toast(title, 2600);
   traveling = false; save();
-  if (music === 'forest' && !state.flags.twIntro) { state.flags.twIntro = true; await UI.say('', t('d_twIntro', { name: state.name })); }
+  if (music === 'forest' && !state.flags.twIntro) {
+    state.flags.twIntro = true;
+    await cutscene(async () => {
+      const p = player.pos;
+      await shot(at(p.x + 6, 26, p.z - 30), at(p.x, 8, p.z - 60), at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), 4);
+      await sayDuring('', t('d_twIntro', { name: state.name }), shot(at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), at(p.x + 1.5, 2.4, p.z + 4), at(p.x, 1.4, p.z - 2), 3.5));
+    });
+  }
 }
 
 // ---------- Thornwood story ----------
@@ -728,8 +760,13 @@ function checkShrine() {
   if (flat(player.pos, TW_PLACES.shrine) < 15 && !UI.isBusy()) {
     const w = spawnWild('sylvara', 12, TW_PLACES.shrine.x, TW_PLACES.shrine.z - 2, { boss: true, story: true, aggroRange: 40, scale: 1.7 });
     w.zone = { x: TW_PLACES.shrine.x, z: TW_PLACES.shrine.z, r: 9 };
-    w.yaw = 0; phase = 'cutscene'; shake = 0.8; SFX.play('roar');
-    UI.say('', t('d_sylvaraAppears')).then(() => { phase = 'play'; engage(w); UI.toast(t('bossName'), 2600); });
+    w.yaw = Math.atan2(player.pos.x - w.pos.x, player.pos.z - w.pos.z); shake = 0.8; SFX.play('roar');
+    cutscene(async () => {
+      const b = w.pos;
+      await sayDuring('', t('d_sylvaraAppears'), shot(at(b.x + 5, 0.6, b.z + 9), at(b.x, 5, b.z), at(b.x + 2.5, 0.9, b.z + 6.5), at(b.x, 4.2, b.z), 4));
+      UI.toast(t('bossName'), 2800);
+      await shot(at(b.x + 2.5, 0.9, b.z + 6.5), at(b.x, 4.2, b.z), at(player.pos.x + 3, height(player.pos.x, player.pos.z) + 6, player.pos.z + 9), at(b.x, 2, b.z), 1.6);
+    }).then(() => engage(w));
   }
 }
 async function talkThornwood(id) {
@@ -786,7 +823,10 @@ async function answerSylvara(w) {
   state.flags.sylvaraDone = true; healAll(); gainXP(120);
   phase = 'play';
   addShards(2);
-  await UI.say('', t('d_elaraClue', { name: state.name }));
+  await cutscene(async () => {
+    const p = player.pos;
+    await sayDuring('', t('d_elaraClue', { name: state.name }), shot(at(p.x + 2, 1.6, p.z + 2.5), at(p.x, 1.2, p.z), at(p.x - 1, 6, p.z + 6), at(p.x, 14, p.z - 60), 7));
+  });
   updateObjective(); save();
 }
 
@@ -881,7 +921,14 @@ function startPlay(isNew = false) {
   SFX.music(inThornwood(player.pos.z) ? 'forest' : 'coast');
   spawnShards();
   UI.renderParty(state); updateObjective(); UI.setTether(tether);
-  if (isNew) { camYaw = -2.3; save(); }
+  if (isNew) {
+    camYaw = -2.3; save();
+    cutscene(async () => {
+      UI.toast(t('areaCoast'), 3200);
+      await shot(V(40, 18, 70), V(0, 2, 0), V(-12, 9, 40), at(-30, 6, 22), 4.5);
+      await shot(V(-12, 9, 40), at(-30, 6, 22), at(player.pos.x + 4, 2.4, player.pos.z + 5), at(player.pos.x, 1.4, player.pos.z), 2.5);
+    });
+  }
 }
 
 function renderMenu() {
@@ -912,18 +959,49 @@ function renderMenu() {
   });
 }
 function toggleMenu() {
-  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); }
+  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); $('menu-quality').textContent = t('quality_' + quality); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); }
   else if (phase === 'menu') { phase = 'play'; showScreen(null); }
 }
 $('btn-menu').onclick = toggleMenu;
 $('menu-close').onclick = toggleMenu;
 $('menu-save').onclick = () => save(true);
+$('menu-quality').onclick = () => {
+  quality = { low: 'medium', medium: 'high', high: 'low' }[quality];
+  try { localStorage.setItem('pb_quality', quality); } catch (e) {}
+  applyQuality(); $('menu-quality').textContent = t('quality_' + quality);
+};
 $('menu-sound').onclick = () => { SFX.setMuted(!SFX.isMuted()); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); };
+
+// ---------- cutscenes: letterbox + camera moves ----------
+let camShot = null;
+const at = (x, yOff, z) => V(x, height(x, z) + yOff, z);
+const ease = k => k * k * (3 - 2 * k);
+function shot(fromPos, fromLook, toPos, toLook, dur) {
+  return new Promise(res => { camShot = { fp: fromPos, fl: fromLook, tp: toPos, tl: toLook, dur, t: 0, res }; });
+}
+async function cutscene(fn) {
+  const prev = phase === 'cutscene' ? 'play' : phase;
+  phase = 'cutscene'; $('bars').classList.add('on'); $('hud').classList.add('dim');
+  try { await fn(); } finally {
+    camShot = null; $('bars').classList.remove('on'); $('hud').classList.remove('dim');
+    camTarget.set(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
+    phase = prev === 'menu' ? 'play' : prev;
+  }
+}
+// a line of dialogue while the camera keeps moving
+const sayDuring = (who, lines, move) => Promise.all([move, UI.say(who, lines)]);
 
 // ---------- camera ----------
 let camYaw = 0.6, camPitch = 0.42, camDist = 7.5, titleT = 0;
 const camTarget = V();
 function updateCamera(dt) {
+  if (camShot) {
+    camShot.t += dt; const k = ease(Math.min(1, camShot.t / camShot.dur));
+    camera.position.lerpVectors(camShot.fp, camShot.tp, k);
+    const look = camShot.fl.clone().lerp(camShot.tl, k); camera.lookAt(look);
+    if (camShot.t >= camShot.dur && camShot.res) { const r = camShot.res; camShot.res = null; r(); }
+    return;
+  }
   if (phase === 'title') {
     titleT += dt * 0.06;
     camera.position.set(Math.sin(titleT) * 45, 16, Math.cos(titleT) * 45 + 5);

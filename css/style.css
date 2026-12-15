@@ -171,3 +171,11 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 #stick { background: radial-gradient(circle, rgba(255,240,200,.18), rgba(255,240,200,.05)); border-color: rgba(255,231,160,.5); }
 #knob { background: radial-gradient(circle at 40% 35%, #fff6d8, #e0a84a); }
 #loading { background: #1c1430; font-family: Georgia, serif; color: #ffe7a0; letter-spacing: 3px; }
+
+/* cutscene letterbox */
+#bars { position: fixed; inset: 0; pointer-events: none; z-index: 28; }
+#bars div { position: absolute; left: 0; right: 0; height: 0; background: #0c0814; transition: height .5s ease; }
+#bars div:first-child { top: 0; } #bars div:last-child { bottom: 0; }
+#bars.on div { height: 11vh; }
+#hud.dim { opacity: 0; transition: opacity .4s; }
+#hud { transition: opacity .4s; }

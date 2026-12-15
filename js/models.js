@@ -151,7 +151,96 @@ export const SKINS = ['#ffe0c4', '#f1c09a', '#d79a6c', '#a86b43', '#7a4a2a', '#4
 export const HAIRCOLORS = ['#2a1d1a', '#6b3b1f', '#d9a441', '#e8e2d6', '#c43b3b', '#3b6fd1', '#7f4ad9'];
 export const OUTFITS = ['#e8573c', '#3c8ce8', '#3fae5a', '#f2b632', '#8a4fd1', '#2d2d3a'];
 
+// ---------- Blender-made people (models/people/*.glb) ----------
+const PEOPLE = {};
+const PEOPLE_FILES = ['body_boy', 'body_girl', 'hair_short', 'hair_long', 'hair_spiky', 'hair_bun', 'acc_pack', 'acc_cape', 'acc_scarf', 'acc_shawl', 'acc_armor', 'acc_helmet', 'acc_glasses'];
+export async function loadPeople() {
+  const loader = new GLTFLoader();
+  await Promise.all(PEOPLE_FILES.map(n => new Promise(res => loader.load(`models/people/${n}.glb`, g => { PEOPLE[n] = g.scene; res(); }, undefined, () => res()))));
+}
+const roleMats = new Map();
+function roleMat(role, hex, emissive = false) {
+  const key = role + hex;
+  if (!roleMats.has(key)) roleMats.set(key, new THREE.MeshToonMaterial({ color: hex, gradientMap: grad(), emissive: emissive ? new THREE.Color(hex) : 0x000000, emissiveIntensity: emissive ? 1.4 : 1 }));
+  return roleMats.get(key);
+}
+const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
+const darken = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#1a1020'), k).getHexString();
+function dressUp(obj, L) {
+  const colors = {
+    skin: L.skin, outfit: L.outfit, trim: L.trim || lighten(L.outfit, 0.75), pants: L.pants || (L.helmet ? '#3a3a44' : '#2f3550'),
+    shoes: L.shoes || '#5a3420', belt: darken(L.outfit, 0.7), hair: L.hairColor, brow: L.hairColor, iris: L.eyeColor || '#6a3a2a',
+    cape: L.cape, scarf: L.scarf, shawl: '#6d4fa0', armor: '#55596b', sigil: '#a8323a',
+  };
+  const outlined = [];
+  obj.traverse(o => {
+    if (!o.isMesh) return;
+    const role = o.material.name || '';
+    const glow = ['shine', 'lamp', 'visor'].includes(role);
+    const hex = colors[role] || '#' + o.material.color.getHexString();
+    o.material = role === 'blush' ? new THREE.MeshBasicMaterial({ color: '#ff9aa8', transparent: true, opacity: 0.5 }) : roleMat(role, hex, glow);
+    o.castShadow = true;
+    if (!['eyewhite', 'iris', 'pupil', 'shine', 'blush', 'mouth', 'lash', 'brow', 'hair'].includes(role) && !/bang|spike|strand|sidelock/.test(o.name)) outlined.push(o);
+  });
+  for (const o of outlined) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
+}
+function blendedHuman(L) {
+  const body = PEOPLE[L.gender === 'girl' ? 'body_girl' : 'body_boy']; if (!body) return null;
+  const root = new THREE.Group();
+  const g = body.clone(true); root.add(g);
+  const J = {}; g.traverse(o => { if (o.name) J[o.name] = o; });
+  const attach = (file, joint) => { const a = PEOPLE[file]; if (a && J[joint]) J[joint].add(a.clone(true)); };
+  if (L.helmet) { attach('acc_helmet', 'head'); attach('acc_armor', 'torso'); }
+  else attach('hair_' + (PEOPLE['hair_' + L.hair] ? L.hair : 'short'), 'head');
+  if (L.pack) attach('acc_pack', 'torso');
+  if (L.cape) attach('acc_cape', 'torso');
+  if (L.scarf) attach('acc_scarf', 'torso');
+  if (L.elder) { attach('acc_shawl', 'torso'); attach('acc_glasses', 'head'); }
+  dressUp(g, L);
+  root.scale.setScalar(L.scale * (L.elder ? 0.93 : 1));
+  const base = { hips: J.hips.position.y };
+  let ph = Math.random() * 6, t = Math.random() * 10, blinkT = 2, gesture = null, gT = 0;
+  const eyes = [J.eye_L, J.eye_R].filter(Boolean);
+  root.userData.gesture = (name, dur = 0.9) => { gesture = name; gT = dur; };
+  root.userData.anim = (dt, speed) => {
+    t += dt;
+    const sw = Math.min(1, speed / 6), run = Math.min(1, Math.max(0, (speed - 6.5) / 2.5));
+    if (speed > 0.3) ph += dt * (4.2 + speed * 0.75);
+    const s = Math.sin(ph), c = Math.cos(ph);
+    // legs: thigh swing and knee bend on the back swing
+    J.hip_L.rotation.x = -s * (0.55 + run * 0.25) * sw; J.hip_R.rotation.x = s * (0.55 + run * 0.25) * sw;
+    J.knee_L.rotation.x = Math.max(0, Math.sin(ph + 0.9)) * (0.9 + run * 0.6) * sw + 0.04;
+    J.knee_R.rotation.x = Math.max(0, Math.sin(ph + 0.9 + Math.PI)) * (0.9 + run * 0.6) * sw + 0.04;
+    // body: bounce, lean, twist, breathing when idle
+    J.hips.position.y = base.hips + Math.abs(c) * 0.035 * sw - run * 0.03 + Math.sin(t * 2) * 0.004;
+    J.torso.rotation.x = (L.elder ? 0.16 : 0) + (0.04 + run * 0.14) * sw;
+    J.torso.rotation.y = s * 0.12 * sw;
+    J.torso.scale.y = 1 + Math.sin(t * 2) * 0.008 * (1 - sw);
+    J.head.rotation.y = speed > 0.3 ? -s * 0.08 * sw : Math.sin(t * 0.4) * 0.25;
+    J.head.rotation.x = speed > 0.3 ? 0 : Math.sin(t * 0.3) * 0.05;
+    // arms swing opposite the legs, elbows bend more when running
+    let aL = s * (0.5 + run * 0.4) * sw, aR = -s * (0.5 + run * 0.4) * sw, eL = -(0.25 + run * 0.9) * Math.max(0.3, sw), eR = eL, zL = -0.08, zR = 0.08;
+    if (speed <= 0.3) { aL = Math.sin(t * 1.5) * 0.03; aR = -aL; eL = eR = -0.18; zL = -0.1; zR = 0.1; }
+    if (gT > 0) {
+      gT -= dt; const k = Math.min(1, gT * 4, (0.9 - gT + 0.2) * 5);
+      if (gesture === 'command') { aR = -1.45 * k + aR * (1 - k); eR = -0.1; }                    // point at the target
+      else if (gesture === 'cheer') { aL = aR = -2.7 * k; eL = eR = -0.3; zL = -0.35 * k; zR = 0.35 * k; }
+      else if (gesture === 'talk') { aR = -0.6 * k - Math.sin(t * 8) * 0.15 * k; eR = -0.9 * k; }
+      if (gT <= 0) gesture = null;
+    }
+    J.shoulder_L.rotation.set(aL, 0, zL); J.shoulder_R.rotation.set(aR, 0, zR);
+    J.elbow_L.rotation.x = eL; J.elbow_R.rotation.x = eR;
+    // blink
+    blinkT -= dt; if (blinkT < 0) blinkT = 2 + Math.random() * 3;
+    const b = blinkT < 0.12 ? Math.abs(blinkT - 0.06) / 0.06 : 1;
+    eyes.forEach(e => (e.scale.y = Math.max(0.1, b)));
+  };
+  return root;
+}
+
 export function buildHuman(look = {}) {
+  { const L0 = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
+    const b = blendedHuman(L0); if (b) return b; }
   const L = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
   const root = new THREE.Group();
   const body = new THREE.Group(); root.add(body);
@@ -439,6 +528,11 @@ export function buildKin(species, { hollow = false, scale = 1, stage = 0, path =
     if (P.orbit) P.orbit.rotation.y += dt * 1.2;
     if (P.calmOrbit) P.calmOrbit.rotation.y -= dt * 0.8;
     if (P.head) P.head.rotation.x = attacking > 0 ? -0.4 * attacking : Math.sin(ph * 0.5) * 0.05;
+    // lunge forward when attacking, recoil when hit
+    const rc = root.userData.recoil || 0; if (rc > 0) root.userData.recoil = Math.max(0, rc - dt);
+    g.position.z = attacking * 0.18 - rc * 0.8;
+    g.rotation.x = -rc * 1.4;
+    g.scale.z = scale * (1 + attacking * 0.12);
     if (aura) aura.children.forEach(p => {
       p.userData.a += dt * 1.5; p.userData.h = (p.userData.h + dt * 0.4) % 1;
       p.position.set(Math.cos(p.userData.a) * 0.55, 0.2 + p.userData.h * 1.0, Math.sin(p.userData.a) * 0.55);

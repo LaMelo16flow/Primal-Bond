@@ -67,6 +67,7 @@ void main(){
 }`;
 
 // Grass blades: one instanced mesh, swaying in the wind in the vertex shader
+export const GRASS = [];   // every grass/flower field, so the quality setting can thin them out
 export function grassField(scene, count, pick, colors, tall = 1) {
   const g = new THREE.BufferGeometry();
   const w = 0.055, hgt = 0.62 * tall;
@@ -95,7 +96,7 @@ export function grassField(scene, count, pick, colors, tall = 1) {
     p.set(r[0], r[1] - 0.03, r[2]); m.compose(p, q, sc); im.setMatrixAt(n++, m);
   }
   im.count = n; im.receiveShadow = true; im.frustumCulled = false;
-  scene.add(im);
+  scene.add(im); GRASS.push({ im, full: n });
   return t => (uniforms.time.value = t);
 }
 
@@ -107,7 +108,7 @@ export function flowerField(scene, count, pick, palette) {
     const im = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: 0.15, gradientMap: toon('#fff').gradientMap }), Math.ceil(count / palette.length));
     const m = new THREE.Matrix4(); let n = 0, tries = 0;
     while (n < im.count && tries < im.count * 8) { tries++; const r = pick(); if (!r) continue; m.makeTranslation(r[0], r[1] + 0.35 + Math.random() * 0.2, r[2]); im.setMatrixAt(n++, m); }
-    im.count = n; scene.add(im);
+    im.count = n; scene.add(im); GRASS.push({ im, full: n });
   });
   return updaters;
 }
@@ -311,6 +312,14 @@ export function buildWorld(scene) {
   const coastSky = [new THREE.Color('#5a78c8'), new THREE.Color('#f8c890'), new THREE.Color('#ffe2b8')], twSky = [new THREE.Color('#2a4a5a'), new THREE.Color('#6a9a88'), new THREE.Color('#9ac0a0')];
   return {
     colliders, sun, tw,
+    setQuality(q) {
+      const k = { low: 0.25, medium: 0.6, high: 1 }[q] || 1;
+      GRASS.forEach(g => (g.im.count = Math.floor(g.full * k)));
+      sun.castShadow = q !== 'low';
+      const size = q === 'high' ? 2048 : 1024;
+      if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+      coastFog.far = q === 'low' ? 120 : 190; twFog.far = q === 'low' ? 70 : 90;
+    },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     update(dt, t, focus) {
       updaters.forEach(u => u(dt, t));

@@ -1,5 +1,27 @@
 # Primal Bond — Dev log
 
+## v0.5 — 2026-12-14: people, animation, cutscenes, quality
+
+**People remodeled in Blender** (`blender/build_human.py`)
+- Jointed anime-style bodies for boys and girls: big expressive eyes with irises and shine, brows, lashes, nose, mouth, blush
+- Real clothes: tunic with collar and buttons, belt and buckle, cuffs, boots; girls have a flared tunic skirt
+- 4 hair styles with bangs and side locks; accessories: travel pack with lantern and bedroll, Corin's cape, scarves, Maren's shawl and glasses, Covenant armor and helmet
+- The character creator recolours everything live (skin, hair, outfit, trims)
+
+**Animations**
+- Walk and run with knee bends, swinging arms, body bounce, lean and twist; idle breathing, looking around and blinking
+- Gestures: your tamer points when commanding a move, cheers after a bond; people gesture while talking
+- Kin lunge into attacks, recoil when hit and topple over when exhausted
+
+**Cutscenes** (letterbox and camera moves)
+- New game: a flight over the sea to the lighthouse
+- Maren's intro, the village bell and the first look at the Hollow on the beach
+- Arrival in the Thornwood: a crane shot down through the canopy
+- Sylvara rising, seen from a low angle; Awakening with the camera circling your Kin; the chapter's end looking north
+
+**Quality setting** (menu): Low / Medium / High
+- Changes resolution, shadows, glow and grass density; phones start on Medium, computers on High
+
 ## v0.4 — 2026-12-14: painterly fantasy makeover
 
 **Look and light**
