@@ -165,3 +165,9 @@ First playable build.
 **Next**
 - Tripo credits ran out after 10 models. Still Blender-made: Ashwisp, Quartzback, Geyserpup, Solflare, Thornling, Bastion, Kharnox, all world pieces and people.
 - Melo wants many more creatures in the future: designs to be agreed with him first.
+
+## v0.7.0 PC app (Dec 2026)
+- Windows desktop app with Electron (`desktop/main.js`): 1600x900 window, F11 fullscreen, no menu bar, game files served inside the app.
+- Three.js 0.170 copied into `vendor/three` (only the files used), so the game no longer needs the internet.
+- GitHub Actions builds `PrimalBond-<version>-nsis.exe` (installer) and `-portable.exe` on tags `v*`, attached to a Release.
+- Checked: the app starts on Linux with Electron and shows the title screen with no console errors. The Windows build itself runs on GitHub.

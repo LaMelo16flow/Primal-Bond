@@ -1,0 +1,17 @@
+{
+  "name": "primal-bond",
+  "productName": "Primal Bond",
+  "version": "0.7.0",
+  "description": "Primal Bond — a 3D monster-taming adventure",
+  "main": "main.js",
+  "author": "LaMelo16flow",
+  "scripts": { "dist": "electron-builder --win --x64 --publish never" },
+  "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "com.lamelo.primalbond",
+    "files": ["main.js", "game/**/*"],
+    "win": { "target": [{ "target": "nsis" }, { "target": "portable" }] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "Primal Bond" },
+    "artifactName": "PrimalBond-${version}-${target}.${ext}"
+  }
+}
