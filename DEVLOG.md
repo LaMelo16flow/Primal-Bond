@@ -171,3 +171,12 @@ First playable build.
 - Three.js 0.170 copied into `vendor/three` (only the files used), so the game no longer needs the internet.
 - Built `PrimalBond-0.7.0-win.zip` (unzip and run `Primal Bond.exe`). GitHub Actions workflow was blocked: the push token cannot write `.github/workflows`.
 - Checked: the app starts on Linux with Electron and shows the title screen with no console errors. Not yet run on a real Windows PC.
+
+## v0.8 — fixing the weak spots (Dec 2026)
+- Combat: hit-stop and screen shake on every hit, knockback, big hits interrupt enemy wind-ups, using the same move 3 times in a row does 40% less ("Predictable"), perfect dodge (dodge just before a hit) gives slow motion and +60% on the next hit. Enemy wind-ups are ~35% longer with a filling red circle, a bright edge and a flashing "!" over the enemy.
+- Creatures: Tripo Kin get code-driven motion in the vertex shader (legs in a diagonal gait, arms/claws, tails, serpent wave, wing flaps, head bob, breathing), outlines follow it. Body plans in `BODY` in `models.js`.
+- Camera: smaller trunks and hills now block it, it eases in fast and back out slowly instead of snapping.
+- Style: painterly shading (world-space grain, warm rim light) on the world and people so they sit closer to the textured Kin.
+- Activities: passive herds that flee, birds and leaping fish, 8% elite Kin (gold ring, tougher, drop Shards), 6 treasure chests, 6 lore stones, 4 trainer duels (Nia, Rook, Ivy, Sera). EN + FR.
+- Tests (`window.__pbAutoBond` skips the bonding mini-game in automated tests only): full Chapter 2 (Voss, journal, surge, Kharnox), Bram, Odo, Pip quests, a duel, a chest and a lore stone all pass.
+- Bugs fixed: the north-gate check sent players from the Ashveil Wastes back to the Thornwood; Solvyrm's Tripo model crashed the animation.

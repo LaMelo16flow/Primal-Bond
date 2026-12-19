@@ -1,6 +1,20 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    eliteName: 'Elite {kin}', chestFound: 'Treasure! +{n} Primal Shard(s)', loreStone: 'Lore Stone', loreCount: 'Lore Stones read: {n}/{all}', openChest: 'E: Open', readStone: 'E: Read',
+    duelQ: 'Accept the duel?', duelA: ['Let\'s fight!', 'Not now'], duelNo: 'Coward! …Kidding. Come back any time.', duelStart: 'Duel with {name}!',
+    duel_nia: 'You\'re the lighthouse kid with a Kharnling! My Thalossk has been bored all week. One round?', duel_nia_after: 'Next time I\'ll win. Probably.', duel_nia_win: 'Okay, okay! You and your Kin really move as one, {name}.',
+    duel_rook: 'The Thornwood eats the weak. Show me you\'re not weak.', duel_rook_after: 'Hmph. The forest respects you now. So do I.', duel_rook_win: 'My Gloamkit has never been pushed like that. Go on, {name}.',
+    duel_ivy: 'I study how Kin fight. Let me watch yours up close — the hard way.', duel_ivy_after: 'I wrote three pages about your dodges.', duel_ivy_win: 'Fascinating. You never repeat yourself, {name}. That\'s rare.',
+    duel_sera: 'I was a Covenant officer. I left. I still fight like one.', duel_sera_after: 'Voss trained me. Tell him Sera is alive.', duel_sera_win: 'No Chain, and it still listens to you… I chose right to leave, {name}.',
+    lore_l1: ['Here the sea was once a forest. Thalassor drowned it to put out the first great fire.', 'The fish still remember the trees.'],
+    lore_l2: ['When the six Primals made the world, each gave one gift: storm, forge, tide, dawn, grief and bloom.', 'Grief was the last gift. Without it, nothing would be loved.'],
+    lore_l3: ['Sylvara\'s antlers held the stars before there were skies.', 'Every deer in the Thornwood is born facing north.'],
+    lore_l4: ['The Sundering lasted one night. In the morning, the Primals were thousands of small things that did not remember being one.'],
+    lore_l5: ['The first Chain was made to hold a Kin that was dying, so it would not wander off alone.', 'Mercy and a cage can look the same.'],
+    lore_l6: ['Kharnox wept magma when the first smith died. The anvils of the Great Forge were his tears.', 'They are still warm.'],
+
+    predictable: 'Predictable…', interrupt: 'INTERRUPTED!', perfectDodge: 'PERFECT DODGE!',
     areaAshveil: 'THE ASHVEIL WASTES', bossNameK: 'KHARNOX, THE EMBER TITAN', bossPhase2k: 'Kharnox\'s forge ignites! Magma rains from the sky.',
     obj_av0: 'Elara went north: follow the path past Sylvara\'s shrine', obj_av1: 'Find the Covenant fortress in the Ashveil Wastes',
     obj_av2: 'Search the abandoned camp east of the fortress', obj_av3: 'Find the Choir acolyte by the southern ridge',
@@ -163,6 +177,20 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    eliteName: '{kin} d\'élite', chestFound: 'Trésor ! +{n} Éclat(s) Primal', loreStone: 'Pierre de légende', loreCount: 'Pierres lues : {n}/{all}', openChest: 'E : Ouvrir', readStone: 'E : Lire',
+    duelQ: 'Accepter le duel ?', duelA: ['On se bat !', 'Pas maintenant'], duelNo: 'Trouillard ! …Je rigole. Reviens quand tu veux.', duelStart: 'Duel contre {name} !',
+    duel_nia: 'C\'est toi, le gamin du phare avec un Kharnling ! Mon Thalossk s\'ennuie depuis une semaine. Un round ?', duel_nia_after: 'La prochaine fois je gagne. Probablement.', duel_nia_win: 'D\'accord, d\'accord ! Toi et ton Kin, vous bougez comme un seul, {name}.',
+    duel_rook: 'La Forêt d\'Épines dévore les faibles. Prouve-moi que tu ne l\'es pas.', duel_rook_after: 'Hmph. La forêt te respecte maintenant. Moi aussi.', duel_rook_win: 'Mon Gloamkit n\'a jamais été poussé comme ça. Vas-y, {name}.',
+    duel_ivy: 'J\'étudie comment les Kin se battent. Laisse-moi observer le tien de près — à la dure.', duel_ivy_after: 'J\'ai écrit trois pages sur tes esquives.', duel_ivy_win: 'Fascinant. Tu ne te répètes jamais, {name}. C\'est rare.',
+    duel_sera: 'J\'étais officière du Covenant. Je suis partie. Je me bats encore comme eux.', duel_sera_after: 'Voss m\'a formée. Dis-lui que Sera est vivante.', duel_sera_win: 'Sans Chaîne, et il t\'écoute quand même… J\'ai bien fait de partir, {name}.',
+    lore_l1: ['Ici, la mer était autrefois une forêt. Thalassor l\'a noyée pour éteindre le premier grand feu.', 'Les poissons se souviennent encore des arbres.'],
+    lore_l2: ['Quand les six Primals ont fait le monde, chacun a offert un don : orage, forge, marée, aube, deuil et floraison.', 'Le deuil fut le dernier don. Sans lui, rien ne serait aimé.'],
+    lore_l3: ['Les bois de Sylvara portaient les étoiles avant qu\'il y ait des cieux.', 'Chaque cerf de la Forêt d\'Épines naît tourné vers le nord.'],
+    lore_l4: ['La Fracture a duré une nuit. Au matin, les Primals étaient des milliers de petites choses qui ne se souvenaient pas d\'avoir été une seule.'],
+    lore_l5: ['La première Chaîne fut faite pour retenir un Kin mourant, pour qu\'il ne s\'en aille pas seul.', 'La pitié et une cage peuvent se ressembler.'],
+    lore_l6: ['Kharnox a pleuré du magma quand le premier forgeron est mort. Les enclumes de la Grande Forge sont ses larmes.', 'Elles sont encore chaudes.'],
+
+    predictable: 'Prévisible…', interrupt: 'INTERROMPU !', perfectDodge: 'ESQUIVE PARFAITE !',
     areaAshveil: 'LES TERRES DE CENDRE', bossNameK: 'KHARNOX, LE TITAN DE BRAISE', bossPhase2k: 'La forge de Kharnox s\'embrase ! Le magma pleut du ciel.',
     obj_av0: 'Elara est partie au nord : suis le chemin derrière le sanctuaire de Sylvara', obj_av1: 'Trouve la forteresse du Covenant dans les Terres de Cendre',
     obj_av2: 'Fouille le camp abandonné à l\'est de la forteresse', obj_av3: 'Trouve l\'acolyte du Chœur près de la crête sud',

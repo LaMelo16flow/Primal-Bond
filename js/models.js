@@ -7,6 +7,28 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 // ---------- Blender-made environment pieces (models/env/<name>.glb) ----------
 const ENV = {};
 export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'giant1', 'bush0', 'bush1', 'bush2', 'rock0', 'rock1', 'cottage0', 'cottage1', 'cottage2', 'lighthouse', 'pillar0', 'pillar1', 'pillar2', 'arch', 'fence', 'lamp', 'dock', 'boat0', 'boat1', 'stone0', 'stone1', 'well', 'shroom0', 'shroom1', 'shroom2', 'obsidian0', 'obsidian1', 'lavarock0', 'lavarock1', 'deadtree0', 'deadtree1', 'anvil', 'brazier', 'cwall', 'tent'];
+// Painterly surface for the hand-built world and people, so they sit closer to the textured Tripo Kin:
+// world-space mottling (stone/leaf grain), a darker crevice tone low on each object, and a soft warm rim.
+export function painterly(m, amt = 1) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uGrain = { value: 0.13 * amt };
+    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = `varying vec3 vWP; uniform float uGrain;
+      float pbH(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+      float pbN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(mix(pbH(i), pbH(i+vec3(1,0,0)), f.x), mix(pbH(i+vec3(0,1,0)), pbH(i+vec3(1,1,0)), f.x), f.y),
+                   mix(mix(pbH(i+vec3(0,0,1)), pbH(i+vec3(1,0,1)), f.x), mix(pbH(i+vec3(0,1,1)), pbH(i+vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        float pg = pbN(vWP * 3.1) * 0.6 + pbN(vWP * 9.7) * 0.4;
+        diffuseColor.rgb *= 1.0 + (pg - 0.5) * 2.0 * uGrain;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.98, 0.9), smoothstep(0.55, 0.9, pbN(vWP * 0.7)) * 0.5);`)
+        .replace('#include <opaque_fragment>', `float rim = pow(1.0 - max(dot(normalize(vViewPosition) * -1.0, normal), 0.0), 3.0);
+        outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.18;
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'painterly' + amt;
+  return m;
+}
 const envMats = new Map();
 function envMaterial(src, hasColor) {
   const glow = (src.name || '').startsWith('glow');
@@ -14,7 +36,7 @@ function envMaterial(src, hasColor) {
   const key = (glow ? 'g' : hasColor ? 'v' : 'c') + hex;
   if (envMats.has(key)) return envMats.get(key);
   const m = glow ? new THREE.MeshToonMaterial({ color: hex, emissive: new THREE.Color(hex), emissiveIntensity: 1.6, gradientMap: grad() })
-    : new THREE.MeshToonMaterial({ color: hasColor ? 0xffffff : hex, vertexColors: hasColor, gradientMap: grad() });
+    : painterly(new THREE.MeshToonMaterial({ color: hasColor ? 0xffffff : hex, vertexColors: hasColor, gradientMap: grad() }));
   envMats.set(key, m); return m;
 }
 // brighten glowing windows, lanterns and runes at night
@@ -58,15 +80,76 @@ function prepAI(a, ref) {
     const m = o.material;
     o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() });
     o.castShadow = true;
-    const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out);
+    const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; out.userData.outline = true; o.add(out);
   });
   const g = new THREE.Group(); g.add(a); return g;
 }
+// Body plans for the code-driven motion of the one-piece Tripo sculpts (no rig needed):
+// legs swing in a diagonal gait, tails and serpent bodies sway, wings flap, heads bob, the chest breathes.
+const BODY = {
+  kharnling: { legs: 0.32, arms: 1, tail: 0, wings: 0 }, solvyrm: { serpent: 1 }, umbrisk: { wings: 1, legs: 0 },
+  vaelynx: { legs: 0.3, tail: 0.3 }, thalossk: { legs: 0.35, claws: 1 }, fawnroot: { legs: 0.35, arms: 1 },
+  mossgrim: { legs: 0.3, arms: 1 }, gloamkit: { legs: 0.3, tail: 0.35 }, sylvara: { legs: 0.45 }, magmaw: { legs: 0.25, tail: 0.35 },
+};
+const MOTION_VS = `
+  vec3 bp = (position - uMin) / max(uMax - uMin, vec3(1e-4));   // 0..1 inside the body box: x = back..front, y = feet..top, z = side
+  vec3 sz = uMax - uMin;
+  float cyc = uPhase;
+  float sideS = bp.z < 0.5 ? -1.0 : 1.0, frontS = bp.x > 0.5 ? 1.0 : -1.0;
+  // legs: the lower band swings fore/aft, diagonal pairs in step, more at the feet
+  if (uLegs > 0.0 && bp.y < uLegs) {
+    float w = 1.0 - bp.y / uLegs;
+    float s = sin(cyc + (sideS * frontS > 0.0 ? 0.0 : 3.14159));
+    transformed.x += s * w * sz.y * 0.13 * uMove;
+    transformed.y += max(0.0, -s) * w * sz.y * 0.05 * uMove;
+  }
+  // arms / claws: the upper sides swing opposite to the legs, and punch when attacking
+  if (uArms > 0.0 && bp.y > 0.3 && bp.y < 0.75 && abs(bp.z - 0.5) > 0.3) {
+    float w = (abs(bp.z - 0.5) - 0.3) * 4.0;
+    transformed.x += (sin(cyc + 1.57 * sideS) * 0.06 * uMove + uAtk * 0.18) * w * sz.y;
+  }
+  // tail sways side to side
+  if (uTail > 0.0 && bp.x < uTail) { float w = 1.0 - bp.x / uTail; transformed.z += sin(uT * 3.0 + bp.x * 4.0) * w * w * sz.x * (0.12 + 0.1 * uMove); }
+  // serpent: a wave runs along the whole body
+  if (uSerp > 0.0) transformed.z += sin(uT * 2.5 - bp.x * 6.0 + bp.y * 2.0) * sz.z * 0.08 * (0.6 + uMove);
+  // wings flap around the body's long axis
+  if (uWings > 0.0 && abs(bp.z - 0.5) > 0.15) { float w = abs(bp.z - 0.5) - 0.15; transformed.y += sin(uT * (6.0 + 6.0 * uMove)) * w * sz.y * 0.9; }
+  // head bob and breathing
+  if (bp.x > 0.7) transformed.y += sin(uT * 2.0) * (bp.x - 0.7) * sz.y * 0.06;
+  transformed.xz += (position.xz - (uMin.xz + uMax.xz) * 0.5) * sin(uT * 2.2) * 0.012;
+`;
+function motionMaterial(base, box, plan) {
+  const m = base.clone();
+  const u = { uT: { value: 0 }, uPhase: { value: 0 }, uMove: { value: 0 }, uAtk: { value: 0 }, uMin: { value: box.min.clone() }, uMax: { value: box.max.clone() },
+    uLegs: { value: plan.legs || 0 }, uArms: { value: plan.arms || plan.claws || 0 }, uTail: { value: plan.tail || 0 }, uWings: { value: plan.wings || 0 }, uSerp: { value: plan.serpent || 0 } };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'uniform float uT, uPhase, uMove, uAtk, uLegs, uArms, uTail, uWings, uSerp; uniform vec3 uMin, uMax;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + MOTION_VS);
+  };
+  m.customProgramCacheKey = () => 'kinmotion';
+  m.userData.u = u; return m;
+}
 function fromAI(species) {
   const src = KIN_AI[species]; if (!src) return null;
-  const wrap = new THREE.Group(); wrap.add(src.clone(true));
-  wrap.userData.parts = { ai: true, flyer: species === 'umbrisk', serpent: species === 'solvyrm' };
+  const wrap = new THREE.Group(); const g = src.clone(true); wrap.add(g);
+  const plan = BODY[species] || { legs: 0.3 }, us = [];
+  g.traverse(o => {
+    if (!o.isMesh || o.userData.outline) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    // Tripo sculpts face +X in their own space (they are turned to face +Z), which is what the shader assumes
+    o.material = motionMaterial(o.material, o.geometry.boundingBox, plan); us.push(o.material.userData.u);
+    o.children.forEach(c => { if (c.userData.outline) { c.material = motionOutline(c.material, o.material.userData.u); } });
+  });
+  wrap.userData.parts = { ai: true, flyer: species === 'umbrisk', serpent: species === 'solvyrm', motion: us };
   return wrap;
+}
+function motionOutline(base, u) {
+  const m = base.clone();
+  m.uniforms = Object.assign(THREE.UniformsUtils.clone(base.uniforms), u);
+  m.vertexShader = 'uniform float thickness, uT, uPhase, uMove, uAtk, uLegs, uArms, uTail, uWings, uSerp; uniform vec3 uMin, uMax;\n' +
+    'void main(){ vec3 transformed = position;\n' + MOTION_VS + '\n vec3 p = transformed + normal * thickness; gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0); }';
+  return m;
 }
 let _painted = null;
 const paintedMat = () => _painted || (_painted = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad() }));
@@ -120,6 +203,7 @@ export function toon(color, emissive = 0x000000, emissiveIntensity = 1) {
   const key = color + '|' + emissive + '|' + emissiveIntensity;
   if (matCache.has(key)) return matCache.get(key);
   const m = new THREE.MeshToonMaterial({ color, gradientMap: grad(), emissive, emissiveIntensity });
+  if (!emissive) painterly(m, 0.8);
   matCache.set(key, m);
   return m;
 }
@@ -195,7 +279,7 @@ export async function loadPeople() {
 const roleMats = new Map();
 function roleMat(role, hex, emissive = false, vc = false) {
   const key = role + hex + vc;
-  if (!roleMats.has(key)) roleMats.set(key, new THREE.MeshToonMaterial({ color: hex, vertexColors: vc, gradientMap: grad(), emissive: emissive ? new THREE.Color(hex) : 0x000000, emissiveIntensity: emissive ? 1.4 : 1 }));
+  if (!roleMats.has(key)) roleMats.set(key, painterly(new THREE.MeshToonMaterial({ color: hex, vertexColors: vc, gradientMap: grad(), emissive: emissive ? new THREE.Color(hex) : 0x000000, emissiveIntensity: emissive ? 1.4 : 1 }), role === 'skin' ? 0.25 : 0.7));
   return roleMats.get(key);
 }
 const lighten = (hex, k) => '#' + new THREE.Color(hex).lerp(new THREE.Color('#ffffff'), k).getHexString();
@@ -558,7 +642,10 @@ export function buildKin(species, { hollow = false, scale = 1, stage = 0, path =
   g.scale.setScalar(scale);
   const P = g.userData.parts;
   let ph = Math.random() * 6;
+  let kt = Math.random() * 10, mvS = 0, atkS = 0;
   root.userData.anim = (dt, speed, attacking = 0) => {
+    if (P && P.motion) { kt += dt; mvS += (Math.min(1, speed / 5) - mvS) * Math.min(1, dt * 6); atkS = Math.max(attacking ? 1 : 0, atkS - dt * 4); const pr = (root.userData.recoil || 0);
+      P.motion.forEach(u => { u.uT.value = kt; u.uPhase.value += dt * (2 + speed * 1.6); u.uMove.value = Math.max(mvS, 0.08); u.uAtk.value = Math.max(atkS, pr * 2); }); }
     ph += dt * (speed > 0.3 ? 10 : 2.5);
     const mv = speed > 0.3;
     g.scale.setScalar(scale * (1 + Math.sin(ph * 0.8) * 0.012));
@@ -570,7 +657,7 @@ export function buildKin(species, { hollow = false, scale = 1, stage = 0, path =
       if (P.legs) P.legs.forEach((l, i) => (l.rotation.x = mv ? Math.sin(ph + (i % 2) * Math.PI) * 0.6 : 0));
       if (P.tail) P.tail.rotation.y = Math.sin(ph * (mv ? 1 : 0.7)) * 0.35;
     }
-    if (P.serpent) P.segs.forEach((s, i) => { if (s.userData.x0 === undefined) s.userData.x0 = s.position.x; s.position.x = s.userData.x0 + Math.sin(ph * 0.6 - i * 0.8) * 0.08 * (i + 1) * 0.5; });
+    if (P.serpent && P.segs) P.segs.forEach((s, i) => { if (s.userData.x0 === undefined) s.userData.x0 = s.position.x; s.position.x = s.userData.x0 + Math.sin(ph * 0.6 - i * 0.8) * 0.08 * (i + 1) * 0.5; });
     if (P.orbit) P.orbit.rotation.y += dt * 1.2;
     if (P.calmOrbit) P.calmOrbit.rotation.y -= dt * 0.8;
     if (P.head) P.head.rotation.x = attacking > 0 ? -0.4 * attacking : Math.sin(ph * 0.5) * 0.05;

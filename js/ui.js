@@ -123,6 +123,7 @@ export function enemyBar(w) {
 // ---------- Resonance minigame ----------
 // rings: number of rings; need: hits needed; tol: pixel tolerance
 export function resonance({ rings = 4, need = 3, tol = 16, dur = 1300 } = {}) {
+  if (window.__pbAutoBond) return Promise.resolve(true);   // automated tests only
   return new Promise(resolve => {
     busy = true;
     const el = $('resonance'), ring = el.querySelector('.res-ring'), pips = el.querySelector('.res-pips');
