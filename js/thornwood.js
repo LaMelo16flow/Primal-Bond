@@ -5,7 +5,7 @@ import { grassField, flowerField } from './world.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export const TW_Z = -400;                 // the Thornwood's centre
-export const inThornwood = z => z < -250;
+export const inThornwood = z => z < -250 && z > -650;
 
 export const TW_PLACES = {
   entrance: { x: 0, z: -350 },

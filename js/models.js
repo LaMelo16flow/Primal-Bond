@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { LINEAGES, SPECIES } from './data.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 // ---------- Blender-made environment pieces (models/env/<name>.glb) ----------
 const ENV = {};
-export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'giant1', 'bush0', 'bush1', 'bush2', 'rock0', 'rock1', 'cottage0', 'cottage1', 'cottage2', 'lighthouse', 'pillar0', 'pillar1', 'pillar2', 'arch', 'fence', 'lamp', 'dock', 'boat0', 'boat1', 'stone0', 'stone1', 'well', 'shroom0', 'shroom1', 'shroom2'];
+export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'giant1', 'bush0', 'bush1', 'bush2', 'rock0', 'rock1', 'cottage0', 'cottage1', 'cottage2', 'lighthouse', 'pillar0', 'pillar1', 'pillar2', 'arch', 'fence', 'lamp', 'dock', 'boat0', 'boat1', 'stone0', 'stone1', 'well', 'shroom0', 'shroom1', 'shroom2', 'obsidian0', 'obsidian1', 'lavarock0', 'lavarock1', 'deadtree0', 'deadtree1', 'anvil', 'brazier', 'cwall', 'tent'];
 const envMats = new Map();
 function envMaterial(src, hasColor) {
   const glow = (src.name || '').startsWith('glow');
@@ -33,16 +34,44 @@ export function envObj(name, x, y, z, rotY = 0, scale = 1) {
 }
 
 // ---------- Blender-made Kin (models/<species>.glb) ----------
-const KIN_GLB = {};
+const KIN_GLB = {}, KIN_AI = {};
+// Kin sculpted with Tripo AI (models/tripo/) replace the Blender-built ones; the Blender model only sets the size.
+export const TRIPO_KIN = ['kharnling', 'solvyrm', 'umbrisk', 'vaelynx', 'thalossk', 'fawnroot', 'mossgrim', 'gloamkit', 'sylvara', 'magmaw'];
 export async function loadKinModels() {
-  const loader = new GLTFLoader();
-  await Promise.all(Object.keys(SPECIES).map(id => new Promise(res => {
-    loader.load(`models/${id}.glb`, g => { KIN_GLB[id] = g.scene; res(); }, undefined, () => res()); // missing: code-built fallback
-  })));
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(null)));
+  await Promise.all(Object.keys(SPECIES).map(async id => {
+    const [b, a] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null]);
+    if (b) KIN_GLB[id] = b;
+    if (a) KIN_AI[id] = prepAI(a, b);
+  }));
+}
+function prepAI(a, ref) {
+  // size the sculpt like the Blender model (same longest side), feet on the ground, centred, facing +Z
+  const rs = ref ? new THREE.Box3().setFromObject(ref).getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1), hb = Math.max(rs.x, rs.y, rs.z);
+  a.rotation.y = -Math.PI / 2; a.updateMatrixWorld(true);   // Tripo sculpts face +X; the game faces +Z
+  const box = new THREE.Box3().setFromObject(a), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const k = hb / Math.max(sz.x, sz.y, sz.z);
+  a.scale.setScalar(k); a.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  const ms = []; a.traverse(o => { if (o.isMesh) ms.push(o); });
+  ms.forEach(o => {
+    const m = o.material;
+    o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() });
+    o.castShadow = true;
+    const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out);
+  });
+  const g = new THREE.Group(); g.add(a); return g;
+}
+function fromAI(species) {
+  const src = KIN_AI[species]; if (!src) return null;
+  const wrap = new THREE.Group(); wrap.add(src.clone(true));
+  wrap.userData.parts = { ai: true, flyer: species === 'umbrisk', serpent: species === 'solvyrm' };
+  return wrap;
 }
 let _painted = null;
 const paintedMat = () => _painted || (_painted = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad() }));
 function fromGlb(species) {
+  const ai = fromAI(species); if (ai) return ai;
   const src = KIN_GLB[species]; if (!src) return null;
   const g = src.clone(true);
   const parts = { legs: [], wings: [], segs: [] };

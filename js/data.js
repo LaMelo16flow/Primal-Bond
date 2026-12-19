@@ -68,6 +68,36 @@ export const MOVES = {
   thornStorm:   { type: 'bloom', kind: 'proj',  power: 22, cd: 2,   range: 18,  en: 'Thorn Storm',   fr: 'Tempête d\'Épines' },
   rootSnare:    { type: 'bloom', kind: 'area',  power: 32, cd: 5,   range: 6,   en: 'Root Snare',    fr: 'Piège de Racines' },
   forestWrath:  { type: 'bloom', kind: 'area',  power: 40, cd: 8,   range: 8,   en: 'Forest Wrath',  fr: 'Colère de la Forêt' },
+  // Magmaw — lava salamander
+  magmaBite:    { type: 'forge', kind: 'melee', power: 19, cd: 1.3, range: 2.3, en: 'Magma Bite',    fr: 'Morsure de Magma' },
+  lavaGlob:     { type: 'forge', kind: 'proj',  power: 16, cd: 1.7, range: 13,  en: 'Lava Glob',     fr: 'Boule de Lave' },
+  scorchCoil:   { type: 'forge', kind: 'area',  power: 27, cd: 6,   range: 4.4, en: 'Scorch Coil',   fr: 'Spirale Ardente' },
+  // Ashwisp — ash ghost bird
+  ashTalon:     { type: 'grief', kind: 'melee', power: 16, cd: 1.1, range: 2.4, en: 'Ash Talon',     fr: 'Serre de Cendre' },
+  cinderGale:   { type: 'grief', kind: 'proj',  power: 16, cd: 1.5, range: 15,  en: 'Cinder Gale',   fr: 'Rafale de Cendres' },
+  swoop:        { type: 'grief', kind: 'dash',  power: 18, cd: 3,   range: 7,   en: 'Mourning Swoop',fr: 'Piqué Endeuillé' },
+  // Quartzback — crystal lightning beetle
+  sparkHorn:    { type: 'storm', kind: 'melee', power: 18, cd: 1.3, range: 2.2, en: 'Spark Horn',    fr: 'Corne Électrique' },
+  prismBolt:    { type: 'storm', kind: 'proj',  power: 17, cd: 1.6, range: 15,  en: 'Prism Bolt',    fr: 'Éclair Prisme' },
+  crystalShell: { type: 'storm', kind: 'guard', power: 0,  cd: 9,   range: 0,   en: 'Crystal Shell', fr: 'Carapace Cristal' },
+  thunderDome:  { type: 'storm', kind: 'area',  power: 26, cd: 6,   range: 4.5, en: 'Thunder Dome',  fr: 'Dôme Tonnerre' },
+  // Geyserpup — steam otter
+  steamPounce:  { type: 'tide',  kind: 'dash',  power: 17, cd: 2.8, range: 7,   en: 'Steam Pounce',  fr: 'Bond Vapeur' },
+  hotSpring:    { type: 'tide',  kind: 'heal',  power: 0.3, cd: 10, range: 0,   en: 'Hot Spring',    fr: 'Source Chaude' },
+  geyser:       { type: 'tide',  kind: 'area',  power: 25, cd: 6,   range: 4.4, en: 'Geyser',        fr: 'Geyser' },
+  // Solflare — sun beetle
+  sunSting:     { type: 'dawn',  kind: 'melee', power: 16, cd: 1.1, range: 2.3, en: 'Sun Sting',     fr: 'Dard Solaire' },
+  daybeam:      { type: 'dawn',  kind: 'proj',  power: 18, cd: 1.7, range: 16,  en: 'Daybeam',       fr: 'Rayon du Jour' },
+  noonFlare:    { type: 'dawn',  kind: 'area',  power: 26, cd: 6,   range: 4.8, en: 'Noon Flare',    fr: 'Éclat de Midi' },
+  // Thornling — cactus survivor
+  needleSpray:  { type: 'bloom', kind: 'proj',  power: 15, cd: 1.4, range: 13,  en: 'Needle Spray',  fr: 'Pluie d\'Aiguilles' },
+  spikeHug:     { type: 'bloom', kind: 'melee', power: 18, cd: 1.3, range: 2.2, en: 'Spike Hug',     fr: 'Câlin Épineux' },
+  desertBloom:  { type: 'bloom', kind: 'area',  power: 25, cd: 6,   range: 4.4, en: 'Desert Bloom',  fr: 'Floraison du Désert' },
+  // Kharnox, the Ember Titan (boss)
+  titanFist:    { type: 'forge', kind: 'melee', power: 34, cd: 2,   range: 3.4, en: 'Titan Fist',    fr: 'Poing du Titan' },
+  magmaRain:    { type: 'forge', kind: 'area',  power: 34, cd: 4.5, range: 5.5, en: 'Magma Rain',    fr: 'Pluie de Magma' },
+  emberCharge:  { type: 'forge', kind: 'dash',  power: 32, cd: 3.5, range: 10,  en: 'Ember Charge',  fr: 'Charge de Braise' },
+  forgeWrath:   { type: 'forge', kind: 'area',  power: 44, cd: 8,   range: 8.5, en: 'Forge Wrath',   fr: 'Colère de la Forge' },
   // Hollow corruption
   hollowClaw:   { type: 'grief', kind: 'melee', power: 16, cd: 1.4, range: 2.3, en: 'Hollow Claw',   fr: 'Griffe Creuse' },
   hollowPulse:  { type: 'grief', kind: 'area',  power: 22, cd: 5.5, range: 4.4, en: 'Hollow Pulse',  fr: 'Pulsation Creuse' },
@@ -130,6 +160,52 @@ export const SPECIES = {
     en: 'A fox-cat with a veil of smoke and a mourning mask. It appears where something was lost.',
     fr: 'Un renard-chat voilé de fumée au masque de deuil. Il apparaît là où quelque chose a été perdu.',
   },
+  magmaw: {
+    name: 'Magmaw', type: 'forge', hp: 74, atk: 15, def: 13, spd: 5.5, origin: 'Kharnox', habitat: 'ashveil',
+    moves: ['magmaBite', 'lavaGlob', 'veil', 'scorchCoil'],
+    en: 'A salamander of cooling basalt that sleeps in lava. Its cracks glow when it is happy.',
+    fr: 'Une salamandre de basalte qui dort dans la lave. Ses fissures brillent quand elle est heureuse.',
+  },
+  ashwisp: {
+    name: 'Ashwisp', type: 'grief', hp: 54, atk: 15, def: 9, spd: 8.5, origin: 'Umbriel', habitat: 'ashveil',
+    moves: ['ashTalon', 'cinderGale', 'swoop', 'lament'],
+    en: 'A bird of grey ash with a mourning mask. It circles places where Kin were Chained.',
+    fr: 'Un oiseau de cendre grise au masque de deuil. Il tourne au-dessus des lieux où des Kin furent enchaînés.',
+  },
+  quartzback: {
+    name: 'Quartzback', type: 'storm', hp: 68, atk: 14, def: 14, spd: 6, origin: 'Vael', habitat: 'ashveil',
+    moves: ['sparkHorn', 'prismBolt', 'crystalShell', 'thunderDome'],
+    en: 'A beetle whose shell grows lightning crystals. Storms gather around old nests.',
+    fr: 'Un scarabée dont la carapace fait pousser des cristaux de foudre. Les orages se rassemblent autour des vieux nids.',
+  },
+  geyserpup: {
+    name: 'Geyserpup', type: 'tide', hp: 62, atk: 13, def: 11, spd: 7.5, origin: 'Thalassor', habitat: 'ashveil',
+    moves: ['coralPinch', 'steamPounce', 'hotSpring', 'geyser'],
+    en: 'A playful otter of the hot springs, always wrapped in steam.',
+    fr: 'Une loutre joueuse des sources chaudes, toujours enveloppée de vapeur.',
+  },
+  solflare: {
+    name: 'Solflare', type: 'dawn', hp: 56, atk: 15, def: 10, spd: 8, origin: 'Solvane', habitat: 'thornwood',
+    moves: ['sunSting', 'daybeam', 'dawnMend', 'noonFlare'],
+    en: 'A beetle that drinks daylight and glows all night. Lost travellers follow it home.',
+    fr: 'Un scarabée qui boit la lumière du jour et brille toute la nuit. Les voyageurs perdus le suivent.',
+  },
+  thornling: {
+    name: 'Thornling', type: 'bloom', hp: 70, atk: 13, def: 14, spd: 5.5, origin: 'Sylvara', habitat: 'ashveil',
+    moves: ['spikeHug', 'needleSpray', 'barkHide', 'desertBloom'],
+    en: 'A prickly survivor that grows where nothing else can. It flowers once a year.',
+    fr: 'Un survivant épineux qui pousse là où rien d\'autre ne pousse. Il fleurit une fois par an.',
+  },
+  bastion: {
+    name: 'Bastion', type: 'forge', hp: 220, atk: 18, def: 20, spd: 4, origin: 'Kharnox', boss: true,
+    moves: ['titanFist', 'slagSpit', 'barkHide', 'furnaceBurst'],
+    en: 'Director Voss\'s iron tortoise. Once bonded to him, now Chained.', fr: 'La tortue de fer du Directeur Voss. Autrefois liée à lui, aujourd\'hui enchaînée.',
+  },
+  kharnox: {
+    name: 'Kharnox', type: 'forge', hp: 170, atk: 17, def: 14, spd: 5.5, origin: 'Kharnox', boss: true,
+    moves: ['titanFist', 'magmaRain', 'emberCharge', 'forgeWrath'],
+    en: 'The Ember Titan, a shard of the Primal who taught humans fire.', fr: 'Le Titan de Braise, éclat du Primal qui enseigna le feu aux humains.',
+  },
   sylvara: {
     name: 'Sylvara', type: 'bloom', hp: 150, atk: 15, def: 13, spd: 6, origin: 'Sylvara', boss: true,
     moves: ['antlerCharge', 'thornStorm', 'rootSnare', 'forestWrath'],
@@ -154,6 +230,12 @@ export const AWAKEN_NAMES = {
   fawnroot:  { calm: ['Mossvelt', 'Elderhart'],      fury: ['Thornbuck', 'Brambleking'] },
   mossgrim:  { calm: ['Grovebear', 'Oakmother'],     fury: ['Bramblemaul', 'Ruinclaw'] },
   gloamkit:  { calm: ['Vesperkit', 'Lumenmourn'],    fury: ['Wraithfang', 'Nightrend'] },
+  magmaw:    { calm: ['Hearthscale', 'Cinderwarden'], fury: ['Slagjaw', 'Calderamaw'] },
+  ashwisp:   { calm: ['Elegywing', 'Requiemhawk'],   fury: ['Pyrecrow', 'Dirgetalon'] },
+  quartzback:{ calm: ['Prismshell', 'Auroraback'],   fury: ['Voltcarapace', 'Stormbreaker'] },
+  geyserpup: { calm: ['Mistotter', 'Springwarden'],  fury: ['Boilfang', 'Scaldtide'] },
+  solflare:  { calm: ['Dawnbeetle', 'Halolumen'],    fury: ['Glarescarab', 'Zenithstinger'] },
+  thornling: { calm: ['Bloomspine', 'Oasisheart'],   fury: ['Barbbrute', 'Thornkaiser'] },
 };
 export const kinStage = k => k.stage || 0;
 export function kinName(k) { const s = kinStage(k); return s ? AWAKEN_NAMES[k.species][k.path][s - 1] : SPECIES[k.species].name; }

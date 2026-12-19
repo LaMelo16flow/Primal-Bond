@@ -148,3 +148,20 @@ First playable build.
 - The Thornwood region, Iron Covenant soldiers Chaining Kin, Sylvara boss fight
 - Corin Vale and Tavi introductions
 - Kin evolutions driven by trust
+
+## v0.7 — Tripo creatures + Chapter 2 (Dec 2026)
+**Done**
+- 10 Kin re-sculpted with Tripo AI (Melo's Tripo Studio account): Kharnling, Solvyrm, Umbrisk, Vaelynx, Thalossk, Fawnroot, Mossgrim, Gloamkit, Sylvara (boss), Magmaw. Files in `models/tripo/`. The game loads these first and sizes them to the old Blender model (longest side); Blender models stay as fallback.
+- Chapter 2 — the Ashveil Wastes (`js/ashveil.js`): lava rivers, ash fall, obsidian, Covenant fortress, Elara's camp, hot springs, Great Forge. Reached north of Sylvara's shrine after the Thornwood.
+- Story: Director Halden Voss + Bastion (free or keep the Chain), Elara's journal, Wren of the Choir + Hollow surge, Kharnox the Ember Titan boss, chapter-end cutscene.
+- 8 new Kin in data (Magmaw, Ashwisp, Quartzback, Geyserpup, Solflare, Thornling, Bastion, Kharnox) with moves, Awakened names and spawn zones.
+- Kin Dex (menu tab, seen/bonded, portraits, lore) and Quests tab.
+- Side quests: Odo's Lost Net, Pip wants a Thalossk, Lune's glowcaps, Bram's Chained Magmaw; lore villager Old Teo. All text EN + FR.
+- `showcase.html`: dev page that lines up the Kin models.
+
+**Checked**: Ashveil travel + objective, Kin Dex/menu tabs, all Tripo models render in game shading.
+**Not yet checked**: a full Chapter 2 playthrough (Voss fight, surge, Kharnox), side quests end to end.
+
+**Next**
+- Tripo credits ran out after 10 models. Still Blender-made: Ashwisp, Quartzback, Geyserpup, Solflare, Thornling, Bastion, Kharnox, all world pieces and people.
+- Melo wants many more creatures in the future: designs to be agreed with him first.

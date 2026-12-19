@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { toon, inked, envObj, setGlowBoost } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
-export { inThornwood, TW_PLACES };
+import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
+export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
 
 function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
 export function height(x, z) {
+  if (inAshveil(z)) return ashHeight(x, z);
   if (inThornwood(z)) return thornHeight(x, z);
   let h = Math.sin(x * 0.06) * Math.cos(z * 0.05) * 0.8 + Math.sin(x * 0.13 + 1.3) * Math.sin(z * 0.11) * 0.35 + 0.75;
   if (z < -30) h += (-30 - z) * 0.12;                // northern cliffs
@@ -20,7 +22,7 @@ export function height(x, z) {
   return h;
 }
 export const WATER_Y = -0.35;
-export function walkable(x, z) { return height(x, z) > WATER_Y + 0.15; }
+export function walkable(x, z) { return height(x, z) > WATER_Y + 0.15 && !inLava(x, z); }
 
 export const PLACES = {
   start: { x: -27, z: 18 },          // outside the lighthouse
@@ -43,6 +45,12 @@ export const ZONES = [
   { species: 'mossgrim', x: -26, z: -420, r: 10, levels: [8, 11], max: 2, needsFlag: 'twOpen' },
   { species: 'gloamkit', x: 26, z: -430, r: 10, levels: [8, 11], max: 2, needsFlag: 'twOpen' },
   { species: 'fawnroot', x: -20, z: -362, r: 8, levels: [7, 9], max: 1, needsFlag: 'twOpen' },
+  { species: 'solflare', x: 18, z: -372, r: 8, levels: [8, 10], max: 1, needsFlag: 'twOpen' },
+  { species: 'magmaw', x: 8, z: -745, r: 7, levels: [12, 14], max: 2, needsFlag: 'avOpen' },
+  { species: 'ashwisp', x: -8, z: -770, r: 10, levels: [12, 14], max: 2, needsFlag: 'avOpen' },
+  { species: 'quartzback', x: 38, z: -790, r: 8, levels: [13, 15], max: 1, needsFlag: 'avOpen' },
+  { species: 'geyserpup', x: -20, z: -795, r: 6, levels: [12, 14], max: 2, needsFlag: 'avOpen' },
+  { species: 'thornling', x: -12, z: -825, r: 9, levels: [13, 15], max: 1, needsFlag: 'avOpen' },
 ];
 
 // ---------- shared painterly pieces: sky, grass, water ----------
@@ -317,6 +325,7 @@ export function buildWorld(scene) {
 
   // the Thornwood (its own area north of the gate)
   const tw = buildThornwood(scene, colliders, updaters);
+  const av = buildAshveil(scene, colliders, updaters);
 
   // ---------- fireflies (night) and rain ----------
   const ffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,220,1)'); r.addColorStop(1, 'rgba(255,255,200,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
@@ -336,6 +345,7 @@ export function buildWorld(scene) {
   const sunCol = new THREE.Color(), fogCol = new THREE.Color();
 
   const coastFog = { color: new THREE.Color('#f4d2a8'), near: 50, far: 190 }, twFog = { color: new THREE.Color('#4a6a62'), near: 14, far: 90 };
+  const avFog = { color: new THREE.Color('#5a3a30'), near: 16, far: 85 }, avSky = [new THREE.Color('#2a1a1e'), new THREE.Color('#8a4a30'), new THREE.Color('#c87a4a')];
   const coastSky = [new THREE.Color('#5a78c8'), new THREE.Color('#f8c890'), new THREE.Color('#ffe2b8')], twSky = [new THREE.Color('#2a4a5a'), new THREE.Color('#6a9a88'), new THREE.Color('#9ac0a0')];
   return {
     colliders, sun, tw,
@@ -360,14 +370,16 @@ export function buildWorld(scene) {
       // weather: rain comes and goes
       weatherT -= dt; if (weatherT <= 0) { rainGoal = rainGoal > 0 ? 0 : (Math.random() < 0.35 ? 1 : 0); weatherT = 90 + Math.random() * 150; }
       rain += (rainGoal - rain) * Math.min(1, dt * 0.25);
-      const inTw = inThornwood(focus.z), f = inTw ? twFog : coastFog, k = Math.min(1, dt * 2);
+      av.update(dt, t, focus);
+      const inAv = inAshveil(focus.z), inTw = inThornwood(focus.z) && !inAv, f = inAv ? avFog : inTw ? twFog : coastFog, k = Math.min(1, dt * 2);
       for (let i = 0; i < 3; i++) {
         tmpC[i].copy(daySky[i]).lerp(sunsetSky[i], dusk).lerp(nightSky[i], night);
         if (inTw) tmpC[i].lerp(twSky[i], 0.6 * (1 - night * 0.5));
+        if (inAv) tmpC[i].lerp(avSky[i], 0.75 * (1 - night * 0.4));
         skyMat.uniforms[['top', 'mid', 'low'][i]].value.lerp(tmpC[i], k);
       }
       skyMat.uniforms.sunDir.value.copy(sunDir); skyMat.uniforms.night.value = night; skyMat.uniforms.rain.value = rain;
-      fogCol.copy(tmpC[1]).lerp(tmpC[2], 0.5); if (inTw) fogCol.lerp(f.color, 0.5); fogCol.lerp(new THREE.Color('#8a949c'), rain * 0.5 * (1 - night * 0.6));
+      fogCol.copy(tmpC[1]).lerp(tmpC[2], 0.5); if (inTw || inAv) fogCol.lerp(f.color, 0.55); fogCol.lerp(new THREE.Color('#8a949c'), rain * 0.5 * (1 - night * 0.6));
       scene.fog.color.lerp(fogCol, k);
       const far = f.far * (1 - rain * 0.35); scene.fog.near += (f.near * (1 - rain * 0.4) - scene.fog.near) * k; scene.fog.far += (far - scene.fog.far) * k;
       // lights: warm sun by day, orange at dusk, pale blue moonlight at night

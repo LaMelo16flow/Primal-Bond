@@ -220,7 +220,119 @@ def sylvara():  # the Verdant Stag, boss (about 3x a Kin)
     prim('cone', (0.1, 0.3, 5), (0, 0, 0), (-2.2, 0, 0), m=g, parent=tail, name='leaf')
     orbit(root, 8, 1.2, 1.4, g, 0.06, 2.4)
 
-ALL = {'kharnling': kharnling, 'solvyrm': solvyrm, 'umbrisk': umbrisk, 'vaelynx': vaelynx, 'thalossk': thalossk, 'fawnroot': fawnroot, 'mossgrim': mossgrim, 'gloamkit': gloamkit, 'sylvara': sylvara}
+def magmaw():  # lava salamander
+    root = empty('kin'); rock, crust, g = mat('stone_2e2a2c', '#2e2a2c'), mat('stone_5a3a30', '#5a3a30'), glow('forge', 5)
+    for i in range(5):
+        seg = empty(f'seg_{i}', (0, 0.32, 0.35 - i * 0.2), root)
+        prim('ico', (0.2 - i * 0.025,), scale=(1.1, 0.75, 1.1), m=rock, parent=seg, name='segbody', rough=0.03)
+        prim('box', (0.16 - i * 0.02, 0.02, 0.04), (0, 0.14 - i * 0.01, 0), m=g, parent=seg, name='crack')
+        for s in (-1, 1): prim('octa', (0.04,), (0.14 * s, 0.1, 0), scale=(1, 1.6, 1), m=crust, parent=seg, name='plate')
+    head = empty('head', (0, 0.36, 0.6), root)
+    prim('ico', (0.17,), scale=(1.1, 0.8, 1.3), m=rock, parent=head, name='skull', rough=0.02)
+    mask(head, 0.24, 0.14, (0, 0.03, 0.18), '#d8c8b0', 'forge', 0.35)
+    prim('box', (0.2, 0.02, 0.02), (0, -0.07, 0.2), m=g, parent=head, name='maw')
+    legs4(root, [(-0.2, 0.3), (0.2, 0.3), (-0.2, -0.25), (0.2, -0.25)], (0.06, 0.22, 0.07), crust, y=0.22)
+    tail = empty('tail', (0, 0.28, -0.6), root)
+    for i in range(3): prim('cone', (0.08 - i * 0.02, 0.2, 6), (0, 0, -i * 0.16), (-math.pi / 2, 0, 0), m=g if i == 2 else rock, parent=tail, name='tailpart')
+
+def ashwisp():  # ash ghost bird
+    root = empty('kin'); ash, pale, g = mat('stone_6a6470', '#6a6470'), mat('stone_d8d2da', '#d8d2da'), glow('grief')
+    prim('ico', (0.18,), (0, 1.0, 0), scale=(0.85, 0.9, 1.3), m=ash, parent=root, name='body')
+    head = empty('head', (0, 1.16, 0.22), root)
+    prim('ico', (0.12,), m=ash, parent=head, name='skull')
+    mask(head, 0.17, 0.15, (0, 0, 0.09), '#e8e2ea', 'grief', 0.4)
+    prim('cone', (0.03, 0.12, 4), (0, -0.04, 0.16), (math.pi / 2, 0, 0), m=pale, parent=head, name='beak')
+    for side, s in (('L', -1), ('R', 1)):
+        w = empty(f'wing_{side}', (0.12 * s, 1.02, 0), root)
+        for k in range(4): prim('cone', (0.06, 0.42 - k * 0.06, 4), (0.2 * s + k * 0.07 * s, 0, -k * 0.06), (0, 0, -1.3 * s), scale=(1, 1, 0.3), m=ash if k % 2 else pale, parent=w, name='feather')
+    for k in range(5): prim('sphere', (0.05,), (math.sin(k) * 0.1, 0.8 - k * 0.09, -0.2 - k * 0.05), m=g, parent=root, name='embertrail')
+
+def quartzback():  # crystal lightning beetle
+    root = empty('kin'); shell, dark, g = mat('stone_4a5878', '#4a5878'), mat('stone_2a3040', '#2a3040'), glow('storm', 5)
+    prim('ico', (0.32,), (0, 0.42, -0.05), scale=(1.0, 0.65, 1.25), m=shell, parent=root, name='shell')
+    for i in range(6):
+        prim('octa', (0.07,), ((i % 2 - 0.5) * 0.22, 0.66, 0.2 - i * 0.1), scale=(1, 2.6, 1), m=mat('glow_quartz', '#bfe0ff', 2), parent=root, name='crystal')
+    prim('box', (0.02, 0.02, 0.6), (0, 0.6, -0.05), m=g, parent=root, name='seam')
+    head = empty('head', (0, 0.36, 0.38), root)
+    prim('ico', (0.14,), scale=(1.2, 0.8, 1), m=dark, parent=head, name='skull')
+    mask(head, 0.2, 0.12, (0, 0.02, 0.11), '#c8d4e8', 'storm', 0.3)
+    for s in (-1, 1): prim('cone', (0.02, 0.26, 4), (0.08 * s, 0.12, 0.08), (-0.6, 0, -0.4 * s), m=g, parent=head, name='antenna')
+    for i, s in enumerate((-1, 1, -1, 1)):
+        hip = empty(f'leg_{i}', (0.22 * s, 0.32, 0.18 - (i // 2) * 0.32), root)
+        prim('cyl', (0.03, 0.025, 0.3, 6), (0.1 * s, -0.12, 0), (0, 0, 0.8 * s), m=dark, parent=hip, name='legpart')
+
+def geyserpup():  # steam otter of the hot springs
+    root = empty('kin'); fur, belly, g = mat('stone_6a8aa0', '#6a8aa0'), mat('stone_dfe8ee', '#dfe8ee'), glow('tide')
+    prim('ico', (0.26,), (0, 0.42, 0), scale=(0.85, 0.85, 1.4), m=fur, parent=root, name='body')
+    prim('ico', (0.2,), (0, 0.38, 0.12), scale=(0.75, 0.7, 1.1), m=belly, parent=root, name='belly')
+    head = empty('head', (0, 0.66, 0.36), root)
+    prim('ico', (0.16,), m=fur, parent=head, name='skull')
+    mask(head, 0.2, 0.15, (0, 0, 0.12), '#eef4f6', 'tide', 0.15)
+    for s in (-1, 1): prim('sphere', (0.04,), (0.12 * s, 0.12, 0), m=fur, parent=head, name='ear')
+    legs4(root, [(-0.14, 0.24), (0.14, 0.24), (-0.14, -0.24), (0.14, -0.24)], (0.045, 0.2), fur, y=0.22, kind='cyl')
+    tail = empty('tail', (0, 0.36, -0.45), root)
+    prim('cone', (0.08, 0.36, 6), (0, 0, -0.12), (-math.pi / 2 - 0.3, 0, 0), m=fur, parent=tail, name='tailpart')
+    orbit(root, 5, 0.35, 0.95, mat('glow_steam', '#e8f6ff', 1.2), 0.05, 1)
+
+def solflare():  # sun beetle that stores daylight
+    root = empty('kin'); gold, dark, g = mat('stone_d8a84a', '#d8a84a'), mat('stone_5a4020', '#5a4020'), glow('dawn', 5)
+    prim('ico', (0.22,), (0, 0.95, 0), scale=(0.9, 0.8, 1.2), m=gold, parent=root, name='body')
+    prim('sphere', (0.15,), (0, 0.9, -0.24), m=g, parent=root, name='lamp')
+    head = empty('head', (0, 1.0, 0.24), root)
+    prim('ico', (0.11,), m=dark, parent=head, name='skull')
+    mask(head, 0.16, 0.12, (0, 0, 0.09), '#fff2c8', 'dawn', 0.2)
+    for side, s in (('L', -1), ('R', 1)):
+        w = empty(f'wing_{side}', (0.1 * s, 1.08, -0.02), root)
+        prim('disc', (0.24, 8), (0.2 * s, 0.04, 0), (0, 0, 0.3 * s), scale=(1, 0.55, 1), m=mat('glow_wing', '#fff6d8', 1.0), parent=w, name='wingskin')
+    orbit(root, 6, 0.4, 0.95, g, 0.03, 1)
+
+def thornling():  # cactus-like survivor of the ash
+    root = empty('kin'); green, dark, g = mat('stone_4a7a4a', '#4a7a4a'), mat('stone_2e4a30', '#2e4a30'), glow('bloom')
+    prim('cyl', (0.17, 0.2, 0.55, 10), (0, 0.4, 0), m=green, parent=root, name='body')
+    for i in range(12):
+        a = i * 1.1; prim('cone', (0.02, 0.1, 4), (math.cos(a) * 0.19, 0.25 + (i % 4) * 0.12, math.sin(a) * 0.19), (math.sin(a) * 1.4, 0, -math.cos(a) * 1.4), m=mat('stone_e8e0c0', '#e8e0c0'), parent=root, name='spine')
+    head = empty('head', (0, 0.78, 0.05), root)
+    prim('ico', (0.15,), m=green, parent=head, name='skull')
+    mask(head, 0.18, 0.14, (0, 0, 0.12), '#d8e8c8', 'bloom', 0.25)
+    prim('sphere', (0.07,), (0, 0.16, 0), m=mat('stone_ff7ab0', '#ff7ab0'), parent=head, name='flower')
+    for i, s in enumerate((-1, 1)):
+        arm = empty(f'leg_{i}', (0.2 * s, 0.5, 0), root)
+        prim('cyl', (0.06, 0.07, 0.24, 8), (0.1 * s, 0.08, 0), (0, 0, -0.9 * s), m=green, parent=arm, name='arm')
+    legs4(root, [(-0.1, 0.05), (0.1, 0.05)], (0.05, 0.16), dark, y=0.16, kind='cyl')
+
+def bastion():  # Voss's iron tortoise, Chained
+    root = empty('kin'); iron, dark, g = mat('stone_5a5e6a', '#5a5e6a'), mat('stone_33363e', '#33363e'), glow('forge', 2)
+    prim('ico', (0.75,), (0, 0.85, 0), scale=(1.1, 0.65, 1.3), m=iron, parent=root, name='shell', rough=0.04)
+    for i in range(7):
+        a = i / 7 * math.tau; prim('box', (0.3, 0.12, 0.3), (math.cos(a) * 0.5, 1.15, math.sin(a) * 0.6), (0, -a, 0), m=dark, parent=root, name='plate', bevel=0.03)
+    prim('torus', (0.36, 0.06), (0, 0.85, 0.9), (math.pi / 2, 0, 0), m=mat('stone_2a2a30', '#2a2a30'), parent=root, name='chaincollar')
+    head = empty('head', (0, 0.7, 1.05), root)
+    prim('ico', (0.28,), scale=(1, 0.8, 1.2), m=iron, parent=head, name='skull')
+    mask(head, 0.36, 0.2, (0, 0.04, 0.3), '#8a8e98', 'forge', 0.1)
+    legs4(root, [(-0.6, 0.6), (0.6, 0.6), (-0.6, -0.6), (0.6, -0.6)], (0.25, 0.5, 0.3), dark, y=0.5)
+
+def kharnox():  # the Ember Titan, boss
+    root = empty('kin'); basalt, crust, g = mat('stone_2a2428', '#2a2428'), mat('stone_4a3a34', '#4a3a34'), glow('forge', 6)
+    prim('ico', (0.9,), (0, 2.0, 0), scale=(1.1, 1.0, 0.8), m=basalt, parent=root, name='torso', rough=0.1)
+    for i in range(8):
+        a = i * 0.8; prim('box', (0.05, 0.5, 0.05), (math.cos(a) * 0.85, 2.0 + math.sin(i) * 0.4, math.sin(a) * 0.6), (0, 0, a), m=g, parent=root, name='crack')
+    prim('sphere', (0.35,), (0, 2.1, 0.62), m=g, parent=root, name='core')
+    head = empty('head', (0, 3.15, 0.2), root)
+    prim('ico', (0.45,), scale=(1, 0.9, 1), m=basalt, parent=head, name='skull', rough=0.05)
+    mask(head, 0.6, 0.4, (0, 0.05, 0.4), '#c8b8a0', 'forge', 0.3)
+    for s in (-1, 1): prim('cone', (0.14, 0.9, 6), (0.38 * s, 0.45, -0.05), (0, 0, -0.5 * s), m=crust, parent=head, name='horn')
+    for i, s in enumerate((-1, 1)):
+        sh = empty(f'leg_{i}', (1.05 * s, 2.5, 0), root)
+        prim('ico', (0.38,), (0.1 * s, -0.1, 0), m=crust, parent=sh, name='shoulder', rough=0.05)
+        prim('cyl', (0.26, 0.32, 1.2, 8), (0.15 * s, -0.8, 0.1), m=basalt, parent=sh, name='arm', rough=0.05)
+        prim('ico', (0.42,), (0.2 * s, -1.5, 0.15), m=crust, parent=sh, name='fist', rough=0.05)
+        prim('box', (0.04, 0.6, 0.04), (0.2 * s, -0.8, 0.3), m=g, parent=sh, name='armcrack')
+    for i, s in enumerate((-1, 1)):
+        hp = empty(f'leg_{i + 2}', (0.45 * s, 1.2, 0), root)
+        prim('cyl', (0.3, 0.35, 1.1, 8), (0, -0.55, 0), m=basalt, parent=hp, name='thigh', rough=0.05)
+    orbit(root, 10, 1.6, 2.4, g, 0.08, 1.8)
+
+ALL = {'kharnling': kharnling, 'solvyrm': solvyrm, 'umbrisk': umbrisk, 'vaelynx': vaelynx, 'thalossk': thalossk, 'fawnroot': fawnroot, 'mossgrim': mossgrim, 'gloamkit': gloamkit, 'sylvara': sylvara, 'magmaw': magmaw, 'ashwisp': ashwisp, 'quartzback': quartzback, 'geyserpup': geyserpup, 'solflare': solflare, 'thornling': thornling, 'bastion': bastion, 'kharnox': kharnox}
 if __name__ == '__main__':
     out = sys.argv[1]; names = sys.argv[2:] or list(ALL)
     for n in names:

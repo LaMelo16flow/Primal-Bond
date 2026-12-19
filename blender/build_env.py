@@ -225,6 +225,60 @@ def mushrooms(v=0):
         st = prim('cyl', (0.05 * s, 0.08 * s, 0.6 * s, 8), (math.cos(a) * d, 0.3 * s, math.sin(a) * d), parent=root, name='stem'); paint(st, '#d8d0c0', '#f4ece0')
         prim('sphere', (0.25 * s,), (math.cos(a) * d, 0.6 * s, math.sin(a) * d), scale=(1, 0.55, 1), m=GLOW(col, 2.5), parent=root, name='cap')
 
+# ---------------------------------------------------------------- Ashveil Wastes
+def obsidian(v=0):
+    root = empty('env'); rnd = random.Random(200 + v)
+    for i in range(4):
+        h = 2 + rnd.random() * 4; a = rnd.random() * math.tau
+        o = prim('cone', (0.5 + rnd.random() * 0.4, h, 5), (math.cos(a) * 0.6, h / 2, math.sin(a) * 0.6), (rnd.uniform(-0.2, 0.2), rnd.random(), rnd.uniform(-0.2, 0.2)), parent=root, name='spire')
+        paint(o, '#1a1620', '#5a4a70', light=1.4, dark=0.7, seed=i)
+    prim('box', (0.05, 1.2, 0.05), (0.3, 1.0, 0.45), m=GLOW('#ff6a20', 4), parent=root, name='vein')
+
+def lavarock(v=0):
+    root = empty('env'); rnd = random.Random(220 + v)
+    o = prim('ico', (1.0,), (0, 0.4, 0), scale=(1.3, 0.6, 1.1), parent=root, name='rock')
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.subdivide_edges(bm, edges=bm.edges, cuts=2, use_grid_fill=True)
+    for vv in bm.verts:
+        n = vv.co.normalized(); vv.co = n * (1 + rnd.uniform(-0.18, 0.18))
+        if vv.co.z < -0.25: vv.co.z = -0.25
+    bm.to_mesh(o.data); bm.free()
+    paint(o, '#2a2426', '#5a4a44', light=1.3, dark=0.6, seed=v)
+    for k in range(3): prim('box', (0.05, 0.05, 0.6 + rnd.random() * 0.4), (rnd.uniform(-0.5, 0.5), 0.75, rnd.uniform(-0.4, 0.4)), (0, rnd.random() * 3, 0), m=GLOW('#ff6a20', 4), parent=root, name='crack')
+
+def deadtree(v=0):
+    root = empty('env'); rnd = random.Random(240 + v)
+    t = prim('cyl', (0.12, 0.26, 3.2, 8), (0, 1.6, 0), (0, 0, rnd.uniform(-0.1, 0.1)), parent=root, name='trunk'); paint(t, '#1e1a1a', '#4a3e3a')
+    for i in range(5):
+        a = rnd.random() * math.tau; b = prim('cyl', (0.03, 0.07, 1.4, 6), (math.cos(a) * 0.35, 2.4 + i * 0.25, math.sin(a) * 0.35), (math.sin(a) * 0.9, 0, -math.cos(a) * 0.9), parent=root, name='branch'); paint(b, '#1e1a1a', '#3a302c')
+
+def anvil(v=0):  # ruins of Kharnox's great forge
+    root = empty('env')
+    b = prim('box', (2.4, 1.0, 1.4), (0, 0.5, 0), parent=root, name='base', bevel=0.1); paint(b, '#3a3434', '#6a5e58')
+    t = prim('box', (3.6, 0.6, 1.2), (0.3, 1.3, 0), parent=root, name='top', bevel=0.08); paint(t, '#2e2a2c', '#5a504c')
+    prim('cone', (0.6, 1.4, 4), (2.3, 1.3, 0), (0, 0, -math.pi / 2), scale=(1, 1, 0.8), parent=root, name='horn')
+    for o in [x for x in bpy.data.objects if x.name.startswith('horn')]: paint(o, '#2e2a2c', '#5a504c')
+    prim('box', (2.8, 0.05, 0.05), (0.3, 1.62, 0.5), m=GLOW('#ff8a30', 3), parent=root, name='rune')
+
+def brazier(v=0):
+    root = empty('env')
+    p = prim('cyl', (0.1, 0.14, 1.4, 8), (0, 0.7, 0), parent=root, name='post'); paint(p, '#2a2a30', '#4a4a54')
+    bowl = prim('cyl', (0.45, 0.25, 0.3, 12), (0, 1.5, 0), parent=root, name='bowl'); paint(bowl, '#3a3a44', '#6a6a74')
+    prim('cone', (0.3, 0.7, 7), (0, 1.95, 0), m=GLOW('#ffa040', 6), parent=root, name='fire')
+
+def wall(v=0):  # Covenant palisade wall with iron spikes
+    root = empty('env')
+    for i in range(7):
+        x = -2.4 + i * 0.8; po = prim('cyl', (0.17, 0.2, 3.2, 8), (x, 1.6, 0), parent=root, name='log'); paint(po, '#3a2e26', '#6a5a4a', seed=i)
+        prim('cone', (0.18, 0.5, 8), (x, 3.45, 0), m=mat('stone_55596b', '#55596b'), parent=root, name='spike')
+    for y in (1.0, 2.4): prim('box', (5.8, 0.14, 0.1), (0, y, 0.22), m=mat('stone_33363e', '#33363e'), parent=root, name='band')
+    prim('box', (1.0, 1.4, 0.04), (0, 2.0, 0.26), m=mat('stone_a8323a', '#a8323a'), parent=root, name='banner')
+
+def tent(v=0):
+    root = empty('env')
+    t = prim('cone', (2.2, 2.4, 6), (0, 1.2, 0), parent=root, name='tent'); paint(t, '#5a5e68', '#8a8e98', light=1.1, dark=0.75)
+    prim('cyl', (0.05, 0.05, 3, 6), (0, 1.5, 0), m=mat('stone_3a2e26', '#3a2e26'), parent=root, name='pole')
+    prim('box', (0.5, 0.35, 0.02), (0, 2.8, 0.05), m=mat('stone_a8323a', '#a8323a'), parent=root, name='flag')
+
 ALL = {
     'oak0': lambda: oak(0), 'oak1': lambda: oak(1), 'oak2': lambda: oak(2), 'pine0': lambda: pine(0), 'palm0': lambda: palm(0),
     'giant0': lambda: giant(0), 'giant1': lambda: giant(1), 'bush0': lambda: bush(0), 'bush1': lambda: bush(1), 'bush2': lambda: bush(2),
@@ -232,6 +286,8 @@ ALL = {
     'lighthouse': lighthouse, 'pillar0': lambda: ruin_pillar(0), 'pillar1': lambda: ruin_pillar(1), 'pillar2': lambda: ruin_pillar(2),
     'arch': ruin_arch, 'fence': fence, 'lamp': lamp, 'dock': dock, 'boat0': lambda: boat(0), 'boat1': lambda: boat(1),
     'stone0': lambda: standing_stone(0), 'stone1': lambda: standing_stone(1), 'well': well,
+    'obsidian0': lambda: obsidian(0), 'obsidian1': lambda: obsidian(1), 'lavarock0': lambda: lavarock(0), 'lavarock1': lambda: lavarock(1),
+    'deadtree0': lambda: deadtree(0), 'deadtree1': lambda: deadtree(1), 'anvil': anvil, 'brazier': brazier, 'cwall': wall, 'tent': tent,
     'shroom0': lambda: mushrooms(0), 'shroom1': lambda: mushrooms(1), 'shroom2': lambda: mushrooms(2),
 }
 

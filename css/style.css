@@ -181,3 +181,9 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 #hud { transition: opacity .4s; }
 
 #flash { position: fixed; inset: 0; pointer-events: none; z-index: 27; opacity: 0; }
+.mtabs{display:flex;gap:6px;margin-bottom:8px}
+.mtab{flex:1;padding:6px;border-radius:8px;border:1px solid #c9a75a;background:#2a2238;color:#f3e6c4;font-weight:600}
+.mtab.on{background:#c9a75a;color:#241a10}
+.mrow.dex{display:block;overflow:hidden}
+.dexpic{float:left;width:56px;height:56px;border-radius:10px;margin-right:8px;background:#2a2440;border:1px solid #c9a75a;object-fit:cover}
+.dexpic.unk{display:flex;align-items:center;justify-content:center;font-size:24px;color:#8a7a9a}

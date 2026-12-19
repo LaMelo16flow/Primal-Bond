@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildWorld, height, walkable, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES } from './world.js';
+import { buildWorld, height, walkable, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { buildHuman, buildKin, purifyModel, toon, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
@@ -96,6 +96,11 @@ addNpc('corin', { gender: 'boy', skin: SKINS[0], hair: 'spiky', hairColor: '#e8d
 // Tavi's Wisp: a small grief moth, half Hollow
 const wispPet = buildKin('umbrisk', { hollow: true, scale: 0.55 }); scene.add(wispPet);
 wispPet.position.set(TW_PLACES.tavi.x + 0.9, height(TW_PLACES.tavi.x, TW_PLACES.tavi.z) + 0.3, TW_PLACES.tavi.z + 0.4);
+addNpc('voss', { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: '#9a9a9a', outfit: '#3a3d4a', armor: true, cape: '#5a1a1a' }, AV_PLACES.voss, 0.4);
+addNpc('bram', { gender: 'boy', skin: SKINS[3], hair: 'spiky', hairColor: '#3a2a1a', outfit: '#5a4a3a', scarf: '#8a3a2a' }, AV_PLACES.bram, 2.6);
+addNpc('wren', { gender: 'girl', skin: SKINS[0], hair: 'long', hairColor: '#e8e8f0', outfit: '#2a1a3a', cape: '#6a4a9a' }, AV_PLACES.wren, 0, () => state.flags.vossDone || state.flags.journal);
+addNpc('lune', { gender: 'girl', skin: SKINS[2], hair: 'bun', hairColor: '#6a3a1a', outfit: '#e8d8b8', scarf: '#d86a4a' }, { x: 10, z: -2 }, -1.2);
+addNpc('teo', { gender: 'boy', skin: SKINS[4], hair: 'short', hairColor: '#e8e8e8', outfit: '#6a5a8a', elder: true, scarf: '#4a8aa8' }, { x: -14, z: 8 }, 1.4);
 addNpc('tavi', { gender: 'boy', skin: SKINS[4], hair: 'short', hairColor: '#2a1d1a', outfit: '#6b5a4a', scale: 0.74, scarf: '#9b50ff' }, TW_PLACES.tavi, 0.8);
 
 let comp = null;             // the active Kin following you
@@ -135,6 +140,7 @@ function spawnWild(species, level, x, z, opts = {}) {
     wanderTo: null, nextAtk: 1.5, wind: null, cds: {}, guardT: 0, action: null, fadeT: 0, telegraph: null,
   };
   w.hp = w.maxHp;
+  if (!opts.chained && !hollow && !opts.trainer) dexMark(species, false);
   place(w, 1); wilds.push(w);
   return w;
 }
@@ -193,7 +199,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (mult > 1) hitStop = 0.07;
   tether = Math.min(100, tether + 7);
   if (w.state === 'wander') engage(w);
-  if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t('bossPhase2'), 2600); shake = 0.6; SFX.play('roar'); ringFx(w.pos, 9, '#7be06a', 0.9); }
+  if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t(w.species === 'kharnox' ? 'bossPhase2k' : 'bossPhase2'), 2600); shake = 0.6; SFX.play('roar'); ringFx(w.pos, 9, w.species === 'kharnox' ? '#ff7a2a' : '#7be06a', 0.9); }
   if (!w.boss && !w.enraged && w.state === 'aggro' && w.hp <= w.maxHp * 0.45 && w.hp > w.maxHp * 0.25) { w.enraged = true; w.spd *= 1.25; }
   if (w.state === 'aggro' && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
   if (w.hp <= 0) {
@@ -624,7 +630,12 @@ function updateObjective() {
   else if (!f.license) o = t('obj_maren2');
   else if ((f.bondCount || 0) < 2) o = t('obj_bond', { n: f.bondCount || 0 });
   else if (!f.twOpen) o = t('obj_gate');
-  else if (f.sylvaraDone) o = t('obj_v04');
+  else if (f.kharnoxDone) o = t('obj_v07');
+  else if (f.sylvaraDone && !f.avOpen) o = t('obj_av0');
+  else if (f.sylvaraDone && !f.vossDone) o = t('obj_av1');
+  else if (f.sylvaraDone && !f.journal) o = t('obj_av2');
+  else if (f.sylvaraDone && !f.surgeDone) o = t('obj_av3');
+  else if (f.sylvaraDone) o = t('obj_av4');
   else if (!f.taviMet) o = t('obj_tw1');
   else o = t('obj_shrine');
   UI.objective(o);
@@ -675,8 +686,11 @@ async function talk(n) {
   if (n.obj.userData.gesture) { n.obj.userData.gesture('talk', 2.5); n.obj.userData.express({ maren: 'happy', odo: 'sad', pip: 'happy', scout: 'angry', soldier: 'angry', corin: 'angry', tavi: 'sad' }[n.id] || 'neutral', 6); }
   if (['soldier', 'corin', 'tavi'].includes(n.id)) return talkThornwood(n.id);
   if (n.id === 'maren') return talkMaren();
-  if (n.id === 'odo') return UI.say(speaker('odo'), t('d_odo'));
-  if (n.id === 'pip') return UI.say(speaker('pip'), t('d_pip'));
+  if (['voss', 'wren', 'bram'].includes(n.id)) return talkAshveil(n.id);
+  if (n.id === 'teo') return UI.say(speaker('teo'), t(state.flags.kharnoxDone ? 'd_teo2' : 'd_teo'));
+  if (n.id === 'lune') { if (!state.flags.license) return UI.say(speaker('lune'), [t('d_luneBusy')]); return questTalk('lune'); }
+  if (n.id === 'odo') { if (!state.flags.license) return UI.say(speaker('odo'), t('d_odo')); return questTalk('net'); }
+  if (n.id === 'pip') { if (!state.flags.license) return UI.say(speaker('pip'), t('d_pip')); return questTalk('pip'); }
   if (n.id === 'scout') {
     await UI.say(speaker('scout'), t('d_scout'));
     if (state.choices.scout === undefined) {
@@ -714,8 +728,11 @@ async function tryBond(w) {
   if (w.story || Math.random() < 0.35) setTimeout(() => addShards(1), 1200);
   ringFx(w.pos, 2.5, '#ffd36e', 0.7); burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.6, w.pos.z), '#ffd36e', 16);
   gainXP(10 + w.level * 4);
-  if (w.chained) state.flags.chainFreed = true;
-  else if (w.story) state.flags.hollowDone = true;
+  dexMark(w.species, true);
+  if (w.storyTag === 'bramKin') (state.qitems || (state.qitems = {})).bramKin = true;
+  else if (w.storyTag) state.flags[w.storyTag] = true;
+  else if (w.chained) state.flags.chainFreed = true;
+  else if (w.story && !w.storyTag) state.flags.hollowDone = true;
   else if (state.flags.license) { state.flags.bondCount = (state.flags.bondCount || 0) + 1; if (state.flags.bondCount >= 2 && !state.flags.gateOpen) { state.flags.gateOpen = true; world.openGate(); setTimeout(() => UI.toast(t('gateOpened'), 3200), 2600); } }
   removeWild(w);
   UI.toast(t('bonded', { kin: name }), 2200);
@@ -731,6 +748,8 @@ function checkTravel() {
   const p = player.pos;
   if (state.flags.gateOpen && !inThornwood(p.z) && p.z < -46 && Math.abs(p.x) < 5) travel(TW_PLACES.entrance, 'forest', t('areaThornwood'));
   else if (inThornwood(p.z) && p.z > -337) travel(TW_PLACES.exit, 'coast', t('areaCoast'));
+  else if (state.flags.sylvaraDone && inThornwood(p.z) && p.z < -462 && Math.abs(p.x) < 6) travel(AV_PLACES.entrance, 'forest', t('areaAshveil'));
+  else if (inAshveil(p.z) && p.z > -694) travel(AV_PLACES.exit, 'forest', t('areaThornwood'));
 }
 async function travel(dest, music, title) {
   traveling = true; phase = 'cutscene';
@@ -740,14 +759,27 @@ async function travel(dest, music, title) {
   player.pos.set(dest.x, 0, dest.z); player.yaw = music === 'forest' ? Math.PI : 0;
   if (comp) comp.pos.set(dest.x + 1, 0, dest.z + (music === 'forest' ? 1.5 : -1.5));
   camYaw = music === 'forest' ? 0 : Math.PI; camTarget.set(dest.x, height(dest.x, dest.z) + 1.4, dest.z);
+  if (inAshveil(dest.z)) { player.yaw = Math.PI; camYaw = 0; if (comp) comp.pos.set(dest.x + 1, 0, dest.z - 1.5); }
+  if (dest === AV_PLACES.exit) { player.yaw = 0; camYaw = Math.PI; if (comp) comp.pos.set(dest.x + 1, 0, dest.z + 1.5); }
   if (music === 'forest' && !state.flags.twOpen) { state.flags.twOpen = true; updateObjective(); }
+  if (inAshveil(dest.z) && !state.flags.avOpen) { state.flags.avOpen = true; updateObjective(); }
   if (!inThornwood(dest.z) && state.flags.metMaren && !state.flags.hollowDone) spawnStoryHollow();
   SFX.music(music);
   phase = 'play';
   await UI.fade(false);
   UI.toast(title, 2600);
   traveling = false; save();
-  if (music === 'forest' && !state.flags.twIntro) {
+  if (inAshveil(dest.z) && !state.flags.avIntro) {
+    state.flags.avIntro = true; respawnBramKin();
+    await cutscene(async () => {
+      const p = player.pos;
+      await shot(at(p.x - 8, 24, p.z - 20), at(p.x, 6, p.z - 120), at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), 4.5);
+      await sayDuring('', t('d_avIntro', { name: state.name }), shot(at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), at(p.x + 1.5, height(p.x, p.z) + 2.2, p.z + 4), at(p.x, height(p.x, p.z) + 1.2, p.z - 2), 3.5));
+    });
+    return;
+  }
+  if (inAshveil(dest.z)) respawnBramKin();
+  if (music === 'forest' && !state.flags.twIntro && inThornwood(dest.z)) {
     state.flags.twIntro = true;
     await cutscene(async () => {
       const p = player.pos;
@@ -835,6 +867,203 @@ async function answerSylvara(w) {
   updateObjective(); save();
 }
 
+// ---------- Chapter 2: the Ashveil Wastes ----------
+function checkAshveil() {
+  const f = state.flags, p = player.pos;
+  if (!inAshveil(p.z) || UI.isBusy()) return;
+  if (!f.journal && flat(p, AV_PLACES.elaraCamp) < 3.5) {
+    f.journal = true; save();
+    cutscene(async () => {
+      const E = AV_PLACES.elaraCamp;
+      await sayDuring('', t('d_journal', { name: state.name }), shot(at(E.x - 4, height(E.x, E.z) + 2, E.z + 3), at(E.x - 1.5, height(E.x, E.z) + 0.6, E.z), at(E.x - 2.5, height(E.x, E.z) + 1.4, E.z + 1.2), at(E.x - 1.5, height(E.x, E.z) + 0.6, E.z), 6));
+    }).then(() => { addShards(1); updateObjective(); });
+    return;
+  }
+  const ready = f.vossDone && f.journal && f.surgeDone && !f.kharnoxDone;
+  if (ready && flat(p, AV_PLACES.forge) < 16 && !wilds.some(w => w.boss)) {
+    const G = AV_PLACES.forge;
+    const w = spawnWild('kharnox', 16, G.x, G.z - 3, { boss: true, story: true, aggroRange: 45, scale: 1.8 });
+    w.zone = { x: G.x, z: G.z, r: 11 };
+    w.yaw = Math.atan2(p.x - w.pos.x, p.z - w.pos.z); shake = 1; SFX.play('roar');
+    cutscene(async () => {
+      const b = w.pos;
+      await sayDuring('', t('d_kharnoxAppears'), shot(at(b.x + 6, 0.8, b.z + 10), at(b.x, 5, b.z), at(b.x + 3, 1.2, b.z + 7), at(b.x, 4.5, b.z), 4));
+      UI.toast(t('bossNameK'), 2800);
+    }).then(() => engage(w));
+  }
+}
+async function talkAshveil(id) {
+  const f = state.flags, name = state.name;
+  if (id === 'voss') {
+    if (f.vossDone) return UI.say(t('voss'), [t(state.choices.voss === 0 ? 'd_vossAfterFree' : 'd_vossAfterKeep')]);
+    if (wilds.some(w => w.trainer === 'voss')) return;
+    await UI.say(t('voss'), t('d_voss', { name }));
+    const k = await UI.say(t('voss'), [t('d_vossQ')], t('d_vossA'));
+    state.choices.voss = k;
+    if (k === 0) {
+      await UI.say(t('voss'), [t('d_vossFight')]);
+      const B = AV_PLACES.bastion;
+      const w = spawnWild('bastion', 14, B.x, B.z, { trainer: 'voss', story: true, aggroRange: 16, scale: 1.3, displayName: t('chainedBastion') });
+      w.zone = { x: B.x, z: B.z, r: 6 }; engage(w);
+    } else { await UI.say(t('voss'), [t('d_vossKeep')]); f.vossDone = true; gainXP(40); updateObjective(); }
+    save(); return;
+  }
+  if (id === 'wren') {
+    if (f.surgeDone) return UI.say(t('wren'), [t('d_wrenAfter', { name })]);
+    if (wilds.some(w => w.storyTag === 'surgeDone')) return;
+    await UI.say(t('wren'), t('d_wren', { name }));
+    shake = 0.6; SFX.play('roar'); UI.toast(t('hollowSurge'), 2600);
+    const W = AV_PLACES.wren;
+    const w = spawnWild('magmaw', 13, W.x + 4, W.z - 3, { hollow: true, story: true, aggroRange: 18, scale: 1.25 });
+    w.storyTag = 'surgeDone'; w.zone = { x: W.x + 4, z: W.z - 3, r: 5 }; engage(w);
+    spawnWild('ashwisp', 12, W.x - 4, W.z - 4, { hollow: true, aggroRange: 14 });
+    return;
+  }
+  if (id === 'bram') return questTalk('bram');
+}
+async function vossYields(w) {
+  phase = 'cutscene';
+  const vn = npcs.find(n => n.id === 'voss'); if (vn && vn.obj.userData.express) vn.obj.userData.express('sad', 14);
+  ringFx(w.pos, 3, '#c0c4d0', 0.8); burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 1, w.pos.z), '#c0c4d0', 20, 0.1);
+  UI.toast(t('chainBroken'), 2200);
+  await UI.say(t('voss'), t('d_vossFreed', { name: state.name }));
+  removeWild(w);
+  state.flags.vossDone = true; gainXP(90); addShards(1); phase = 'play'; updateObjective(); save();
+}
+async function answerKharnox(w) {
+  phase = 'cutscene';
+  await UI.say('Kharnox', t('d_kharnoxCalm'));
+  const k = await UI.say('Kharnox', [t('d_kharnoxQ')], t('d_kharnoxA'));
+  state.choices.kharnox = k;
+  await UI.say('Kharnox', [t('d_kharnoxR')[Math.max(0, k)]]);
+  for (let i = 0; i < 4; i++) setTimeout(() => ringFx(w.pos, 4 + i * 2, '#ff8a3a', 0.8), i * 250);
+  burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 2, w.pos.z), '#ffd0a0', 30, 0.15);
+  removeWild(w);
+  state.flags.kharnoxDone = true; healAll(); gainXP(200); addShards(3);
+  phase = 'play';
+  await cutscene(async () => {
+    const p = player.pos;
+    await sayDuring('', t('d_ch2End', { name: state.name }), shot(at(p.x + 2, height(p.x, p.z) + 1.6, p.z + 2.5), at(p.x, height(p.x, p.z) + 1.2, p.z), at(p.x - 2, height(p.x, p.z) + 9, p.z + 8), at(p.x, 6, p.z - 70), 8));
+  });
+  updateObjective(); save();
+}
+
+// ---------- side quests ----------
+const QUESTS = {
+  net:   { giver: 'odo',  reward: { xp: 40, shards: 1 } },
+  pip:   { giver: 'pip',  reward: { xp: 30, trust: 8 } },
+  lune:  { giver: 'lune', reward: { xp: 60, shards: 1 } },
+  bram:  { giver: 'bram', reward: { xp: 80, shards: 2 } },
+};
+const QUEST_ITEMS = [
+  { quest: 'net', id: 'net', x: 26, z: 30, col: '#c8a060' },
+  { quest: 'lune', id: 'm1', x: -30, z: -382, col: '#7affd0' },
+  { quest: 'lune', id: 'm2', x: 24, z: -404, col: '#7affd0' },
+  { quest: 'lune', id: 'm3', x: -12, z: -438, col: '#7affd0' },
+];
+const qs = id => (state.quests || (state.quests = {}))[id] || 'none';   // none | active | done
+function setQuest(id, s) { (state.quests || (state.quests = {}))[id] = s; save(); }
+const itemMeshes = QUEST_ITEMS.map(it => {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(it.id === 'net' ? new THREE.TorusGeometry(0.3, 0.08, 6, 12) : new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshBasicMaterial({ color: it.col }));
+  g.add(core);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.6, 24), new THREE.MeshBasicMaterial({ color: it.col, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+  halo.rotation.x = -Math.PI / 2; halo.position.y = -0.4; g.add(halo);
+  g.position.set(it.x, height(it.x, it.z) + 0.6, it.z); g.visible = false; scene.add(g);
+  return { it, g };
+});
+function updateQuestItems(dt) {
+  const got = state.qitems || (state.qitems = {});
+  for (const { it, g } of itemMeshes) {
+    g.visible = qs(it.quest) === 'active' && !got[it.id];
+    if (!g.visible) continue;
+    g.rotation.y += dt * 1.5; g.position.y = height(it.x, it.z) + 0.6 + Math.sin(elapsed * 2 + it.x) * 0.12;
+    if (flat(g.position, player.pos) < 1.6) {
+      got[it.id] = true; SFX.play('bond'); burstFx(g.position.clone(), it.col, 12);
+      const n = QUEST_ITEMS.filter(q => q.quest === it.quest && got[q.id]).length, all = QUEST_ITEMS.filter(q => q.quest === it.quest).length;
+      UI.toast(t('qGot_' + it.quest, { n, all }), 2200); save();
+    }
+  }
+}
+const questItemsDone = q => QUEST_ITEMS.filter(i => i.quest === q).every(i => (state.qitems || {})[i.id]);
+function rewardQuest(id) {
+  const r = QUESTS[id].reward;
+  setQuest(id, 'done'); gainXP(r.xp); if (r.shards) addShards(r.shards);
+  if (r.trust) state.party.forEach(k => (k.trust = Math.min(100, k.trust + r.trust)));
+  UI.toast(t('questDone', { q: t('q_' + id) }), 2800); UI.renderParty(state); save();
+}
+async function questTalk(id) {
+  const who = t(QUESTS[id].giver), s = qs(id);
+  if (s === 'done') return UI.say(who, [t('qd_' + id + '_after')]);
+  if (s === 'none') {
+    await UI.say(who, t('qd_' + id + '_ask'));
+    const k = await UI.say(who, [t('qAccept')], t('qAcceptA'));
+    if (k !== 0) return UI.say(who, [t('qd_later')]);
+    setQuest(id, 'active'); UI.toast(t('questNew', { q: t('q_' + id) }), 2600);
+    if (id === 'bram' && !(state.qitems || {}).bramKin) {
+      const B = AV_PLACES.bramKin;
+      const w = spawnWild('magmaw', 12, B.x, B.z, { chained: true, story: true, aggroRange: 10, displayName: t('chainedMagmaw') });
+      w.storyTag = 'bramKin'; w.zone = { x: B.x, z: B.z, r: 3 };
+    }
+    return;
+  }
+  // active: is it finished?
+  const done = id === 'pip' ? state.party.some(k => k.species === 'thalossk')
+    : id === 'bram' ? !!(state.qitems || {}).bramKin : questItemsDone(id);
+  if (!done) return UI.say(who, [t('qd_' + id + '_wait')]);
+  await UI.say(who, t('qd_' + id + '_done', { name: state.name }));
+  rewardQuest(id);
+}
+function respawnBramKin() {
+  if (qs('bram') !== 'active' || (state.qitems || {}).bramKin || !inAshveil(player.pos.z) || wilds.some(w => w.storyTag === 'bramKin')) return;
+  const B = AV_PLACES.bramKin;
+  const w = spawnWild('magmaw', 12, B.x, B.z, { chained: true, story: true, aggroRange: 10, displayName: t('chainedMagmaw') });
+  w.storyTag = 'bramKin'; w.zone = { x: B.x, z: B.z, r: 3 };
+}
+
+// ---------- Kin Dex ----------
+const portraitCache = {};
+function kinPortrait(sp) {
+  if (portraitCache[sp]) return portraitCache[sp];
+  const S = 160, rt = new THREE.WebGLRenderTarget(S, S);
+  const sc = new THREE.Scene(); sc.background = new THREE.Color('#2a2440');
+  sc.add(new THREE.HemisphereLight(0xfff4e0, 0x403060, 2.2)); const dl = new THREE.DirectionalLight(0xffffff, 2); dl.position.set(2, 3, 3); sc.add(dl);
+  const o = buildKin(sp, { scale: 1 }); sc.add(o);
+  const box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * 0.55;
+  const cam = new THREE.PerspectiveCamera(35, 1, 0.05, 100); cam.position.set(c.x + r * 1.2, c.y + r * 0.5, c.z + r * 2.2); cam.lookAt(c);
+  const prevTone = renderer.toneMapping;
+  renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null);
+  const px = new Uint8Array(S * S * 4); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px);
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), img = g.createImageData(S, S);
+  for (let y = 0; y < S; y++) img.data.set(px.subarray((S - 1 - y) * S * 4, (S - y) * S * 4), y * S * 4);
+  g.putImageData(img, 0, 0);
+  rt.dispose(); renderer.toneMapping = prevTone;
+  return (portraitCache[sp] = cv.toDataURL());
+}
+function dexMark(sp, bonded) {
+  const d = state.dex || (state.dex = { seen: {}, bonded: {} });
+  if (!d.seen[sp]) d.seen[sp] = 1;
+  if (bonded && !d.bonded[sp]) { d.bonded[sp] = 1; UI.toast(t('dexNew', { kin: SPECIES[sp].name }), 2000); }
+}
+let menuTab = 'party';
+function renderDex() {
+  const L = getLang(), d = state.dex || { seen: {}, bonded: {} };
+  const list = Object.keys(SPECIES).filter(sp => !SPECIES[sp].boss || d.seen[sp]);
+  const nB = Object.keys(d.bonded).length, nAll = Object.keys(SPECIES).filter(s => !SPECIES[s].boss).length;
+  const hab = { coast: t('areaCoast'), thornwood: t('areaThornwood'), ashveil: t('areaAshveil') };
+  return `<div class="mrow">📖 ${t('dexCount', { n: nB, all: nAll })}</div>` + list.map((sp, i) => {
+    const S = SPECIES[sp], seen = d.seen[sp], bonded = d.bonded[sp], an = AWAKEN_NAMES[sp];
+    if (!seen) return `<div class="mrow dex"><div class="dexpic unk">?</div><b>#${String(i + 1).padStart(2, '0')} ???</b></div>`;
+    const forms = an && bonded ? `<br><small>☾ ${an.calm.join(' → ')} · ☀ ${an.fury.join(' → ')}</small>` : '';
+    return `<div class="mrow dex"><img class="dexpic" data-sp="${sp}" alt=""><b>#${String(i + 1).padStart(2, '0')} ${S.name}</b> ${bonded ? '◆' : '<small>(' + t('dexSeen') + ')</small>'}<br><small>${TYPES[S.type][L]} · ${t('dexOrigin')}: ${S.origin || '?'}${S.habitat ? ' · ' + (hab[S.habitat] || '') : ''}</small><br><small>${S[L] || S.en || ''}</small>${forms}</div>`;
+  }).join('');
+}
+function renderQuests() {
+  const ids = Object.keys(QUESTS).filter(id => qs(id) !== 'none');
+  if (!ids.length) return `<div class="mrow">${t('qNone')}</div>`;
+  return ids.map(id => `<div class="mrow">${qs(id) === 'done' ? '✔' : '◇'} <b>${t('q_' + id)}</b><br><small>${t('qh_' + id)}</small></div>`).join('');
+}
+
 // ---------- screens ----------
 function showScreen(id) { ['title', 'creator', 'starter', 'menu'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
@@ -916,6 +1145,7 @@ function startPlay(isNew = false) {
   player.pos.set(state.pos.x, 0, state.pos.z);
   wilds.slice().forEach(removeWild);
   if (comp) { scene.remove(comp.obj); comp = null; }
+  { const d = state.dex || (state.dex = { seen: {}, bonded: {} }); state.party.forEach(k => { d.seen[k.species] = d.bonded[k.species] = 1; }); }
   phase = 'play';
   $('hud').classList.remove('hidden');
   if (input.touch) $('touch').classList.remove('hidden');
@@ -951,8 +1181,16 @@ function renderMenu() {
     const grow = req ? `<br><small>${t('awakenNext', { lv: req.level, tr: req.trust, sh: req.shards })}</small>` : `<br><small>${t('awakenMax')}</small>`;
     return `<div class="mrow">${role} <b>${kinName(k)}</b> <small>${TYPES[SPECIES[k.species].type][L]}${path} · ${t('lv')} ${k.level} · HP ${Math.max(0, Math.round(k.hp))}/${maxHp(k)} · ${t('trust')} ${k.trust}</small> ${btns}${grow}</div>`;
   };
-  $('menu-party').innerHTML = `<div class="mrow">◆ ${t('shards')}: <b>${state.shards || 0}</b></div>` + state.party.map(row).join('');
-  $('menu-party').querySelectorAll('button').forEach(b => {
+  const tabs = `<div class="mtabs">${['party', 'dex', 'quests'].map(k => `<button class="mtab${menuTab === k ? ' on' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}</div>`;
+  if (menuTab !== 'party') {
+    $('menu-party').innerHTML = tabs + (menuTab === 'dex' ? renderDex() : renderQuests());
+    $('menu-party').querySelectorAll('.mtab').forEach(b => (b.onclick = () => { menuTab = b.dataset.tab; renderMenu(); }));
+    $('menu-party').querySelectorAll('img.dexpic').forEach(im => setTimeout(() => { try { im.src = kinPortrait(im.dataset.sp); } catch (e) {} }, 0));
+    return;
+  }
+  $('menu-party').innerHTML = tabs + `<div class="mrow">◆ ${t('shards')}: <b>${state.shards || 0}</b></div>` + state.party.map(row).join('');
+  $('menu-party').querySelectorAll('.mtab').forEach(b => (b.onclick = () => { menuTab = b.dataset.tab; renderMenu(); }));
+  $('menu-party').querySelectorAll('button:not(.mtab)').forEach(b => {
     b.style.cssText = 'margin:3px 0 0 6px;padding:3px 8px;border-radius:7px;border:1px solid #ffd36e;background:#2c1f5c;color:#fff';
     b.onclick = () => {
       const i = +b.dataset.i;
@@ -1054,7 +1292,7 @@ function updatePlayer(dt) {
   if (dir.lengthSq() > 0.01) {
     dir.normalize();
     const next = player.pos.clone().addScaledVector(dir, sp * dt);
-    if (walkable(next.x, next.z) && (state.flags.gateOpen || inThornwood(next.z) || next.z > -46.5)) player.pos.copy(next);
+    if (walkable(next.x, next.z) && (state.flags.gateOpen || inThornwood(next.z) || inAshveil(next.z) || next.z > -46.5)) player.pos.copy(next);
     player.yaw = Math.atan2(dir.x, dir.z); player.speed = sp;
   }
   resolveCollisions(player.pos, 0.4, world.colliders);
@@ -1106,7 +1344,7 @@ function handleActions() {
     if (it) {
       interactCd = 0.5;
       if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
-      else (it.w.boss ? answerSylvara(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
+      else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
     }
   }
 }
@@ -1122,7 +1360,7 @@ function frame() {
   handleActions();
   if (phase === 'play' && !UI.isBusy()) {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
-    checkTravel(); checkShrine();
+    checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt);
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt);
     wilds.slice().forEach(w => { wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
