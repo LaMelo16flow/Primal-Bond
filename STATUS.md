@@ -6,7 +6,7 @@ Read this first. Last updated: 2026-12-19.
 
 - Version 0.7 (2026-12-19) on `main`
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
-- Windows PC app: `desktop/` (Electron). GitHub Actions (`.github/workflows/windows.yml`) builds the installer and portable .exe on each `v*` tag and puts them in Releases. Three.js is bundled in `vendor/`, so the game runs offline
+- Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
@@ -27,6 +27,6 @@ Read this first. Last updated: 2026-12-19.
 
 | Date | Change |
 |---|---|
-| 2026-12-19 | Windows PC app (Electron) built by GitHub Actions, Three.js bundled offline |
+| 2026-12-19 | Windows PC app (Electron, zip build), Three.js bundled offline |
 | 2026-12-19 | v0.7: Tripo creatures, Ashveil Wastes, Kin Dex, side quests |
 | 2026-12-19 | Added `CLAUDE.md` and this file |

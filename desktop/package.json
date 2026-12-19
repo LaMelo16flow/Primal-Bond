@@ -12,6 +12,6 @@
     "files": ["main.js", "game/**/*"],
     "win": { "target": [{ "target": "nsis" }, { "target": "portable" }] },
     "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "Primal Bond" },
-    "artifactName": "PrimalBond-${version}-${target}.${ext}"
+    "artifactName": "PrimalBond-${version}-win.${ext}"
   }
 }

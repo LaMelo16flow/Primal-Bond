@@ -169,5 +169,5 @@ First playable build.
 ## v0.7.0 PC app (Dec 2026)
 - Windows desktop app with Electron (`desktop/main.js`): 1600x900 window, F11 fullscreen, no menu bar, game files served inside the app.
 - Three.js 0.170 copied into `vendor/three` (only the files used), so the game no longer needs the internet.
-- GitHub Actions builds `PrimalBond-<version>-nsis.exe` (installer) and `-portable.exe` on tags `v*`, attached to a Release.
-- Checked: the app starts on Linux with Electron and shows the title screen with no console errors. The Windows build itself runs on GitHub.
+- Built `PrimalBond-0.7.0-win.zip` (unzip and run `Primal Bond.exe`). GitHub Actions workflow was blocked: the push token cannot write `.github/workflows`.
+- Checked: the app starts on Linux with Electron and shows the title screen with no console errors. Not yet run on a real Windows PC.
