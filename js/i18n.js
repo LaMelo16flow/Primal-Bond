@@ -1,6 +1,11 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    areaHigh: 'THE STONECROWN HIGHLANDS', areaLake: 'MIRRORMERE', campRest: 'You rest by the fire. Your Kin are fully healed.',
+    lore_l7: ['The stones of this temple were cut before the Primals broke.', 'Someone still leaves fresh flowers on the altar.'],
+    lore_l8: ['Carved here: a crown of stone, and six hands holding it up.', 'Under it, one word: "Together."'],
+    lore_l9: ['Mirrormere, they say, shows you the Kin you were meant to meet.', 'Today it only shows clouds.'],
+    lore_l10: ['A traveller’s mark: "Halfway. The ash smells like rain that never comes."'],
     d_road0: ['The old north road. Somewhere past those hills, the Thornwood waits.', 'Stay close to your Kin, {name}.'],
     d_road1: ['The trees thin out and the air turns hot and grey.', 'Beyond the ridge: the Ashveil Wastes.'],
     set_voice: 'Read text aloud',
@@ -200,6 +205,11 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    areaHigh: 'LES HAUTES-TERRES DE COURONNE-PIERRE', areaLake: 'MIROIR-LAC', campRest: 'Tu te reposes près du feu. Tes Kin sont entièrement soignés.',
+    lore_l7: ['Les pierres de ce temple ont été taillées avant que les Primordiaux ne se brisent.', 'Quelqu’un dépose encore des fleurs fraîches sur l’autel.'],
+    lore_l8: ['Gravé ici : une couronne de pierre, et six mains qui la soutiennent.', 'Dessous, un seul mot : « Ensemble. »'],
+    lore_l9: ['On dit que Miroir-Lac montre le Kin que tu étais destiné à rencontrer.', 'Aujourd’hui, il ne montre que des nuages.'],
+    lore_l10: ['Une marque de voyageur : « À mi-chemin. La cendre sent la pluie qui ne vient jamais. »'],
     d_road0: ['La vieille route du nord. Quelque part derrière ces collines, la Forêt d’Épines attend.', 'Reste près de ton Kin, {name}.'],
     d_road1: ['Les arbres s’éclaircissent et l’air devient chaud et gris.', 'Au-delà de la crête : les Terres de Cendre.'],
     set_voice: 'Lire le texte à voix haute',

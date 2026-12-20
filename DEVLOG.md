@@ -282,3 +282,7 @@ First playable build.
 ## v0.15 (2026-12-20) roads
 - world.js ROADS, roadHeight, buildRoads, rectangular height grids; thornwood/ashveil ramps at road ends.
 - main.js: region detector replaces travel triggers (travel(..., walk=true)), canWalkZ gate rules, roadIntro cutscenes.
+
+## v0.16 (2026-12-20) open world
+- world.js REGIONS2 (highHeight, lakeHeight), XROADS (east-west), buildOpenWorld, CAMPS; grids take an x centre.
+- main.js canWalkZ open, region names for new lands, camp rest, SPOTS t7-t12 / l7-l10.

@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter } from './world.js';
+import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
@@ -71,11 +71,10 @@ await loadEnv();
 setPainterly(quality === 'medium' || quality === 'high');
 const world = buildWorld(scene);
 // where the story lets you go: the north gate opens the road to the Thornwood; the road to the Ashveil opens after Sylvara
+// open world: you can go anywhere from the start; only the road valleys keep you on the path
 function canWalkZ(x, z) {
-  if (z > -46.5) return true;
-  if (!state.flags.gateOpen) return false;
-  if (z < -466 && !state.flags.sylvaraDone) return false;
-  const R = roadAt(z); if (R && Math.abs(x - roadCenter(R, z)) > 11) return false;   // stay in the valley
+  const X = xroadAt(x, z); if (X) return Math.abs(z - xroadCenter(X, x)) <= 11;
+  const R = roadAt(z); if (R && !region2At(x, z)) return Math.abs(x - roadCenter(R, z)) <= 11;
   return true;
 }
 setPathWorld(world.colliders, canWalkZ);
@@ -902,8 +901,10 @@ function checkTravel() {
   if (traveling) return;
   const p = player.pos;
   // regions are joined by roads: walking from one into the next just changes the music and shows its name
-  const reg = p.z > -200 ? 'coast' : p.z > -590 ? 'thorn' : 'ash';
-  if (lastRegion && reg !== lastRegion) {
+  const g2 = region2At(p.x, p.z) || (xroadAt(p.x, p.z) && Math.abs(p.x) > 150 ? region2At(Math.sign(p.x) * 300, -400) : null);
+  const reg = g2 ? g2.id : p.z > -200 ? 'coast' : p.z > -590 ? 'thorn' : 'ash';
+  if (lastRegion && reg !== lastRegion && (reg === 'high' || reg === 'lake')) { SFX.music(reg === 'lake' ? 'coast' : 'forest'); UI.toast(t(reg === 'lake' ? 'areaLake' : 'areaHigh'), 2600); }
+  else if (lastRegion && reg !== lastRegion) {
     if (reg === 'thorn') travel(p, 'forest', t('areaThornwood'), true);
     else if (reg === 'ash') travel(p, 'forest', t('areaAshveil'), true);
     else travel(p, 'coast', t('areaCoast'), true);
@@ -1110,6 +1111,11 @@ const SPOTS = [
   { id: 't4', kind: 'chest', x: -34, z: -446 }, { id: 't5', kind: 'chest', x: 46, z: -770 }, { id: 't6', kind: 'chest', x: -36, z: -840 },
   { id: 'l1', kind: 'lore', x: -20, z: -24 }, { id: 'l2', kind: 'lore', x: 22, z: 10 }, { id: 'l3', kind: 'lore', x: 10, z: -390 },
   { id: 'l4', kind: 'lore', x: -16, z: -430 }, { id: 'l5', kind: 'lore', x: -8, z: -760 }, { id: 'l6', kind: 'lore', x: 20, z: -846 },
+  // the wider world
+  { id: 't7', kind: 'chest', x: -330, z: -430 }, { id: 't8', kind: 'chest', x: -262, z: -352 }, { id: 't9', kind: 'chest', x: 308, z: -406 },
+  { id: 't10', kind: 'chest', x: 286, z: -390 }, { id: 't11', kind: 'chest', x: 18, z: -150 }, { id: 't12', kind: 'chest', x: -150, z: -412 },
+  { id: 'l7', kind: 'lore', x: -300, z: -400 }, { id: 'l8', kind: 'lore', x: -330, z: -370 }, { id: 'l9', kind: 'lore', x: 314, z: -388 },
+  { id: 'l10', kind: 'lore', x: 0, z: -600 },
 ];
 const spotObjs = [];
 for (const sp of SPOTS) {
@@ -1143,7 +1149,7 @@ async function useSpot(o) {
   } else {
     const first = !found()[sp.id]; found()[sp.id] = true;
     await UI.say(t('loreStone'), t('lore_' + sp.id));
-    if (first) { gainXP(15); const n = SPOTS.filter(s => s.kind === 'lore' && found()[s.id]).length; UI.toast(t('loreCount', { n, all: 6 }), 2200); }
+    if (first) { gainXP(15); const n = SPOTS.filter(s => s.kind === 'lore' && found()[s.id]).length; UI.toast(t('loreCount', { n, all: SPOTS.filter(s => s.kind === 'lore').length }), 2200); }
   }
   save();
 }
@@ -1469,7 +1475,7 @@ function startPlay(isNew = false) {
   if (state.party.length) { if (!activeKin() || activeKin().hp <= 0) state.active = Math.max(0, state.party.findIndex(k => k.hp > 0)); spawnCompanion(); }
   else UI.renderMoves(null);
   if (state.flags.metMaren && !state.flags.hollowDone) spawnStoryHollow();
-  if (state.flags.gateOpen) world.openGate();
+  world.openGate();   // open world: the north gate never blocks the way
   SFX.music(inThornwood(player.pos.z) ? 'forest' : 'coast');
   spawnShards();
   UI.renderParty(state); updateObjective(); UI.setTether(tether);
@@ -1696,13 +1702,14 @@ function updateNpcs(dt) {
   }
 }
 
-const promptIcon = it => it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+const promptIcon = it => it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
   : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
 const calmLabel = w => t(w.boss ? 'answer' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
   const reach = w => (w.boss ? 7 : 4.5);
   if (engaged && engaged.state === 'calm' && flat(engaged.pos, player.pos) < reach(engaged)) return { type: 'bond', w: engaged, label: calmLabel(engaged) };
   for (const w of wilds) if (w.state === 'calm' && flat(w.pos, player.pos) < reach(w)) return { type: 'bond', w, label: calmLabel(w) };
+  for (const c of CAMPS) if (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 3) return { type: 'camp', c, label: t('rest') };
   for (const o of spotObjs) if (flat(o.sp, player.pos) < 2 && !(o.sp.kind === 'chest' && found()[o.sp.id])) return { type: 'spot', o, label: t(o.sp.kind === 'chest' ? 'openChest' : 'readStone') };
   for (const n of npcs) if (n.cond() && flat(n.pos, player.pos) < 2.8) {
     const label = n.id === 'maren' && state.flags.license ? t('rest') : t('talk');
@@ -1731,7 +1738,8 @@ function handleActions() {
     const it = findInteract();
     if (it) {
       interactCd = 0.5;
-      if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
+      if (it.type === 'camp') { healAll(); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); interactCd = 1; }
+      else if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
       else if (it.type === 'spot') useSpot(it.o).then(() => (interactCd = 0.4));
       else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
     }
