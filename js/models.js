@@ -106,7 +106,7 @@ export async function loadKinModels() {
     const [b, a, r] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null,
       RIGGED_KIN.includes(id) ? new Promise(res => loader.load(`models/tripo/rigged/${id}.glb`, g => res(g), undefined, () => res(null))) : null]);
     if (b) KIN_GLB[id] = b;
-    if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations };
+    if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations.map(inPlace) };
     else if (a) KIN_AI[id] = prepAI(a, b);
   }));
 }
@@ -446,7 +446,7 @@ export async function loadTripoPeople() {
     g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
       if (INK && o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
-    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations }; res();
+    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(inPlace) }; res();
   }, undefined, () => res()))));
 }
 function tripoHuman(id, scale = 1) {
@@ -835,4 +835,16 @@ export function slopeTint(geo, hex) {
 export function solidRadius(name, o, r) {
   if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp|fence/.test(name)) return r;
   _bx.setFromObject(o); return Math.max(r, 0.42 * Math.min(_bx.max.x - _bx.min.x, _bx.max.z - _bx.min.z));
+}
+
+// Tripo walk/run clips carry the body forward (root motion). The game moves characters itself, so that drift made
+// the body run ahead of its real spot and snap back every loop, and look sideways to the walk. Keep the clips in place:
+// position keys keep their height bob but not their forward/sideways travel.
+function inPlace(clip) {
+  for (const tr of clip.tracks) {
+    if (!tr.name.endsWith('.position')) continue;
+    const v = tr.values, x0 = v[0], z0 = v[2];
+    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+  }
+  return clip;
 }

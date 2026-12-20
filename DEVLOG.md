@@ -240,3 +240,7 @@ First playable build.
 - tripoHuman: model turned -90° and recentred (it faced +X).
 - Removed camera auto-swing; follow k=16/6.
 - solidRadius() for colliders of non-tree props.
+
+## v0.12.2 (2026-12-20)
+- models.js inPlace(): strips x/z travel from every position track of loaded clips.
+- Camera xz follow exact outside fights.

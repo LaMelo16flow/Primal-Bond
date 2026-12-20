@@ -1505,7 +1505,7 @@ function updateCamera(dt) {
   const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
   if (engaged) goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.4);
   // follow: quick sideways, slower up and down so small bumps don't shake the view
-  const kxz = 1 - Math.exp(-dt * 16), ky = 1 - Math.exp(-dt * 6);
+  const kxz = engaged ? 1 - Math.exp(-dt * 10) : 1, ky = 1 - Math.exp(-dt * 6);   // exact follow when exploring, eased in fights
   camTarget.x += (goal.x - camTarget.x) * kxz; camTarget.z += (goal.z - camTarget.z) * kxz; camTarget.y += (goal.y - camTarget.y) * ky;
   // the camera only turns when the player turns it: keys and stick always mean the same directions on screen
   const d = camDist + fight;
