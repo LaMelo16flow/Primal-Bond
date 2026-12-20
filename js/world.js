@@ -357,7 +357,7 @@ export function buildWorld(scene) {
       const size = q === 'high' ? 2048 : 1024;
       sun.shadow.camera.left = sun.shadow.camera.bottom = q === 'high' ? -40 : -28; sun.shadow.camera.right = sun.shadow.camera.top = q === 'high' ? 40 : 28; sun.shadow.camera.updateProjectionMatrix();
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-      coastFog.far = q === 'min' ? 75 : q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : 90;
+      coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : 90;
     },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },

@@ -216,3 +216,6 @@ First playable build.
 - Settings panel, studio intro with sound, FPS box.
 - Tripo scenery loader with variant aliases; 11 pieces in.
 - SwiftShader test: coast 8.3 fps, Ashveil 33.7 fps. Old Blender rock/bush chunks (up to 76k tris) still dominate; replacing next.
+- Found the real slowdown: MSAA in software rendering. Now detected (SwiftShader/WARP/llvmpipe) and turned off, also at Low/Minimum.
+- People and Kin drawn to 24 m at Minimum, 40 m at Low. Scenery cells 24 m with distance cull. 22 Tripo scenery pieces.
+- No-GPU test: coast 24 fps, Ashveil 55 fps (was 8 / 28).

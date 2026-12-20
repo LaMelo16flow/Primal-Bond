@@ -4,7 +4,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const CELL = 48;
+const CELL = 24;
+const BAKED = [];
+// hide merged scenery past a distance (fog hides the edge); cheaper on PCs without a graphics card
+export function cullBaked(p, far) {
+  const f2 = far * far;
+  for (const m of BAKED) { const b = m.userData.baked, dx = b.center.x - p.x, dz = b.center.z - p.z, r = far + b.radius; m.visible = dx * dx + dz * dz < r * r; }
+}
 export function bakeStatic(scene) {
   // every scenery root made only of plain meshes and not marked dynamic (moving things set userData.dynamic)
   const ok = m => m.isMesh && !m.isSkinnedMesh && !m.isInstancedMesh && !Array.isArray(m.material) &&
@@ -36,6 +42,7 @@ export function bakeStatic(scene) {
     if (!geo) continue;
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, e.mat); mesh.castShadow = e.cast; mesh.receiveShadow = e.recv; mesh.matrixAutoUpdate = false;
+    mesh.userData.baked = geo.boundingSphere; BAKED.push(mesh);
     scene.add(mesh); after++;
   }
   roots.forEach(r => scene.remove(r));

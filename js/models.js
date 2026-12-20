@@ -62,7 +62,7 @@ export async function loadEnv() {
 // Tripo-made scenery (models/tripo/env/<name>.glb): low-poly, hand-painted textures. It takes the place, size and facing
 // of the Blender piece: same longest side, feet on the ground, its long side turned the same way.
 // files present in models/tripo/env; variants without their own file reuse a sibling's (e.g. oak2 → oak0)
-export const TRIPO_ENV = ['cottage0', 'cottage1', 'cottage2', 'lighthouse', 'well', 'lamp', 'fence', 'dock', 'oak0', 'oak1', 'pine0'];
+export const TRIPO_ENV = ['cottage0', 'cottage1', 'cottage2', 'lighthouse', 'well', 'lamp', 'fence', 'dock', 'oak0', 'oak1', 'pine0', 'palm0', 'giant0', 'bush0', 'bush1', 'rock0', 'rock1', 'stone0', 'boat0', 'pillar0', 'arch', 'shroom0'];
 const TRIPO_ALIAS = { oak2: 'oak0', giant1: 'giant0', bush2: 'bush1', pillar1: 'pillar0', pillar2: 'pillar0', stone1: 'stone0',
   shroom2: 'shroom0', obsidian1: 'obsidian0', lavarock1: 'lavarock0', deadtree1: 'deadtree0' };
 let TRIPO_PRESENT = new Set();

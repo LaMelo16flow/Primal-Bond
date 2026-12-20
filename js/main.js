@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
-import { bakeStatic } from './bake.js';
+import { bakeStatic, cullBaked } from './bake.js';
+let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
@@ -23,7 +24,12 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // ---------- renderer / scene ----------
 const canvas = $('game');
 initInput(canvas);
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch, powerPreference: 'high-performance' });
+// Edge smoothing (MSAA) is very slow without a graphics card, so it is off for software drivers and the Low/Minimum levels
+const SOFT_GPU = (() => { try { const gl = document.createElement('canvas').getContext('webgl'); const e = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  const n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; gl && gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return /swiftshader|llvmpipe|basic render|software|warp/i.test(n); } catch { return false; } })();
+const SAVED_Q = (() => { try { return localStorage.getItem('pb_quality'); } catch { return null; } })();
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch && !SOFT_GPU && SAVED_Q !== 'min' && SAVED_Q !== 'low', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -48,7 +54,8 @@ function applyQuality() {
   setOutlines(quality !== 'min');
   renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
   $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
-  camera.far = { min: 80, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
+  VIS_D = { min: 24, low: 40, medium: 70, high: 70 }[quality];
+  camera.far = { min: 62, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
   bloom.enabled = quality === 'medium' || quality === 'high'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
   resize();
@@ -1497,7 +1504,7 @@ function updateNpcs(dt) {
   wispPet.userData.anim(dt, 0);
   for (const n of npcs) {
     const d = flat(n.pos, player.pos);
-    const vis = n.cond() && d < 70; n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
+    const vis = n.cond() && d < visD(); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
     n.yaw = d < 5 ? Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z) : n.baseYaw;
     place(n, dt); n.obj.userData.anim(dt, 0);
   }
@@ -1584,7 +1591,7 @@ function frame() {
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt);
-    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > 75 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
+    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
@@ -1608,6 +1615,7 @@ function frame() {
   world.update(dt, elapsed, player.pos, state.time ?? 16);
   renderer.toneMappingExposure = 1.05;
   updateCamera(dt);
+  cullBaked(camera.position, camera.far * 0.85);
   if (bloom.enabled) composer.render(); else renderer.render(scene, camera);   // Low: no post-processing passes at all
   endFrame();
 }
