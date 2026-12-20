@@ -103,6 +103,28 @@ export function burst(pos, color = '#ffd36e', big = 1) {
   emit(pos, color, { n: 40, speed: 7 * big, size: 0.4, life: 0.9, up: 3 });
 }
 
+// a curved swipe in front of a melee attacker
+export function slash(type, pos, dir) {
+  const S = STYLE[type] || STYLE.bloom, base = Math.atan2(dir.x, dir.z);
+  for (let i = 0; i < 14; i++) {
+    const a = base - 1.1 + 2.2 * i / 13, r = 1.3, sp = sprite(i % 2 ? S.core : S.edge, 0.42, 'soft');
+    sp.position.set(pos.x + Math.sin(a) * r, pos.y + 0.5 + Math.sin(i / 13 * Math.PI) * 0.5, pos.z + Math.cos(a) * r);
+    parts.push({ sp, v: new THREE.Vector3(Math.sin(a) * 2.5, 0.3, Math.cos(a) * 2.5), life: 0.18 + i * 0.012, max: 0.3, grav: 0, size: 0.42, swirl: 0, grow: 0 });
+  }
+}
+// ghost streak along a dash
+export function streak(type, pos) {
+  const S = STYLE[type] || STYLE.bloom;
+  emit(pos, S.edge, { n: 3, speed: 0.3, size: 0.6, life: 0.3, up: 0.1 });
+  emit(pos, '#d8c8b0', { n: 1, speed: 1, size: 0.6, life: 0.5, up: 0.4, additive: false, grow: 1 });   // dust
+}
+// column of rising light for a heal
+export function rise(pos, color = '#8fffcf') {
+  for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, r = 0.4 + Math.random() * 0.6, sp = sprite(color, 0.3, 'soft');
+    sp.position.set(pos.x + Math.cos(a) * r, pos.y + Math.random() * 0.5, pos.z + Math.sin(a) * r);
+    parts.push({ sp, v: new THREE.Vector3(0, 2.5 + Math.random() * 2, 0), life: 0.9, max: 0.9, grav: 0, size: 0.3, swirl: 1, grow: 0 }); }
+}
+
 export function update(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i]; p.life -= dt;

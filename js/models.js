@@ -88,7 +88,7 @@ function fitEnv(a, ref) {
 // a placed copy of an environment piece (shares geometry and materials)
 export function envObj(name, x, y, z, rotY = 0, scale = 1) {
   const src = ENV[name]; if (!src) return null;
-  const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = rotY; o.scale.setScalar(scale);
+  const o = src.clone(true); o.position.set(x, y, z); o.rotation.y = rotY; o.scale.setScalar(scale); o.userData.envName = name;
   return o;
 }
 
@@ -818,6 +818,8 @@ export function seat(o, H, yOff = 0) {
   let lo = Infinity, hi = -Infinity;
   for (const [dx, dz] of [[0, 0], [hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]) { const h = H(cx + dx, cz + dz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   o.position.y = lo + yOff - bottom - Math.min(0.6, (hi - lo) * 0.15) - 0.05;
+  // Tripo houses stand on short posts; set the floor down on the ground so they don't look like they hover
+  if (o.userData.envName && /cottage/.test(o.userData.envName)) o.position.y -= (_bx.max.y - _bx.min.y) * 0.17;
 }
 // Steep ground shows bare rock instead of grass, moss or ash.
 export function slopeTint(geo, hex) {

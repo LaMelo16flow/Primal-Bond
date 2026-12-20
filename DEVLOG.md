@@ -261,3 +261,8 @@ First playable build.
 
 ## v0.12.6 (2026-12-20)
 - updateCamera: follow-behind swing, rate 2.2/s scaled by speed, skipped if >137° off.
+
+## v0.13 (2026-12-20)
+- seat(): cottages sink 17% of height. envObj tags userData.envName.
+- useMove: comp.flair per kind, comp.slam for area; fx.js slash/streak/rise.
+- Town: TOWN_ROUTE walkers (folk1-5, tid looks), stroll for villagers, chat1-8 i18n.

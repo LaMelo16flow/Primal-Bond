@@ -1,6 +1,16 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    villager: 'Villager',
+    chat1: 'Fresh fish at the dock today!',
+    chat2: 'The Kin have been restless lately…',
+    chat3: 'Have you seen the lighthouse at dusk?',
+    chat4: 'My grandmother bonded with a Tidal Kin once.',
+    chat5: 'Watch out past the north gate.',
+    chat6: 'Lovely weather for the market.',
+    chat7: 'They say the Primals still dream.',
+    chat8: 'Need anything mended? Ask Odo.',
+
     tapStart: 'Click or tap to start', settings: 'Settings', back: 'Back', on: 'On', off: 'Off',
     tab_graphics: 'Graphics', tab_sound: 'Sound', tab_controls: 'Controls', tab_language: 'Language',
     set_quality: 'Graphics quality', q_auto: 'Auto', q_min: 'Minimum', q_low: 'Low', q_med: 'Medium', q_high: 'High',
@@ -187,6 +197,16 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    villager: 'Villageois',
+    chat1: 'Du poisson frais au quai aujourd’hui !',
+    chat2: 'Les Kin sont agités ces temps-ci…',
+    chat3: 'Tu as vu le phare au crépuscule ?',
+    chat4: 'Ma grand-mère s’est liée à un Kin des marées.',
+    chat5: 'Fais attention au-delà de la porte nord.',
+    chat6: 'Beau temps pour le marché.',
+    chat7: 'On dit que les Primordiaux rêvent encore.',
+    chat8: 'Quelque chose à réparer ? Demande à Odo.',
+
     tapStart: 'Cliquez ou touchez pour commencer', settings: 'Paramètres', back: 'Retour', on: 'Oui', off: 'Non',
     tab_graphics: 'Graphismes', tab_sound: 'Son', tab_controls: 'Commandes', tab_language: 'Langue',
     set_quality: 'Qualité graphique', q_auto: 'Auto', q_min: 'Minimum', q_low: 'Basse', q_med: 'Moyenne', q_high: 'Haute',

@@ -9,7 +9,7 @@ import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
 import { setGroundDetail } from './models.js';
-import { setPathWorld, findPath, steer } from './path.js';
+import { setPathWorld, findPath, steer, freeAt } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
@@ -115,9 +115,9 @@ function place(e, dt = 0, lift = 0) {
 
 const npcs = [];
 function addNpc(id, look, p, yaw = 0, cond = () => true) {
-  const tid = { scout: 'soldier' }[id] || id.replace('duel_', '');
+  const tid = look.tid || { scout: 'soldier' }[id] || id.replace('duel_', '');
   const obj = buildHuman({ ...look, tripo: tid, scale: { pip: 0.62, tavi: 0.66 }[tid] || 1 }); scene.add(obj);
-  const n = { id, obj, pos: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond };
+  const n = { id, obj, pos: V(p.x, 0, p.z), home: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond, stroll: !/scout|soldier|duel_|voss/.test(id) };
   place(n, 1); obj.rotation.y = yaw; npcs.push(n);
 }
 addNpc('maren', { gender: 'girl', skin: SKINS[2], hair: 'bun', hairColor: '#d8d4cc', outfit: '#4f6aa8', elder: true, scarf: '#c98a2a' }, PLACES.maren, 0.6);
@@ -126,6 +126,12 @@ addNpc('pip', { gender: 'girl', skin: SKINS[0], hair: 'long', hairColor: '#c43b3
 addNpc('scout', { gender: 'boy', skin: SKINS[1], helmet: true, outfit: '#3a3d4a' }, PLACES.scout, 0, () => state.flags.license);
 addNpc('soldier', { gender: 'girl', skin: SKINS[3], helmet: true, outfit: '#3a3d4a' }, TW_PLACES.soldier, -2.2);
 addNpc('corin', { gender: 'boy', skin: SKINS[0], hair: 'spiky', hairColor: '#e8d27a', outfit: '#f2efe6', cape: '#2c3e8a' }, TW_PLACES.corin, 1.2, () => !state.flags.corinGone);
+// townsfolk who walk between the houses, the well and the market so the village feels lived in
+const TOWN_ROUTE = [{ x: -10, z: -5 }, { x: -3, z: 3 }, { x: 10, z: -6 }, { x: 12, z: 6 }, { x: 4, z: 14 }, { x: -6, z: 15 }, { x: -12, z: 6 }, { x: 0, z: -2 }];
+[['folk1', 'boy1', 0], ['folk2', 'girl1', 2], ['folk3', 'boy2', 4], ['folk4', 'girl2', 6], ['folk5', 'girl3', 1]].forEach(([id, tid, k]) => {
+  addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[k % SKINS.length], outfit: '#8a6a4a' }, TOWN_ROUTE[k], 0);
+  const n = npcs[npcs.length - 1]; n.route = k; n.stroll = false; n.walker = true;
+});
 // Tavi's Wisp: a small grief moth, half Hollow
 const wispPet = buildKin('umbrisk', { hollow: true, scale: 0.55 }); scene.add(wispPet);
 wispPet.position.set(TW_PLACES.tavi.x + 0.9, height(TW_PLACES.tavi.x, TW_PLACES.tavi.z) + 0.3, TW_PLACES.tavi.z + 0.4);
@@ -148,7 +154,7 @@ function activeKin() { return state.party[state.active]; }
 function maxHp(k) { return kinStats(k).maxHp; }
 
 function spawnCompanion() {
-  if (comp) scene.remove(comp.obj);
+  if (comp) { scene.remove(comp.obj); if (comp.blob) scene.remove(comp.blob); if (comp.shield) scene.remove(comp.shield); }
   const k = activeKin();
   if (!k || k.hp <= 0) { comp = null; UI.renderMoves(null); return; }
   const obj = buildKin(k.species, { scale: kinScale(k), stage: kinStage(k), path: k.path }); scene.add(obj);
@@ -320,28 +326,30 @@ function useMove(i) {
   const dir = target ? V(target.pos.x - comp.pos.x, 0, target.pos.z - comp.pos.z).normalize() : V(Math.sin(comp.yaw), 0, Math.cos(comp.yaw));
   comp.yaw = Math.atan2(dir.x, dir.z);
   const color = TYPES[mv.type].color;
+  comp.flair = { kind: mv.kind, t: 0, dur: { melee: 0.35, dash: 0.4, proj: 0.3, area: 0.6, heal: 0.8, guard: 0.4 }[mv.kind] || 0.3, type: mv.type, dir };
   switch (mv.kind) {
-    case 'melee': comp.action = { kind: 'melee', t: 0.22, mv, target, dir }; break;
+    case 'melee': comp.action = { kind: 'melee', t: 0.22, mv, target, dir }; FX.slash(mv.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), dir); break;
     case 'dash': comp.action = { kind: 'dash', t: 0.35, mv, target, dir, hit: false }; break;
     case 'proj': {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), toon('#ffffff', new THREE.Color(color).getHex(), 2.2));
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), toon('#ffffff', new THREE.Color(color).getHex(), 2.6));
+      comp.pos.addScaledVector(dir, -0.35);   // recoil
       const start = V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z);
       m.position.copy(start); scene.add(m);
       projectiles.push({ m, pos: start, vel: dir.clone().multiplyScalar(18), ally: true, mv, life: mv.range / 18 });
       break;
     }
-    case 'area': {
-      ringFx(comp.pos, mv.range, color, 0.5); FX.area(mv.type, comp.pos.clone().setY(height(comp.pos.x, comp.pos.z)), mv.range);
-      burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.5, comp.pos.z), color, 14, 0.12);
-      for (const w of wilds) if (flat(w.pos, comp.pos) <= mv.range + 0.6) hitWild(w, mv.power, mv.type);
+    case 'area': {   // leap, then slam down: the blast comes when it lands
+      comp.slam = { t: 0.42, mv, color }; ringFx(comp.pos, mv.range, color, 0.42);
       break;
     }
     case 'heal': {
       const k = comp.kin; k.hp = Math.min(maxHp(k), k.hp + Math.round(maxHp(k) * mv.power));
-      ringFx(comp.pos, 2, '#8fffcf', 0.7); burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.6, comp.pos.z), '#8fffcf', 10);
+      ringFx(comp.pos, 2, '#8fffcf', 0.7); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z));
       UI.renderParty(state); break;
     }
-    case 'guard': comp.guardT = 4; ringFx(comp.pos, 1.6, '#d9c9a0', 0.6); break;
+    case 'guard': comp.guardT = 4; ringFx(comp.pos, 1.6, '#d9c9a0', 0.6);
+      if (!comp.shield) { comp.shield = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 12), new THREE.MeshBasicMaterial({ color: '#ffe6a8', transparent: true, opacity: 0.22, depthWrite: false })); scene.add(comp.shield); }
+      break;
   }
 }
 
@@ -551,7 +559,7 @@ function wildAI(w, dt) {
     if (w.wind.mv.kind !== 'area') w.yaw = Math.atan2(toC.x, toC.z);
     if (w.wind.t <= 0) {
       const mv = w.wind.mv; w.obj.scale.setScalar(1);
-      if (mv.kind === 'melee') { if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
+      if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
       else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(TYPES[mv.type].color, 0xff3355, 0.8));
@@ -559,7 +567,7 @@ function wildAI(w, dt) {
         projectiles.push({ m, pos: start, vel: toC.clone().multiplyScalar(13), ally: false, mv, src: w, life: mv.range / 13 });
       } else if (mv.kind === 'dash') { w.action = { t: 0.4, dir: toC.clone(), mv, hit: false }; }
       else if (mv.kind === 'guard') { w.guardT = 3; ringFx(w.pos, 1.5, '#d9c9a0'); }
-      else if (mv.kind === 'heal') { w.hp = Math.min(w.maxHp * 0.6, w.hp + w.maxHp * 0.15); ringFx(w.pos, 1.5, '#8fffcf'); }
+      else if (mv.kind === 'heal') { w.hp = Math.min(w.maxHp * 0.6, w.hp + w.maxHp * 0.15); ringFx(w.pos, 1.5, '#8fffcf'); FX.rise(V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z)); }
       clearTelegraph(w); w.wind = null;
     }
     if (!w.wind && w.warn) w.warn.visible = false;
@@ -658,7 +666,27 @@ function updateComp(dt) {
   }
   if (!walkable(comp.pos.x, comp.pos.z)) comp.pos.lerp(player.pos, 0.2);
   resolveCollisions(comp.pos, 0.45, world.colliders);
-  place(comp, dt);
+  // body motion that makes each kind of move read differently
+  let lift = 0;
+  const o = comp.obj;
+  o.rotation.x = 0; o.scale.setScalar(comp.baseScale || (comp.baseScale = o.scale.x));
+  if (comp.slam) {
+    comp.slam.t -= dt; const k = 1 - comp.slam.t / 0.42; lift = Math.sin(Math.min(1, k) * Math.PI) * 1.6;
+    if (comp.slam.t <= 0) { const { mv, color } = comp.slam; comp.slam = null; const g = V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z);
+      ringFx(comp.pos, mv.range, color, 0.5); FX.area(mv.type, g, mv.range); burstFx(g.clone().setY(g.y + 0.5), color, 14, 0.12); shake = Math.max(shake, 0.4); SFX.play('hit', mv.type);
+      for (const w of wilds) if (flat(w.pos, comp.pos) <= mv.range + 0.6) hitWild(w, mv.power, mv.type); }
+  }
+  if (comp.flair) {
+    const f = comp.flair; f.t += dt; const k = Math.min(1, f.t / f.dur), b = comp.baseScale;
+    if (f.kind === 'melee') o.rotation.x = Math.sin(k * Math.PI) * 0.35;                                  // lunge lean
+    else if (f.kind === 'dash') { o.scale.set(b * 0.85, b * 0.9, b * 1.35); if (Math.random() < 0.7) FX.streak(f.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.4, comp.pos.z)); }
+    else if (f.kind === 'proj') o.rotation.x = -Math.sin(k * Math.PI) * 0.3;                              // rear back
+    else if (f.kind === 'heal') o.rotation.y += Math.sin(k * Math.PI) * dt * 14;                          // spin
+    else if (f.kind === 'guard') o.scale.set(b * 1.12, b * 0.85, b * 1.12);                               // brace
+    if (f.t >= f.dur) comp.flair = null;
+  }
+  if (comp.shield) { comp.shield.visible = comp.guardT > 0; if (comp.shield.visible) { comp.shield.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z); comp.shield.scale.setScalar(1.3 + Math.sin(elapsed * 6) * 0.05); } }
+  place(comp, dt, lift);
   comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
 }
 
@@ -791,6 +819,7 @@ async function talk(n) {
   if (n.obj.userData.gesture) { n.obj.userData.gesture('talk', 2.5); n.obj.userData.express({ maren: 'happy', odo: 'sad', pip: 'happy', scout: 'angry', soldier: 'angry', corin: 'angry', tavi: 'sad' }[n.id] || 'neutral', 6); }
   if (['soldier', 'corin', 'tavi'].includes(n.id)) return talkThornwood(n.id);
   if (n.id === 'maren') return talkMaren();
+  if (n.id.startsWith('folk')) return UI.say(t('villager'), [t('chat' + (1 + Math.floor(Math.random() * 8)))]);
   if (n.id.startsWith('duel_')) return talkDuelist(n.id);
   if (['voss', 'wren', 'bram'].includes(n.id)) return talkAshveil(n.id);
   if (n.id === 'teo') return UI.say(speaker('teo'), t(state.flags.kharnoxDone ? 'd_teo2' : 'd_teo'));
@@ -1601,11 +1630,25 @@ function updateNpcs(dt) {
   for (const n of npcs) {
     const d = flat(n.pos, player.pos);
     const vis = n.cond() && d < visD(); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
-    n.yaw = d < 5 ? Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z) : n.baseYaw;
+    let spd = 0;
+    if (d < 4) { n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z); n.goal = null; }   // stop and look at you
+    else if (n.walker) {   // townsfolk follow their loop around the village
+      const g = TOWN_ROUTE[n.route]; if (flat(n.pos, g) < 0.6) { n.route = (n.route + 1) % TOWN_ROUTE.length; n.pause = rand(1, 4); }
+      if ((n.pause = (n.pause || 0) - dt) <= 0) { const wp = steer(n.nav || (n.nav = {}), n.pos.x, n.pos.z, g.x, g.z, dt); const dv = V(wp.x - n.pos.x, 0, wp.z - n.pos.z).normalize();
+        n.pos.addScaledVector(dv, 1.5 * dt); n.yaw = Math.atan2(dv.x, dv.z); spd = 1.5; }
+    } else if (n.stroll) {   // others take a few steps around their spot now and then
+      n.idleT = (n.idleT ?? rand(3, 8)) - dt;
+      if (!n.goal && n.idleT <= 0) { n.idleT = rand(5, 11); const a = rand(0, 6.28), r = rand(0.8, 2.6), gx = n.home.x + Math.cos(a) * r, gz = n.home.z + Math.sin(a) * r; if (freeAt(gx, gz)) n.goal = V(gx, 0, gz); }
+      if (n.goal) { const dv = V(n.goal.x - n.pos.x, 0, n.goal.z - n.pos.z), l = dv.length();
+        if (l < 0.2) { n.goal = null; n.yaw = n.baseYaw; } else { dv.multiplyScalar(1 / l); n.pos.addScaledVector(dv, 1.2 * dt); n.yaw = Math.atan2(dv.x, dv.z); spd = 1.2; } }
+      else n.yaw = n.pos.distanceTo(n.home) < 0.3 ? n.baseYaw : n.yaw;
+    } else n.yaw = n.baseYaw;
+    // now and then a line of chatter floats over someone nearby
+    if (d < 14 && d > 3 && Math.random() < dt * 0.04) { const [px, py] = screenPos(n.pos, 2.3); UI.floatText(px, py, t('chat' + (1 + Math.floor(Math.random() * 8))), false, '#fff4dc'); }
     // villagers wave once when you come close
     if (d < 5 && !n.greeted) { n.greeted = true; n.obj.userData.gesture && n.obj.userData.gesture('wave', 1.6); }
     else if (d > 12) n.greeted = false;
-    place(n, dt); n.obj.userData.anim(dt, 0);
+    place(n, dt); n.obj.userData.anim(dt, spd);
   }
 }
 
