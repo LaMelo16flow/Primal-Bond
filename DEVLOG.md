@@ -286,3 +286,6 @@ First playable build.
 ## v0.16 (2026-12-20) open world
 - world.js REGIONS2 (highHeight, lakeHeight), XROADS (east-west), buildOpenWorld, CAMPS; grids take an x centre.
 - main.js canWalkZ open, region names for new lands, camp rest, SPOTS t7-t12 / l7-l10.
+
+## v0.16.1 (2026-12-20)
+- Minimum hides folk3-5. buildOpenWorld: noise colour patches, extra scatter passes.

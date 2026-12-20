@@ -1679,7 +1679,8 @@ function updateNpcs(dt) {
   wispPet.userData.anim(dt, 0);
   for (const n of npcs) {
     const d = flat(n.pos, player.pos);
-    const vis = n.cond() && d < visD(); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
+    // on Minimum only two of the townsfolk walk about (fewer animated bodies to draw)
+    const vis = n.cond() && d < visD() && !(quality === 'min' && /folk[345]/.test(n.id)); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
     let spd = 0;
     if (d < 4) { n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z); n.goal = null; }   // stop and look at you
     else if (n.walker) {   // townsfolk follow their loop around the village

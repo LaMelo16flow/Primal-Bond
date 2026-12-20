@@ -56,7 +56,7 @@ function lakeHeight(x, z) {
   return h;
 }
 export const REGIONS2 = [
-  { id: 'high', cx: HI.x, cz: HI.z, size: 170, seg: 100, h: highHeight, colA: [0.5, 0.56, 0.36], colB: [0.6, 0.56, 0.48], tex: 'grass' },
+  { id: 'high', cx: HI.x, cz: HI.z, size: 170, seg: 100, h: highHeight, colA: [0.42, 0.6, 0.3], colB: [0.5, 0.54, 0.4], tex: 'grass' },
   { id: 'lake', cx: LK.x, cz: LK.z, size: 170, seg: 100, h: lakeHeight, colA: [0.42, 0.64, 0.36], colB: [0.78, 0.72, 0.55], tex: 'grass' },
 ];
 export function region2At(x, z) { for (const G of REGIONS2) if (Math.abs(x - G.cx) < G.size / 2 && Math.abs(z - G.cz) < G.size / 2) return G; return null; }
@@ -87,6 +87,11 @@ function buildOpenWorld(scene, put, colliders) {
       const k = Math.min(1, Math.max(0, (h - 1) / 7));
       c.setRGB(G.colA[0] + (G.colB[0] - G.colA[0]) * k, G.colA[1] + (G.colB[1] - G.colA[1]) * k, G.colA[2] + (G.colB[2] - G.colA[2]) * k);
       if (h < WATER_Y + 0.6) c.lerp(new THREE.Color(0.86, 0.8, 0.62), 0.8);   // sandy shore
+      // patches of lighter and darker ground, wildflower meadows and bare rock, so it isn't one flat colour
+      const nz = Math.sin(x * 0.09 + Math.sin(z * 0.05) * 2) * Math.cos(z * 0.08 - x * 0.03);
+      c.multiplyScalar(0.88 + nz * 0.16);
+      if (nz > 0.55 && h > WATER_Y + 1) c.lerp(G.id === 'lake' ? new THREE.Color(0.86, 0.62, 0.78) : new THREE.Color(0.92, 0.82, 0.42), (nz - 0.55) * 1.4);
+      if (nz < -0.6) c.lerp(new THREE.Color(0.55, 0.52, 0.48), (-nz - 0.6) * 1.6);
       cols.push(c.r, c.g, c.b);
     }
     gg.translate(G.cx, 0, G.cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#8a7c6a');
@@ -125,6 +130,10 @@ function buildOpenWorld(scene, put, colliders) {
   scatter(hi, ['pine0', 'pine0', 'rock0', 'rock1', 'stone0', 'bush1', 'oak1'], 130, 17);
   scatter(hi, ['pillar0', 'arch', 'cwall', 'stone0'], 14, 29);                                   // ruins of an old Primal temple
   scatter(lk, ['oak0', 'oak1', 'bush0', 'bush1', 'shroom0', 'palm0', 'rock0'], 110, 41);
+  scatter(hi, ['bush0', 'bush1', 'rock1', 'rock0', 'bush1'], 120, 53);                         // undergrowth and boulders
+  scatter(lk, ['bush0', 'bush1', 'rock1', 'shroom0', 'stone0'], 110, 67);
+  scatter(hi, ['pine0', 'pine0', 'pine0'], 60, 71);                                            // denser pine groves
+  scatter(lk, ['fence', 'lamp', 'boat0'], 10, 83);                                              // signs of people by the lake
   put('tent', HI.x + 18, HI.z + 8, 2.2, 1, 1.6); put('brazier', HI.x + 22, HI.z + 12, 0, 1, 0.5);   // highland camp
   put('dock', LK.x - 20, LK.z + 26, 1.2, 1, 0); put('boat0', LK.x - 16, LK.z + 22, 0.6, 1, 0);       // lake jetty
   put('tent', LK.x + 26, LK.z - 30, -0.8, 1, 1.6); put('brazier', LK.x + 22, LK.z - 27, 0, 1, 0.5);  // lakeside camp
