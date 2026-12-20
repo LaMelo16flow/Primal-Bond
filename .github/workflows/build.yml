@@ -1,0 +1,41 @@
+# Copy this file to .github/workflows/build.yml (GitHub website: Add file → Create new file).
+# On every push to main it builds the Windows app and the browser zip, and on a tag like v0.14.0 it makes a Release.
+name: Build Primal Bond
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Browser zip (itch.io)
+        shell: pwsh
+        run: Compress-Archive -Path index.html,css,js,models,vendor,audio -DestinationPath PrimalBond-web.zip
+      - name: Windows app
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          New-Item -ItemType Directory -Force game | Out-Null
+          Copy-Item -Recurse -Force ../index.html,../css,../js,../models,../vendor,../audio game/
+          npm install
+          npx electron-builder --win zip --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrimalBond-builds
+          path: |
+            PrimalBond-web.zip
+            desktop/dist/*.zip
+      - name: Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            PrimalBond-web.zip
+            desktop/dist/*.zip
