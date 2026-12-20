@@ -1505,15 +1505,9 @@ function updateCamera(dt) {
   const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
   if (engaged) goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.4);
   // follow: quick sideways, slower up and down so small bumps don't shake the view
-  const kxz = 1 - Math.exp(-dt * 9), ky = 1 - Math.exp(-dt * 4);
+  const kxz = 1 - Math.exp(-dt * 16), ky = 1 - Math.exp(-dt * 6);
   camTarget.x += (goal.x - camTarget.x) * kxz; camTarget.z += (goal.z - camTarget.z) * kxz; camTarget.y += (goal.y - camTarget.y) * ky;
-  // when the player hasn't turned the camera for a moment, it swings round behind them (or behind them facing the foe)
-  if (input.camManual > 1.2) {
-    let want = null, rate = 0;
-    if (engaged && engaged.state !== 'flee') { want = Math.atan2(player.pos.x - engaged.pos.x, player.pos.z - engaged.pos.z); rate = 1.6; }
-    else if (player.speed > 0.5) { want = player.yaw + Math.PI; rate = 1.1 * Math.min(1, player.speed / 6); }
-    if (want !== null) { let dy = ((want - camYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; camYaw += dy * Math.min(1, dt * rate); }
-  }
+  // the camera only turns when the player turns it: keys and stick always mean the same directions on screen
   const d = camDist + fight;
   camera.position.set(camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * d, camTarget.y + Math.sin(camPitch) * d, camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * d);
   // keep the camera out of houses, trees and ruins: pull it in front of the first big obstacle
@@ -1730,4 +1724,4 @@ frame();
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { camera, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

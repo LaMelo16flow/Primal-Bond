@@ -1,6 +1,6 @@
 // Primal Bond — the Ashveil Wastes: Kharnox's volcanic land, north of the Thornwood (its own area)
 import * as THREE from 'three';
-import { toon, inked, envObj, seat, slopeTint } from './models.js';
+import { toon, inked, envObj, seat, slopeTint, solidRadius } from './models.js';
 import { height } from './world.js';
 import { grassField } from './world.js';
 
@@ -54,7 +54,7 @@ export function ashHeight(x, z) {
 export function buildAshveil(scene, colliders, updaters) {
   let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const H = ashHeight;
-  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: solidRadius(name, o, colR * scale) }); return o; };
 
   // ground: black ash, rust-red rock, pale ash drifts
   const size = 160, seg = 110;

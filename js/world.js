@@ -1,6 +1,6 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj, setGlowBoost, seat, slopeTint } from './models.js';
+import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
 export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
@@ -191,7 +191,7 @@ export function buildWorld(scene) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
     const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null; seat(o, height, yOff);
-    o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o;
+    o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: solidRadius(name, o, colR * scale) }); return o;
   };
 
   scene.background = new THREE.Color('#f0c89a');

@@ -452,6 +452,9 @@ export async function loadTripoPeople() {
 function tripoHuman(id, scale = 1) {
   const R = PEOPLE_AI[id]; if (!R) return null;
   const root = new THREE.Group(), g = SkeletonUtils.clone(R.scene); root.add(g); root.scale.setScalar(scale);
+  g.rotation.y += -Math.PI / 2;   // Tripo people face +X in their file; turn them so they face where they walk
+  { g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3());   // and stand on their own spot
+    g.position.x -= c.x / scale; g.position.z -= c.z / scale; }
   const mixer = new THREE.AnimationMixer(g), acts = {};
   for (const c of R.clips) { let k = c.name.split(':').pop().replace(/_0\d$/, ''); if (k === 'wave_goodbye') k = 'wave'; if (k === 'victory_celebration') k = 'cheer'; acts[k] = mixer.clipAction(c); }
   ['wave', 'cheer'].forEach(k => { if (acts[k]) acts[k].setLoop(THREE.LoopOnce, 1); });
@@ -825,4 +828,11 @@ export function slopeTint(geo, hex) {
     tmp.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(rock, k * 0.85); c.setXYZ(i, tmp.r, tmp.g, tmp.b);
   }
   c.needsUpdate = true;
+}
+
+// Collider size for a placed piece: the old Blender sizes were smaller than some Tripo models (the well, houses),
+// so solid things get at least most of their real footprint. Trees and lamps keep their trunk-sized collider.
+export function solidRadius(name, o, r) {
+  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp|fence/.test(name)) return r;
+  _bx.setFromObject(o); return Math.max(r, 0.42 * Math.min(_bx.max.x - _bx.min.x, _bx.max.z - _bx.min.z));
 }

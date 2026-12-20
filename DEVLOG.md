@@ -235,3 +235,8 @@ First playable build.
 - path.js: findPath (A*, string-pulled), steer() for walkers; tap-to-move with a ring marker; quest trail dots (objectiveGoal/trailTarget in main.js).
 - Camera: exp. follow (y slower), auto-swing behind after 1.2 s without manual turn, fight framing by angle.
 - Animation: timeScale from speed, smoothed rig clip choice, slash x1.35, NPC greetings/gestures.
+
+## v0.12.1 (2026-12-20)
+- tripoHuman: model turned -90° and recentred (it faced +X).
+- Removed camera auto-swing; follow k=16/6.
+- solidRadius() for colliders of non-tree props.
