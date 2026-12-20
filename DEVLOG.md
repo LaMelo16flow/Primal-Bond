@@ -244,3 +244,8 @@ First playable build.
 ## v0.12.2 (2026-12-20)
 - models.js inPlace(): strips x/z travel from every position track of loaded clips.
 - Camera xz follow exact outside fights.
+
+## v0.12.3 (2026-12-20)
+- inPlace(clip, scene): keeps only the parent-space 'up' part of position keys, from the rest pose.
+- Player walk 4.8 / run 8.5; human run clip above 6.5.
+- NPC random gestures removed.

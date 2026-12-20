@@ -106,7 +106,7 @@ export async function loadKinModels() {
     const [b, a, r] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null,
       RIGGED_KIN.includes(id) ? new Promise(res => loader.load(`models/tripo/rigged/${id}.glb`, g => res(g), undefined, () => res(null))) : null]);
     if (b) KIN_GLB[id] = b;
-    if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations.map(inPlace) };
+    if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations.map(c => inPlace(c, r.scene)) };
     else if (a) KIN_AI[id] = prepAI(a, b);
   }));
 }
@@ -446,7 +446,7 @@ export async function loadTripoPeople() {
     g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
       if (INK && o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
-    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(inPlace) }; res();
+    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(c => inPlace(c, g.scene)) }; res();
   }, undefined, () => res()))));
 }
 function tripoHuman(id, scale = 1) {
@@ -466,12 +466,12 @@ function tripoHuman(id, scale = 1) {
   root.userData.gesture = (name, dur = 0.9) => { const k = name === 'cheer' ? 'cheer' : 'wave'; if (acts[k]) { play(k, 0.15); gT = Math.min(dur, acts[k].getClip().duration); } };
   root.userData.anim = (dt, speed) => {
     if (gT > 0) gT -= dt;
-    else if (speed > 4.5 && acts.run) play('run');
+    else if (speed > 6.5 && acts.run) play('run');
     else if (speed > 0.3) play('walk');
     else play('idle');
     // play the steps as fast as the body moves, so feet don't slide
-    if (acts.walk) acts.walk.timeScale = Math.min(1.6, Math.max(0.7, speed / 3.4));
-    if (acts.run) acts.run.timeScale = Math.min(1.4, Math.max(0.8, speed / 7));
+    if (acts.walk) acts.walk.timeScale = Math.min(1.5, Math.max(0.7, speed / 3.6));
+    if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.8, speed / 7.5));
     mixer.update(dt);
   };
   return root;
@@ -840,11 +840,21 @@ export function solidRadius(name, o, r) {
 // Tripo walk/run clips carry the body forward (root motion). The game moves characters itself, so that drift made
 // the body run ahead of its real spot and snap back every loop, and look sideways to the walk. Keep the clips in place:
 // position keys keep their height bob but not their forward/sideways travel.
-function inPlace(clip) {
+function inPlace(clip, scene) {
+  if (scene) scene.updateMatrixWorld(true);
+  const q = new THREE.Quaternion(), u = new THREE.Vector3();
   for (const tr of clip.tracks) {
     if (!tr.name.endsWith('.position')) continue;
-    const v = tr.values, x0 = v[0], z0 = v[2];
-    for (let i = 0; i < v.length; i += 3) { v[i] = x0; v[i + 2] = z0; }
+    // keep only the up-and-down part of each key, measured from the bone's rest spot; "up" is taken in the
+    // parent bone's own space, because Tripo armatures are often turned (their local Y is not world up)
+    const bone = scene && scene.getObjectByName(tr.name.slice(0, -9));
+    const v = tr.values, r = bone ? bone.position : new THREE.Vector3(v[0], v[1], v[2]);
+    if (bone && bone.parent) bone.parent.getWorldQuaternion(q).invert(); else q.identity();
+    u.set(0, 1, 0).applyQuaternion(q).normalize();
+    for (let i = 0; i < v.length; i += 3) {
+      const dx = v[i] - r.x, dy = v[i + 1] - r.y, dz = v[i + 2] - r.z, k = dx * u.x + dy * u.y + dz * u.z;
+      v[i] = r.x + u.x * k; v[i + 1] = r.y + u.y * k; v[i + 2] = r.z + u.z * k;
+    }
   }
   return clip;
 }

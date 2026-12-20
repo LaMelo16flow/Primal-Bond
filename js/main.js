@@ -1565,7 +1565,7 @@ function updatePlayer(dt) {
   if (tapMark.visible) tapMark.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
-  const sp = (mv.run ? 9 : 6) * Math.min(1, dir.length());
+  const sp = (mv.run ? 8.5 : 4.8) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for
   player.speed = 0;
   if (dir.lengthSq() > 0.01) {
     dir.normalize();
@@ -1585,11 +1585,9 @@ function updateNpcs(dt) {
     const d = flat(n.pos, player.pos);
     const vis = n.cond() && d < visD(); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
     n.yaw = d < 5 ? Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z) : n.baseYaw;
-    // villagers wave when you come close, then now and then cheer or wave on their own
+    // villagers wave once when you come close
     if (d < 5 && !n.greeted) { n.greeted = true; n.obj.userData.gesture && n.obj.userData.gesture('wave', 1.6); }
     else if (d > 12) n.greeted = false;
-    n.idleT = (n.idleT ?? rand(6, 14)) - dt;
-    if (n.idleT <= 0) { n.idleT = rand(8, 18); if (d > 5 && n.obj.userData.gesture) n.obj.userData.gesture(Math.random() < 0.3 ? 'cheer' : 'wave', 1.4); }
     place(n, dt); n.obj.userData.anim(dt, 0);
   }
 }
