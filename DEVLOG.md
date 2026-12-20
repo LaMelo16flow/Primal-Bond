@@ -253,3 +253,8 @@ First playable build.
 ## v0.12.4 (2026-12-20)
 - updateComp: yaw to engaged foe whenever engaged.
 - models.js groundTexture(kind) canvas texture on all three grounds; setGroundDetail() off at min.
+
+## v0.12.5 (2026-12-20)
+- place(): blob shadow per walker (hidden when sun casts shadows).
+- autoQuality: drop below 32 fps, extra 0.55 render step on Minimum.
+- Auto test: coast 36.9 (min 0.35 px), Ashveil 39.6 (low).

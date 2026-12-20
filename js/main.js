@@ -98,8 +98,16 @@ function rebuildPlayer() {
   if (hasTripoPeople() && !state.look.tripo) state.look.tripo = (state.look.gender || 'boy') + '1';
   player.obj = buildHuman({ ...state.look, pack: true }); scene.add(player.obj);
 }
+// soft round shadow under characters and Kin when real shadows are off (Minimum/Low), so they sit on the ground
+const BLOB_GEO = new THREE.CircleGeometry(0.55, 16).rotateX(-Math.PI / 2);
+const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.32, depthWrite: false });
 function place(e, dt = 0, lift = 0) {
-  e.obj.position.set(e.pos.x, height(e.pos.x, e.pos.z) + lift, e.pos.z);
+  const gy = height(e.pos.x, e.pos.z);
+  e.obj.position.set(e.pos.x, gy + lift, e.pos.z);
+  if (!e.blob) { e.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); e.blob.renderOrder = 1; scene.add(e.blob);
+    const b = new THREE.Box3().setFromObject(e.obj); e.blobS = Math.max(0.6, Math.min(3.5, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.55)); }
+  e.blob.visible = e.obj.visible && !world.sun.castShadow;
+  if (e.blob.visible) { e.blob.position.set(e.pos.x, gy + 0.05, e.pos.z); e.blob.scale.setScalar(e.blobS); }
   const cur = e.obj.rotation.y; let d = e.yaw - cur;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   e.obj.rotation.y = cur + d * Math.min(1, dt * 12);
@@ -170,7 +178,7 @@ function spawnWild(species, level, x, z, opts = {}) {
   return w;
 }
 function removeWild(w) {
-  scene.remove(w.obj); if (w.telegraph) scene.remove(w.telegraph); if (w.warn) scene.remove(w.warn);
+  scene.remove(w.obj); if (w.blob) scene.remove(w.blob); if (w.telegraph) scene.remove(w.telegraph); if (w.warn) scene.remove(w.warn);
   wilds = wilds.filter(x => x !== w); if (engaged === w) engaged = null;
 }
 
@@ -1651,9 +1659,10 @@ function autoQuality(raw) {
   if (perfT < 2) return;
   const fps = perfN / perfT; perfT = perfN = 0;
   const i = LEVELS.indexOf(quality), now = performance.now();
-  if (fps < 30) {
+  if (fps < 32) {   // keep a little above 30
     goodT = 0;
     if (resScale > 0.71) { resScale = Math.max(0.7, resScale - 0.15); applyQuality(); }
+    else if (i === 0 && resScale > 0.56) { resScale = 0.55; applyQuality(); }   // last step on Minimum: fewer pixels
     else if (i > 0) { blockUp[quality] = now + 60000; setLevel(LEVELS[i - 1], phase === 'play'); }
   } else if (fps > 55) {
     goodT += 2;
