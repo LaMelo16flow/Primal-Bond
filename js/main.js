@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES } from './world.js';
+import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
@@ -70,7 +70,15 @@ addEventListener('resize', resize); resize();
 await loadEnv();
 setPainterly(quality === 'medium' || quality === 'high');
 const world = buildWorld(scene);
-setPathWorld(world.colliders, (x, z) => state.flags.gateOpen || inThornwood(z) || inAshveil(z) || z > -46.5);
+// where the story lets you go: the north gate opens the road to the Thornwood; the road to the Ashveil opens after Sylvara
+function canWalkZ(x, z) {
+  if (z > -46.5) return true;
+  if (!state.flags.gateOpen) return false;
+  if (z < -466 && !state.flags.sylvaraDone) return false;
+  const R = roadAt(z); if (R && Math.abs(x - roadCenter(R, z)) > 11) return false;   // stay in the valley
+  return true;
+}
+setPathWorld(world.colliders, canWalkZ);
 { const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene);
 applyQuality();
@@ -893,13 +901,38 @@ let traveling = false;
 function checkTravel() {
   if (traveling) return;
   const p = player.pos;
-  if (state.flags.gateOpen && p.z < -46 && p.z > -80 && Math.abs(p.x) < 5) travel(TW_PLACES.entrance, 'forest', t('areaThornwood'));
-  else if (inThornwood(p.z) && p.z > -337) travel(TW_PLACES.exit, 'coast', t('areaCoast'));
-  else if (state.flags.sylvaraDone && inThornwood(p.z) && p.z < -462 && Math.abs(p.x) < 6) travel(AV_PLACES.entrance, 'forest', t('areaAshveil'));
-  else if (inAshveil(p.z) && p.z > -694) travel(AV_PLACES.exit, 'forest', t('areaThornwood'));
+  // regions are joined by roads: walking from one into the next just changes the music and shows its name
+  const reg = p.z > -200 ? 'coast' : p.z > -590 ? 'thorn' : 'ash';
+  if (lastRegion && reg !== lastRegion) {
+    if (reg === 'thorn') travel(p, 'forest', t('areaThornwood'), true);
+    else if (reg === 'ash') travel(p, 'forest', t('areaAshveil'), true);
+    else travel(p, 'coast', t('areaCoast'), true);
+  }
+  lastRegion = reg;
+  // first steps on each road: the camera flies ahead to show where it leads
+  const rd = roadAt(p.z);
+  if (rd && !state.flags['road' + ROADS.indexOf(rd)] && phase === 'play' && !engaged) roadIntro(ROADS.indexOf(rd));
 }
-async function travel(dest, music, title) {
-  traveling = true; phase = 'cutscene';
+let lastRegion = null;
+async function roadIntro(i) {
+  state.flags['road' + i] = true; save();
+  const R = ROADS[i], p = player.pos.clone(), far = i === 0 ? -330 : -705;
+  await cutscene(async () => {
+    await shot(at(p.x + 5, height(p.x, p.z) + 6, p.z + 6), at(p.x, height(p.x, p.z) + 2, p.z - 20), at(roadCenter(R, (p.z + far) / 2) + 14, 30, (p.z + far) / 2 + 40), at(0, 4, far), 4.5);
+    await sayDuring('', t(i === 0 ? 'd_road0' : 'd_road1', { name: state.name }), shot(at(roadCenter(R, (p.z + far) / 2) + 14, 30, (p.z + far) / 2 + 40), at(0, 4, far), at(p.x + 2, height(p.x, p.z) + 3, p.z + 6), at(p.x, height(p.x, p.z) + 1.2, p.z - 4), 3.5));
+  });
+}
+async function travel(dest, music, title, walk = false) {
+  traveling = true;
+  if (walk) {   // arriving on foot: no fade, no jump
+    if (music === 'forest' && inThornwood(dest.z) && !state.flags.twOpen) { state.flags.twOpen = true; updateObjective(); }
+    if (inAshveil(dest.z) && !state.flags.avOpen) { state.flags.avOpen = true; updateObjective(); }
+    SFX.music(music); UI.toast(title, 2600); traveling = false; save();
+    if (inAshveil(dest.z) && !state.flags.avIntro) { state.flags.avIntro = true; respawnBramKin(); }
+    if (inThornwood(dest.z) && !state.flags.twIntro) state.flags.twIntro = true;
+    return;
+  }
+  phase = 'cutscene';
   await UI.fade(true);
   wilds.slice().forEach(w => removeWild(w)); engaged = null;
   projectiles.forEach(p => scene.remove(p.m)); projectiles = [];
@@ -1627,7 +1660,7 @@ function updatePlayer(dt) {
   if (dir.lengthSq() > 0.01) {
     dir.normalize();
     const next = player.pos.clone().addScaledVector(dir, sp * dt);
-    if (walkable(next.x, next.z) && (state.flags.gateOpen || inThornwood(next.z) || inAshveil(next.z) || next.z > -46.5)) player.pos.copy(next);
+    if (walkable(next.x, next.z) && canWalkZ(next.x, next.z)) player.pos.copy(next);
     player.yaw = Math.atan2(dir.x, dir.z); player.speed = sp;
   }
   resolveCollisions(player.pos, 0.4, world.colliders);

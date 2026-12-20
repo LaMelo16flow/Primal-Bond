@@ -1,6 +1,8 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    d_road0: ['The old north road. Somewhere past those hills, the Thornwood waits.', 'Stay close to your Kin, {name}.'],
+    d_road1: ['The trees thin out and the air turns hot and grey.', 'Beyond the ridge: the Ashveil Wastes.'],
     set_voice: 'Read text aloud',
     villager: 'Villager',
     chat1: 'Fresh fish at the dock today!',
@@ -198,6 +200,8 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    d_road0: ['La vieille route du nord. Quelque part derrière ces collines, la Forêt d’Épines attend.', 'Reste près de ton Kin, {name}.'],
+    d_road1: ['Les arbres s’éclaircissent et l’air devient chaud et gris.', 'Au-delà de la crête : les Terres de Cendre.'],
     set_voice: 'Lire le texte à voix haute',
     villager: 'Villageois',
     chat1: 'Du poisson frais au quai aujourd’hui !',

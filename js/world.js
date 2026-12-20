@@ -10,26 +10,70 @@ function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
 // The ground meshes are grids of triangles; height() reads those triangles, so feet, Kin and props sit exactly on
 // what is drawn (the smooth formulas below only build the grids).
 const GRIDS = [];
-function addGrid(cz, size, seg, fn) {
-  const n = seg + 1, st = size / seg, h = new Float32Array(n * n);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[i + n * j] = fn(-size / 2 + i * st, cz - size / 2 + j * st);
-  GRIDS.push({ cz, size, seg, n, st, h });
+// grid: sx wide (centred on x = 0) and sz long (centred on cz), cells sx/segx by sz/segz, like a PlaneGeometry
+function addGrid(cz, sx, sz, segx, segz, fn) {
+  const nx = segx + 1, nz = segz + 1, stx = sx / segx, stz = sz / segz, h = new Float32Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) h[i + nx * j] = fn(-sx / 2 + i * stx, cz - sz / 2 + j * stz);
+  GRIDS.push({ cz, sx, sz, segx, segz, nx, stx, stz, h });
 }
 function gridsReady() {
   if (GRIDS.length) return;
-  addGrid(0, 170, 140, coastHeight); addGrid(-400, 160, 100, thornHeight); addGrid(-780, 160, 110, ashHeight);
+  addGrid(0, 170, 170, 140, 140, coastHeight); addGrid(-400, 160, 160, 100, 100, thornHeight); addGrid(-780, 160, 160, 110, 110, ashHeight);
+  for (const R of ROADS) addGrid((R.z0 + R.z1) / 2, ROAD_W, R.z0 - R.z1, ROAD_W / 2, Math.round((R.z0 - R.z1) / 2.4), roadHeight);
 }
 function rawHeight(x, z) {
+  const r = roadHeight(x, z); if (r !== null) return r;
   if (inAshveil(z)) return ashHeight(x, z);
   if (inThornwood(z)) return thornHeight(x, z);
   return coastHeight(x, z);
 }
+
+// ---------- roads: walk from the coast to the Thornwood and on to the Ashveil, no loading ----------
+// Each road is a valley between hills. Its ends blend into the region it joins, so there is no seam.
+export const ROAD_W = 90;
+export const ROADS = [
+  { z0: -84.5, z1: -320.5, wig: 9, colA: [0.43, 0.62, 0.3], colB: [0.3, 0.46, 0.24], A: (x, z) => coastHeight(x, z), B: (x, z) => thornHeight(x, z), trees: ['pine0', 'oak0', 'oak1', 'rock0', 'bush0', 'bush1'] },
+  { z0: -479.5, z1: -700.5, wig: 7, colA: [0.3, 0.46, 0.24], colB: [0.36, 0.27, 0.24], A: (x, z) => thornHeight(x, z), B: (x, z) => ashHeight(x, z), trees: ['deadtree0', 'pine0', 'rock1', 'lavarock0', 'obsidian0', 'deadtree0'] },
+];
+export function roadAt(z) { for (const R of ROADS) if (z < R.z0 && z > R.z1) return R; return null; }
+export function roadCenter(R, z) { const t = (R.z0 - z) / (R.z0 - R.z1); return Math.sin(t * Math.PI * 2) * R.wig; }
+function roadHeight(x, z) {
+  const R = roadAt(z); if (!R || Math.abs(x) > ROAD_W / 2) return null;
+  const L = R.z0 - R.z1, t = (R.z0 - z) / L, cx = roadCenter(R, z), d = Math.abs(x - cx);
+  const hA = R.A(0, R.z0 + 1), hB = R.B(0, R.z1 - 1);
+  let h = hA + (hB - hA) * (t * t * (3 - 2 * t)) + Math.sin(t * Math.PI) * 2.2
+    + Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17) * 0.35;                     // gentle rolls on the path
+  h += smooth(8, 24, d) * 7 + Math.max(0, d - 24) * 0.35;                           // hills on both sides
+  // the last 18 m at each end melt into the region's own ground
+  const ea = 1 - smooth(0, 18, R.z0 - z), eb = 1 - smooth(0, 18, z - R.z1);
+  if (ea > 0) h += (R.A(x, R.z0 + 0.5) - h) * ea;
+  if (eb > 0) h += (R.B(x, R.z1 - 0.5) - h) * eb;
+  return h;
+}
+function buildRoads(scene) {
+  for (const R of ROADS) {
+    const L = R.z0 - R.z1, segz = Math.round(L / 2.4);
+    const gg = new THREE.PlaneGeometry(ROAD_W, L, ROAD_W / 2, segz).rotateX(-Math.PI / 2);
+    const pos = gg.attributes.position, cols = [], c = new THREE.Color(), dirt = new THREE.Color(0.62, 0.52, 0.38);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i) + (R.z0 + R.z1) / 2, t = (R.z0 - z) / L;
+      pos.setZ(i, pos.getZ(i)); pos.setY(i, roadHeight(x, z) ?? 0);
+      c.setRGB(R.colA[0] + (R.colB[0] - R.colA[0]) * t, R.colA[1] + (R.colB[1] - R.colA[1]) * t, R.colA[2] + (R.colB[2] - R.colA[2]) * t);
+      c.lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(x - roadCenter(R, z)))) * 0.7);   // worn footpath
+      cols.push(c.r, c.g, c.b);
+    }
+    gg.translate(0, 0, (R.z0 + R.z1) / 2);
+    gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
+    const m = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(R.trees[0] === 'deadtree0' ? 'ash' : 'grass', L), gradientMap: toon('#fff').gradientMap }));
+    m.receiveShadow = true; scene.add(m);
+  }
+}
 export function height(x, z) {
   gridsReady();
   for (const g of GRIDS) {
-    const lx = x + g.size / 2, lz = z - g.cz + g.size / 2;
-    if (lx < 0 || lz < 0 || lx >= g.size || lz >= g.size) continue;
-    const fi = lx / g.st, fj = lz / g.st, i = Math.min(g.seg - 1, fi | 0), j = Math.min(g.seg - 1, fj | 0), fx = fi - i, fz = fj - j, n = g.n, H = g.h;
+    const lx = x + g.sx / 2, lz = z - g.cz + g.sz / 2;
+    if (lx < 0 || lz < 0 || lx >= g.sx || lz >= g.sz) continue;
+    const fi = lx / g.stx, fj = lz / g.stz, i = Math.min(g.segx - 1, fi | 0), j = Math.min(g.segz - 1, fj | 0), fx = fi - i, fz = fj - j, n = g.nx, H = g.h;
     const a = H[i + n * j], b = H[i + n * (j + 1)], c = H[i + 1 + n * (j + 1)], d = H[i + 1 + n * j];
     return fx + fz <= 1 ? a + (d - a) * fx + (b - a) * fz : c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
   }
@@ -352,6 +396,15 @@ export function buildWorld(scene) {
   fallen.position.set(110, WATER_Y, 5); fallen.rotation.y = -0.5; scene.add(fallen);
 
   // the Thornwood (its own area north of the gate)
+  buildRoads(scene);
+  // trees, rocks and bushes along the roads (kept off the path)
+  ROADS.forEach((R, ri) => {
+    let k = ri * 7 + 3; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
+    for (let z = R.z0 - 20; z > R.z1 + 20; z -= 6.5) for (const side of [-1, 1]) {
+      const d = 11 + rnd() * 18, x = roadCenter(R, z) + side * d, name = R.trees[(rnd() * R.trees.length) | 0];
+      if (rnd() < 0.78) put(name, x, z + (rnd() - 0.5) * 4, rnd() * 6.28, 0.8 + rnd() * 0.5, /rock|obsidian/.test(name) ? 1.2 : 0.5);
+    }
+  });
   const tw = buildThornwood(scene, colliders, updaters);
   const av = buildAshveil(scene, colliders, updaters);
 

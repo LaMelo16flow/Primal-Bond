@@ -31,6 +31,8 @@ export function thornHeight(x, z) {
   flat(TW_PLACES.shrine.x, TW_PLACES.shrine.z, 11, 16, 1.6);
   flat(TW_PLACES.camp.x, TW_PLACES.camp.z, 8, 13, 1.3);
   flat(0, -345, 5, 10, 1.2);
+  // the roads in from the coast (south) and on to the Ashveil (north)
+  if (Math.abs(lz) > 40) h = THREE.MathUtils.lerp(h, 1.2, (1 - smooth(10, 22, Math.abs(x))) * smooth(40, 56, Math.abs(lz)));
   return h;
 }
 

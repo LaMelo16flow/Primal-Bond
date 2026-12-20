@@ -278,3 +278,7 @@ First playable build.
 
 ## v0.14.1 (2026-12-20)
 - icons.js SVG line icons; emoji removed from UI. Rule: never use emoji in the game.
+
+## v0.15 (2026-12-20) roads
+- world.js ROADS, roadHeight, buildRoads, rectangular height grids; thornwood/ashveil ramps at road ends.
+- main.js: region detector replaces travel triggers (travel(..., walk=true)), canWalkZ gate rules, roadIntro cutscenes.

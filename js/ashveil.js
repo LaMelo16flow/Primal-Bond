@@ -37,6 +37,7 @@ export function ashHeight(x, z) {
   let h = 1.4 + Math.sin(x * 0.07) * Math.cos(lz * 0.06) * 1.4 + Math.abs(Math.sin(x * 0.15 + lz * 0.1)) * 0.6;
   const r = Math.hypot(x, lz * 0.8);
   h -= smooth(56, 70, r) * 10;
+  if (lz > 40) h = THREE.MathUtils.lerp(h, 1.4, (1 - smooth(10, 22, Math.abs(x))) * smooth(40, 56, lz));   // road from the Thornwood
   // carve the lava channels
   h -= (1 - smooth(1.5, 3.6, Math.abs(x - lavaX1(z)))) * 1.6;
   h -= (1 - smooth(1.5, 3.4, Math.abs(x - lavaX2(z)))) * 1.6;
