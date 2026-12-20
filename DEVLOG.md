@@ -258,3 +258,6 @@ First playable build.
 - place(): blob shadow per walker (hidden when sun casts shadows).
 - autoQuality: drop below 32 fps, extra 0.55 render step on Minimum.
 - Auto test: coast 36.9 (min 0.35 px), Ashveil 39.6 (low).
+
+## v0.12.6 (2026-12-20)
+- updateCamera: follow-behind swing, rate 2.2/s scaled by speed, skipped if >137° off.

@@ -1518,7 +1518,13 @@ function updateCamera(dt) {
   // follow: quick sideways, slower up and down so small bumps don't shake the view
   const kxz = engaged ? 1 - Math.exp(-dt * 10) : 1, ky = 1 - Math.exp(-dt * 6);   // exact follow when exploring, eased in fights
   camTarget.x += (goal.x - camTarget.x) * kxz; camTarget.z += (goal.z - camTarget.z) * kxz; camTarget.y += (goal.y - camTarget.y) * ky;
-  // the camera only turns when the player turns it: keys and stick always mean the same directions on screen
+  // the camera swings round behind the hero as they turn (it waits a moment after you move it by hand,
+  // and doesn't spin round when you walk toward it)
+  if (input.camManual > 0.8 && player.speed > 0.5 && !engaged) {
+    const behind = player.yaw + Math.PI;
+    let dy = Math.atan2(Math.sin(behind - camYaw), Math.cos(behind - camYaw));
+    if (Math.abs(dy) < 2.4) camYaw += dy * Math.min(1, dt * 2.2 * Math.min(1, player.speed / 4.8));
+  }
   const d = camDist + fight;
   camera.position.set(camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * d, camTarget.y + Math.sin(camPitch) * d, camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * d);
   // keep the camera out of houses, trees and ruins: pull it in front of the first big obstacle
