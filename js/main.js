@@ -47,7 +47,7 @@ composer.addPass(new OutputPass());
 let quality = 'high';
 // 'auto' (default): the game picks Low/Medium/High and the render resolution by itself from the measured frame rate
 let autoMode = true;
-try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || 'low'; } catch (e) { quality = 'medium'; }
+try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (SOFT_GPU ? 'min' : 'low'); } catch (e) { quality = 'medium'; }
 let resScale = 1;
 if (!autoMode && !['min', 'low', 'medium', 'high'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {

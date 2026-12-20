@@ -219,3 +219,8 @@ First playable build.
 - Found the real slowdown: MSAA in software rendering. Now detected (SwiftShader/WARP/llvmpipe) and turned off, also at Low/Minimum.
 - People and Kin drawn to 24 m at Minimum, 40 m at Low. Scenery cells 24 m with distance cull. 22 Tripo scenery pieces.
 - No-GPU test: coast 24 fps, Ashveil 55 fps (was 8 / 28).
+
+## v0.11.1 (2026-12-20)
+- Last 7 Tripo props (Ashveil + camp); every scenery name now uses a Tripo model or a sibling.
+- Software-GPU PCs start in Auto at Minimum.
+- No-GPU test: coast 23 fps, Ashveil 58 fps.
