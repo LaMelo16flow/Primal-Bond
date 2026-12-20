@@ -1,6 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    set_voice: 'Read text aloud',
     villager: 'Villager',
     chat1: 'Fresh fish at the dock today!',
     chat2: 'The Kin have been restless lately…',
@@ -197,6 +198,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    set_voice: 'Lire le texte à voix haute',
     villager: 'Villageois',
     chat1: 'Du poisson frais au quai aujourd’hui !',
     chat2: 'Les Kin sont agités ces temps-ci…',
@@ -404,8 +406,12 @@ export function setLang(l) {
   try { localStorage.setItem('pb_lang', l); } catch (e) {}
   applyDom();
 }
+// pictures in front of the words people act on (read-aloud skips them)
+const ICON = { talk: '💬', rest: '🛏️', bond: '🤝', purify: '✨', answer: '⚔️', breakChain: '⛓️', openChest: '🎁', readStone: '📜',
+  newGame: '▶️', continue: '⏩', settings: '⚙️', save: '💾', close: '✖️', begin: '▶️', dodgeBtn: '🌀', tetherBtn: '🔗', echoBtn: '👻', backBtn: '↩️' };
 export function t(key, vars = {}) {
   let s = STR[lang][key] ?? STR.en[key] ?? key;
+  if (ICON[key] && typeof s === 'string') s = ICON[key] + ' ' + s;
   if (typeof s === 'string') return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return s.map(x => x.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? ''));
 }

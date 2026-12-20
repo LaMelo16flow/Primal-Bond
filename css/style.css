@@ -223,3 +223,11 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 .skeys{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .skey{min-width:70px}.skey.wait{background:#ffe08a}
 .snote{margin:0;font-size:13px;opacity:.75}
+
+.micon { font-size: 1.35em; line-height: 1.1; }
+
+@keyframes hintPulse { 0%,100% { filter: none; transform: scale(1); } 50% { filter: drop-shadow(0 0 12px #ffd24a) brightness(1.3); transform: scale(1.06); } }
+.hint { animation: hintPulse 0.8s ease-in-out infinite; }
+@keyframes handBob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -14px); } }
+.hand { position: fixed; left: 50%; bottom: 120px; font-size: 54px; z-index: 50; pointer-events: none; animation: handBob 0.7s ease-in-out infinite; }
+#prompt::after { content: ' 👆'; }

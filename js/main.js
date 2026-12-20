@@ -9,6 +9,7 @@ import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
 import { setGroundDetail } from './models.js';
+import { speak } from './voice.js';
 import { setPathWorld, findPath, steer, freeAt } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
@@ -297,7 +298,8 @@ async function blackout() {
 
 function engage(w) {
   if (engaged && engaged !== w) return;
-  engaged = w; w.state = 'aggro'; w.nextAtk = 1.2;
+  engaged = w; w.state = 'aggro'; w.nextAtk = 1.2; SFX.play('warn');
+  if (!state.flags.fightHint) { state.flags.fightHint = true; UI.showMoveHint(); }
   UI.toast(t(w.hollow ? 'hollowAppears' : 'wildAppears', { kin: SPECIES[w.species].name }));
 }
 
@@ -734,8 +736,14 @@ const TRAIL_N = 26, trailDots = new THREE.InstancedMesh(new THREE.CircleGeometry
 trailDots.frustumCulled = false; trailDots.count = 0; scene.add(trailDots);
 let trailPts = [], trailT = 0;
 const _tm = new THREE.Matrix4();
+// a big bouncing arrow over the next goal, so nobody has to read where to go
+const goalArrow = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffd24a' }));
+goalArrow.visible = false; scene.add(goalArrow);
 function updateTrail(dt) {
   trailT -= dt;
+  { const tg = phase === 'play' && !engaged ? trailTarget() : null;
+    goalArrow.visible = !!tg && flat(V(tg.x, 0, tg.z), player.pos) > 3;
+    if (goalArrow.visible) { const tt = performance.now() * 0.004; goalArrow.position.set(tg.x, height(tg.x, tg.z) + 3.2 + Math.abs(Math.sin(tt)) * 0.7, tg.z); goalArrow.rotation.y = tt; } }
   const tg = phase === 'play' && !engaged ? trailTarget() : null;
   if (!tg || flat(V(tg.x, 0, tg.z), player.pos) < 4) { trailDots.count = 0; return; }
   if (trailT <= 0) {
@@ -752,8 +760,8 @@ function updateTrail(dt) {
   trailDots.count = trailPts.length; trailDots.instanceMatrix.needsUpdate = true;
 }
 // ---------- story ----------
-const speaker = id => t(id);
-let questGoal = null;   // where the glowing trail on the ground leads (null: no trail)
+const speaker = id => { UI.setSpeakerId(id); return t(id); };   // also picks that character's voice
+let questGoal = null, lastObjText = '', lastNear = null;   // where the glowing trail on the ground leads (null: no trail)
 function updateObjective() {
   const f = state.flags;
   let o = '';
@@ -771,6 +779,8 @@ function updateObjective() {
   else if (f.sylvaraDone) o = t('obj_av4');
   else if (!f.taviMet) o = t('obj_tw1');
   else o = t('obj_shrine');
+  if (o && o !== lastObjText && phase === 'play') { SFX.play('goal'); speak(o, 'narrator', true); }   // a new goal is heard as well as shown
+  lastObjText = o;
   UI.objective(o);
 }
 
@@ -1253,7 +1263,7 @@ function rewardQuest(id) {
   const r = QUESTS[id].reward;
   setQuest(id, 'done'); gainXP(r.xp); if (r.shards) addShards(r.shards);
   if (r.trust) state.party.forEach(k => (k.trust = Math.min(100, k.trust + r.trust)));
-  UI.toast(t('questDone', { q: t('q_' + id) }), 2800); UI.renderParty(state); save();
+  UI.toast(t('questDone', { q: t('q_' + id) }), 2800); SFX.play('quest'); UI.renderParty(state); save();
 }
 async function questTalk(id) {
   const who = t(QUESTS[id].giver), s = qs(id);
@@ -1739,6 +1749,7 @@ function frame() {
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
     const it = findInteract(); UI.prompt(it ? it.label : '');
+    const nearKey = it ? it.type + (it.n ? it.n.id : '') : null; if (nearKey && nearKey !== lastNear) SFX.play('near'); lastNear = nearKey;
     UI.enemyBar(engaged && engaged.state !== 'flee' ? engaged : null);
     UI.setTether(tether);
     if (comp) UI.updateCooldowns(comp.kin, comp.cds);

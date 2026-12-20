@@ -270,3 +270,8 @@ First playable build.
 ## v0.13.1 (2026-12-20)
 - audio.js initRecorded/recMix: HTMLAudio through Web Audio gains, 0.6 s crossfades.
 - Electron scheme: stream:true for media.
+
+## v0.14 (2026-12-20) accessibility
+- voice.js: speechSynthesis, PROFILE per speaker; UI.setSpeakerId via speaker().
+- i18n ICON prefixes; ui.js LIN_ICON/KIND_ICON; showMoveHint(); goalArrow in main.js.
+- audio.js FX goal/quest/warn/near.

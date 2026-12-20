@@ -108,6 +108,11 @@ const FX = {
   shard: () => [1568, 2093, 2637].forEach((f, i) => tone(f, 0.8, { vol: 0.08, at: i * 0.07 })),
   awaken: () => { tone(130, 2, { type: 'sawtooth', vol: 0.1, slide: 4, attack: 0.5 }); [523, 784, 1047, 1568].forEach((f, i) => tone(f, 1.2, { vol: 0.1, at: 1.2 + i * 0.1 })); },
   tap: () => tone(880, 0.12, { type: 'triangle', vol: 0.15 }),
+  // sound cues that tell you what happened without reading
+  goal: () => [659, 988].forEach((f, i) => tone(f, 0.35, { type: 'sine', vol: 0.16, at: i * 0.14 })),               // new goal
+  quest: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.15, at: i * 0.1 })),   // quest done
+  warn: () => [0, 0.32].forEach(a => tone(196, 0.22, { type: 'sawtooth', vol: 0.12, at: a, slide: 0.8 })),         // danger
+  near: () => tone(1175, 0.09, { type: 'sine', vol: 0.09 }),                                                          // something to do here
   ui: () => tone(660, 0.06, { type: 'triangle', vol: 0.08 }),
 };
 let lastPlay = {};

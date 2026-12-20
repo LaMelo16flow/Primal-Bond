@@ -8,6 +8,9 @@ let busy = false;
 export const isBusy = () => busy;
 
 // ---------- dialogue ----------
+import { speak, stop as stopVoice } from './voice.js';
+let sayWho = 'narrator';
+export function setSpeakerId(id) { sayWho = id || 'narrator'; }
 export function say(speaker, lines, choices = null) {
   return new Promise(resolve => {
     busy = true;
@@ -17,6 +20,8 @@ export function say(speaker, lines, choices = null) {
     let i = 0, typing = null, full = '';
     const showLine = () => {
       full = lines[i]; tx.textContent = ''; ch.innerHTML = ''; nx.style.display = '';
+      speak(full, sayWho);
+      if (i === lines.length - 1 && choices) choices.forEach(c => speak(c, 'narrator', true));   // choices are read out too
       let n = 0; clearInterval(typing);
       typing = setInterval(() => { n += 2; tx.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); typing = null; maybeChoices(); } }, 18);
     };
@@ -42,6 +47,7 @@ export function say(speaker, lines, choices = null) {
     };
     const onClick = () => advance();
     function finish(k) {
+      stopVoice(); sayWho = 'narrator';
       clearInterval(typing);
       removeEventListener('keydown', onKey, true); box.removeEventListener('click', onClick);
       box.classList.add('hidden');
@@ -55,6 +61,7 @@ export function say(speaker, lines, choices = null) {
 // ---------- toast ----------
 let toastT = null;
 export function toast(msg, ms = 1800) {
+  speak(msg, 'narrator', true);
   const el = $('toast'); el.textContent = msg; el.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms);
 }
@@ -67,7 +74,7 @@ export function floatText(x, y, text, eff = false, color = null) {
   document.body.appendChild(d); setTimeout(() => d.remove(), 900);
 }
 
-export function objective(text) { $('objective').textContent = text; $('objective').style.display = text ? '' : 'none'; }
+export function objective(text) { $('objective').textContent = text ? '📍 ' + text : ''; $('objective').style.display = text ? '' : 'none'; }
 export function prompt(text) { const p = $('prompt'); if (text) { p.textContent = text; p.classList.remove('hidden'); } else p.classList.add('hidden'); }
 
 // ---------- HUD ----------
@@ -86,6 +93,9 @@ export function renderParty(state) {
     `<div class="pmem" style="width:auto">◆ ${t('shards')}: ${state.shards || 0}</div>`;
 }
 export function setEchoCd(frac) { const e = $('echo-cd'); if (e) e.style.width = (1 - frac) * 100 + '%'; }
+// a picture for each Lineage and each kind of move, so moves can be told apart without reading
+const LIN_ICON = { forge: '🔥', tide: '🌊', storm: '⚡', bloom: '🌿', dawn: '☀️', grief: '🌙' };
+const KIND_ICON = { melee: '👊', dash: '💨', proj: '🎯', area: '💥', heal: '💚', guard: '🛡️' };
 export function renderMoves(kin) {
   const el = $('moves');
   if (!kin) { el.innerHTML = ''; return; }
@@ -93,8 +103,8 @@ export function renderMoves(kin) {
   el.innerHTML = kinMoves(kin).map((m, i) => {
     const mv = MOVES[m];
     const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
-    if (tb) { tb.classList.add('mv'); tb.innerHTML = `${i + 1}<br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
-    return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
+    if (tb) { tb.classList.add('mv'); tb.innerHTML = `<span class="micon">${KIND_ICON[mv.kind] || ''}${LIN_ICON[mv.type] || ''}</span><br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
+    return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="micon">${KIND_ICON[mv.kind] || ''}${LIN_ICON[mv.type] || ''}</div><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
   }).join('');
 }
 export function updateCooldowns(kin, cds) {
@@ -174,4 +184,11 @@ export function flash(color, strength = 0.5) {
   const el = $('flash'); if (!el) return;
   el.style.transition = 'none'; el.style.background = `radial-gradient(ellipse at center, transparent 40%, ${color})`; el.style.opacity = strength;
   requestAnimationFrame(() => { el.style.transition = 'opacity .45s'; el.style.opacity = 0; });
+}
+
+// first fight: the attack buttons glow and a hand points at them for a few seconds
+export function showMoveHint() {
+  const m = $('moves'), tb = document.getElementById('tbuttons'); [m, tb].forEach(e => e && e.classList.add('hint'));
+  const h = document.createElement('div'); h.className = 'hand'; h.textContent = '👆'; document.body.appendChild(h);
+  setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('hint')); h.remove(); }, 6000);
 }
