@@ -256,10 +256,10 @@ function fromGlb(species) {
 let gradientMap = null;
 function grad() {
   if (gradientMap) return gradientMap;
-  // soft painterly ramp: four tones blended smoothly instead of hard cel bands
-  const data = new Uint8Array([105, 105, 120, 255, 160, 156, 168, 255, 214, 210, 214, 255, 255, 255, 255, 255]);
-  gradientMap = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
-  gradientMap.minFilter = gradientMap.magFilter = THREE.LinearFilter;
+  // bold toon: three hard light bands (shadow is a little cool, light is full colour)
+  const data = new Uint8Array([118, 112, 150, 255, 196, 192, 205, 255, 255, 255, 255, 255]);
+  gradientMap = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
   gradientMap.needsUpdate = true;
   return gradientMap;
 }

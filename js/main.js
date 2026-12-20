@@ -37,7 +37,17 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch && !S
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// bold toon colour: filmic curve, then extra saturation and a touch of contrast on every pixel (almost free)
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    color = ACESFilmicToneMapping( color );
+    float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
+    color = mix( vec3( l ), color, 1.25 );
+    color = ( color - 0.5 ) * 1.07 + 0.5;
+    return clamp( color, 0.0, 1.0 );
+  }`);
+renderer.toneMapping = THREE.CustomToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 210);   // far plane follows the fog per quality: other regions are culled

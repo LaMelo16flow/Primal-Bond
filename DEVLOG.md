@@ -289,3 +289,6 @@ First playable build.
 
 ## v0.16.1 (2026-12-20)
 - Minimum hides folk3-5. buildOpenWorld: noise colour patches, extra scatter passes.
+
+## v0.17 (2026-12-20) bold toon
+- models.js grad(): 3-band Nearest ramp. main.js CustomToneMapping = ACES + saturation 1.25 + contrast 1.07.
