@@ -266,3 +266,7 @@ First playable build.
 - seat(): cottages sink 17% of height. envObj tags userData.envName.
 - useMove: comp.flair per kind, comp.slam for area; fx.js slash/streak/rise.
 - Town: TOWN_ROUTE walkers (folk1-5, tid looks), stroll for villagers, chat1-8 i18n.
+
+## v0.13.1 (2026-12-20)
+- audio.js initRecorded/recMix: HTMLAudio through Web Audio gains, 0.6 s crossfades.
+- Electron scheme: stream:true for media.

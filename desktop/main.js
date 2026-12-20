@@ -2,7 +2,7 @@
 const { app, BrowserWindow, protocol, net, Menu } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
-protocol.registerSchemesAsPrivileged([{ scheme: 'game', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'game', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 const ROOT = path.join(__dirname, 'game');
 // Use the real graphics card: Chromium blocklists some GPUs/drivers and then draws everything in software (very slow),
 // and laptops may pick the weak built-in GPU. These switches force hardware rendering on the fast GPU.

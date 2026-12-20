@@ -13,7 +13,31 @@ export function start() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(schedule, 90);
+  initRecorded();
   if (pendingTrack) music(pendingTrack);
+}
+// ---------- recorded music (audio/*.mp3, made with ElevenLabs) ----------
+// Plays over the music volume; the live synth music is only a fallback if the files can't load.
+const REC = {}; let recOk = false, recBase = null;
+function initRecorded() {
+  for (const n of ['town', 'wild', 'battle', 'waves']) {
+    const a = new Audio('audio/' + n + '.mp3'); a.loop = true; a.preload = 'auto';
+    const g = ctx.createGain(); g.gain.value = 0;
+    try { ctx.createMediaElementSource(a).connect(g); g.connect(n === 'waves' ? sfxBus : musicBus); } catch { return; }
+    a.addEventListener('canplaythrough', () => { recOk = true; }, { once: true });
+    REC[n] = { a, g };
+  }
+}
+function recMix() {
+  if (!ctx || !REC.town) return;
+  const want = inBattle ? 'battle' : recBase;
+  for (const [n, r] of Object.entries(REC)) {
+    const on = n === 'waves' ? recBase === 'town' && !inBattle : n === want;
+    const vol = n === 'waves' ? 0.5 : n === 'battle' ? 1.1 : 1.3;
+    r.g.gain.setTargetAtTime(on && !muted ? vol : 0, ctx.currentTime, 0.6);
+    if (on && r.a.paused) r.a.play().catch(() => {});
+    if (!on && !r.a.paused) setTimeout(() => { if (r.g.gain.value < 0.02) r.a.pause(); }, 3000);
+  }
 }
 export const isMuted = () => muted;
 // volumes 0..1, set from the Settings screen
@@ -105,9 +129,11 @@ let track = null, pendingTrack = null, step = 0, nextTime = 0, inBattle = false,
 export function music(name) {
   pendingTrack = name;
   if (!ctx) return;
-  track = TRACKS[name] || null; step = 0; nextTime = ctx.currentTime + 0.1;
+  recBase = name === 'coast' || name === 'title' || name === 'town' ? 'town' : name ? 'wild' : null;
+  track = REC.town ? null : TRACKS[name] || null; step = 0; nextTime = ctx.currentTime + 0.1;
+  recMix();
 }
-export function battle(b, boss) { inBattle = b; inBoss = boss; }
+export function battle(b, boss) { if (b !== inBattle) { inBattle = b; inBoss = boss; recMix(); } inBoss = boss; }
 function schedule() {
   if (!ctx || !track || muted) return;
   const spb = 60 / track.bpm / 2;                       // eighth notes
