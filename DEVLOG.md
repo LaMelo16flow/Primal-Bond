@@ -292,3 +292,6 @@ First playable build.
 
 ## v0.17 (2026-12-20) bold toon
 - models.js grad(): 3-band Nearest ramp. main.js CustomToneMapping = ACES + saturation 1.25 + contrast 1.07.
+
+## v0.18 (2026-12-20)
+- models.js upperOnly gesture clips, layered gesture action. main.js: w.down knockout, hurtPlayer/faintPlayer, inv/addItem/useItem, PICKS, wells, VAULTS/guards, Odo shop, ROUTES walkers. world/thornwood/ashveil put(): default colliders. girl3 re-made (Tripo).

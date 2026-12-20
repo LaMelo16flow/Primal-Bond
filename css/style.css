@@ -41,7 +41,8 @@ button.lang.on { background: #ffe7a8; color: #2a1340; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
 #objective { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(20,16,45,.75); padding: 7px 16px; border-radius: 10px; border: 2px solid #ffe7a8; font-size: 14px; max-width: 80vw; text-align: center; }
-#party { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; }
+#hudl { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 5; }
+#party { position: static; display: flex; flex-direction: column; gap: 6px; }
 .pmem { background: rgba(20,16,45,.8); border: 2px solid #6b5ca8; border-radius: 10px; padding: 5px 9px; width: 190px; font-size: 13px; }
 .pmem.active { border-color: #ffd36e; }
 .pmem.fainted { opacity: .45; }
@@ -98,7 +99,7 @@ body.touch #objective { font-size: 12px; max-width: 46vw; padding: 5px 10px; }
 body.touch #tether { bottom: 74px; width: min(240px, 40vw); }
 body.touch #prompt { bottom: 22px; }
 body.touch #enemy-bar { top: 48px; font-size: 12px; }
-body.touch #party { top: 64px; }
+body.touch #hudl { top: 64px; }
 #tbuttons button.mv { font-size: 10px; line-height: 1.1; padding: 2px; position: relative; overflow: hidden; }
 #tbuttons button.mv.cool { opacity: .45; }
 body.touch .pmem { width: 150px; font-size: 11px; }
@@ -231,3 +232,12 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 @keyframes handBob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -14px); } }
 .hand { position: fixed; left: 50%; bottom: 120px; z-index: 50; pointer-events: none; animation: handBob 0.7s ease-in-out infinite; }
 .ico { vertical-align: -0.2em; display: inline-block; }
+
+#php { display: flex; align-items: center; gap: 6px; z-index: 5; }
+#php .bar { width: 150px; height: 9px; background: rgba(20,14,30,.7); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+#php .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg,#ff5a6a,#ff9a7a); transition: width .2s; }
+#php.low .bar i { animation: hintPulse .6s infinite; }
+#items { display: flex; gap: 6px; z-index: 5; }
+#items .item { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 10px; background: rgba(30,22,44,.8); color: #fff; border: 1px solid rgba(255,255,255,.25); font: inherit; cursor: pointer; }
+#items .item[disabled] { opacity: .35; }
+#items .item small { opacity: .6; font-size: .7em; }

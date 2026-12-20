@@ -446,7 +446,10 @@ export async function loadTripoPeople() {
     g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
       if (INK && o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
-    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(c => inPlace(c, g.scene)) }; res();
+    // waving and cheering move only the upper body; the legs keep doing what they were doing (the wave clip crouched,
+    // which made people look like they were sitting on air)
+    const upperOnly = c => { if (/wave|victory/.test(c.name)) c.tracks = c.tracks.filter(t => !/Toe|Foot|Calf|Knee|Thigh|Pelvis|Root|Hips?\b/i.test(t.name)); return c; };
+    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(c => upperOnly(inPlace(c, g.scene))) }; res();
   }, undefined, () => res()))));
 }
 function tripoHuman(id, scale = 1) {
@@ -463,10 +466,13 @@ function tripoHuman(id, scale = 1) {
   play('idle', 0);
   root.userData.tripo = true;
   root.userData.express = () => {};
-  root.userData.gesture = (name, dur = 0.9) => { const k = name === 'cheer' ? 'cheer' : 'wave'; if (acts[k]) { play(k, 0.15); gT = Math.min(dur, acts[k].getClip().duration); } };
+  let gAct = null;
+  root.userData.gesture = (name, dur = 0.9) => { const k = name === 'cheer' ? 'cheer' : 'wave'; const a = acts[k]; if (!a) return;
+    if (gAct && gAct !== a) gAct.fadeOut(0.15); gAct = a; a.reset().setEffectiveWeight(1).fadeIn(0.15).play();   // layered on top
+    gT = Math.min(dur, a.getClip().duration); };
   root.userData.anim = (dt, speed) => {
-    if (gT > 0) gT -= dt;
-    else if (speed > 6.5 && acts.run) play('run');
+    if (gT > 0) { gT -= dt; if (gT <= 0 && gAct) { gAct.fadeOut(0.25); gAct = null; } }
+    if (speed > 6.5 && acts.run) play('run');
     else if (speed > 0.3) play('walk');
     else play('idle');
     // play the steps as fast as the body moves, so feet don't slide

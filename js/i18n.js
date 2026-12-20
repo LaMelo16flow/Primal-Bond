@@ -1,6 +1,13 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    fainted: 'You were knocked out... You wake up at a camp. Watch out for wild Kin attacks: press Space to dodge!',
+    vaultGuarded: 'A strong Kin guards this chest. Defeat it first!', fullHp: 'Already at full health.',
+    got_berry: '+{n} Berries', got_potion: '+{n} Potion', got_ore: '+{n} Primal Ore',
+    oreNeedsCamp: 'Use Primal Ore at a camp fire to strengthen your partner.', oreUsed: '{kin} grew stronger! (Ore used: {n})',
+    pickBerry: 'Pick berries', mineOre: 'Mine ore', drinkWell: 'Drink from the well', wellDrink: 'Fresh water! You and your Kin feel restored.',
+    d_odoShop: 'Need supplies? I trade for Primal Shards.', buyPotion: 'Potion (2 shards)', buyBerries: '3 Berries (1 shard)', buyOre: 'Primal Ore (3 shards)',
+    odoQuest: 'Talk about something else', d_odoPoor: 'Not enough shards, friend. Check the chests out in the wild.',
     areaHigh: 'THE STONECROWN HIGHLANDS', areaLake: 'MIRRORMERE', campRest: 'You rest by the fire. Your Kin are fully healed.',
     lore_l7: ['The stones of this temple were cut before the Primals broke.', 'Someone still leaves fresh flowers on the altar.'],
     lore_l8: ['Carved here: a crown of stone, and six hands holding it up.', 'Under it, one word: "Together."'],
@@ -205,6 +212,13 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    fainted: 'Tu as été assommé... Tu te réveilles à un camp. Attention aux attaques des Kin sauvages : appuie sur Espace pour esquiver !',
+    vaultGuarded: 'Un Kin puissant garde ce coffre. Bats-le d’abord !', fullHp: 'Déjà en pleine forme.',
+    got_berry: '+{n} Baies', got_potion: '+{n} Potion', got_ore: '+{n} Minerai primordial',
+    oreNeedsCamp: 'Utilise le minerai primordial au feu d’un camp pour renforcer ton partenaire.', oreUsed: '{kin} est plus fort ! (Minerai utilisé : {n})',
+    pickBerry: 'Cueillir des baies', mineOre: 'Extraire du minerai', drinkWell: 'Boire au puits', wellDrink: 'De l’eau fraîche ! Toi et tes Kin êtes revigorés.',
+    d_odoShop: 'Besoin de provisions ? J’échange contre des Éclats primordiaux.', buyPotion: 'Potion (2 éclats)', buyBerries: '3 Baies (1 éclat)', buyOre: 'Minerai primordial (3 éclats)',
+    odoQuest: 'Parler d’autre chose', d_odoPoor: 'Pas assez d’éclats, l’ami. Fouille les coffres dans la nature.',
     areaHigh: 'LES HAUTES-TERRES DE COURONNE-PIERRE', areaLake: 'MIROIR-LAC', campRest: 'Tu te reposes près du feu. Tes Kin sont entièrement soignés.',
     lore_l7: ['Les pierres de ce temple ont été taillées avant que les Primordiaux ne se brisent.', 'Quelqu’un dépose encore des fleurs fraîches sur l’autel.'],
     lore_l8: ['Gravé ici : une couronne de pierre, et six mains qui la soutiennent.', 'Dessous, un seul mot : « Ensemble. »'],

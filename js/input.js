@@ -16,7 +16,7 @@ export const BINDS = { ...DEFAULT_BINDS };
 try { Object.assign(BINDS, JSON.parse(localStorage.getItem('pb_binds') || '{}')); } catch (e) {}
 let ACTIONS = {};
 function rebuild() {
-  ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act' };
+  ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act', KeyH: 'berry', KeyG: 'potion' };
   const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', act: 'act', back: 'back', tether: 'tether', echo: 'echo', menu: 'menu' };
   for (const [a, v] of Object.entries(map)) ACTIONS[BINDS[a]] = v;
   if (BINDS.menu !== 'Escape') ACTIONS.Escape = 'menu';

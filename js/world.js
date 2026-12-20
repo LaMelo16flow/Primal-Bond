@@ -355,7 +355,8 @@ export function buildWorld(scene) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
     const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null; seat(o, height, yOff);
-    o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: solidRadius(name, o, colR * scale) }); return o;
+    o.userData.static = true; scene.add(o); const cr = colR || (/bush|grass|flower/.test(name) ? 0 : 0.45);   // every solid prop blocks you, not just the big ones
+    if (cr) colliders.push({ x, z, r: solidRadius(name, o, cr * scale) }); return o;
   };
 
   scene.background = new THREE.Color('#f0c89a');
@@ -391,7 +392,7 @@ export function buildWorld(scene) {
     c.lerp(sand, beach); if (hh < 0.1) c.lerp(sandWet, smooth(0.1, -0.3, hh));
     if (z < -32) c.lerp(cliff, smooth(-32, -42, z) * 0.7);
     if (onPath(x, z)) c.lerp(dirt, 0.75);
-    if (Math.hypot(x, z) < 8.5) c.lerp(plaza, 0.85);
+    if (Math.hypot(x, z) < 8.5) c.lerp(plaza, 0.55);
     colors.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); gg.computeVertexNormals(); slopeTint(gg, '#9a8268');
@@ -434,7 +435,7 @@ export function buildWorld(scene) {
     tq.setFromEuler(new THREE.Euler(0, rnd() * 3, 0)); tm.compose(new THREE.Vector3(jx, height(jx, jz) + 0.02, jz), tq, new THREE.Vector3(1, 1, 1)); tiles.setMatrixAt(nt++, tm);
   }
   for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2; for (const r of [3.5, 6.2]) { if (nt >= 900) break; tq.setFromEuler(new THREE.Euler(0, rnd() * 3, 0)); tm.compose(new THREE.Vector3(Math.cos(a) * r, height(0, 0) + 0.02, Math.sin(a) * r), tq, new THREE.Vector3(1.1, 1, 1.1)); tiles.setMatrixAt(nt++, tm); } }
-  tiles.count = nt; tiles.receiveShadow = true; scene.add(tiles);
+  tiles.count = nt; tiles.receiveShadow = true;   // stone plates removed: the dirt paths are painted into the ground instead
 
   // ---------- lighthouse knoll ----------
   put('lighthouse', -30, 22, 0.5, 1, 2.2, -0.1);

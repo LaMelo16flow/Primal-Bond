@@ -192,3 +192,17 @@ export function showMoveHint() {
   const h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand', '#ffd24a', '56px'); document.body.appendChild(h);
   setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('hint')); h.remove(); }, 6000);
 }
+
+// the hero's own health bar (under the party)
+export function playerHp(v) {
+  const el = $('php'); if (!el) return;
+  if (!el.dataset.init) { el.querySelector('.ico-slot').innerHTML = icon('bond', '#ff6a6a'); el.dataset.init = 1; }
+  el.querySelector('i').style.width = Math.max(0, Math.min(100, v)) + '%'; el.classList.toggle('low', v < 30);
+}
+// items you carry: tap/click one to use it (or press its key)
+export function renderItems(inv, onUse) {
+  const el = $('items'); if (!el) return;
+  const DEF = [['berry', 'heal', '#ff6a8a', 'H'], ['potion', 'bond', '#8affc0', 'G'], ['ore', 'gear', '#ffcf6a', '']];
+  el.innerHTML = DEF.map(([k, ic, col, key]) => `<button class="item" data-k="${k}" ${inv[k] ? '' : 'disabled'}>${icon(ic, col, '1.4em')}<b>${inv[k] || 0}</b>${key ? `<small>${key}</small>` : ''}</button>`).join('');
+  el.querySelectorAll('button').forEach(b => (b.onclick = e => { e.stopPropagation(); onUse(b.dataset.k); }));
+}

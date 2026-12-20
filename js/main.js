@@ -8,7 +8,7 @@ import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
-import { setGroundDetail } from './models.js';
+import { setGroundDetail, envObj } from './models.js';
 import { speak } from './voice.js';
 import { icon } from './icons.js';
 import { setPathWorld, findPath, steer, freeAt } from './path.js';
@@ -151,6 +151,17 @@ const TOWN_ROUTE = [{ x: -10, z: -5 }, { x: -3, z: 3 }, { x: 10, z: -6 }, { x: 1
   addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[k % SKINS.length], outfit: '#8a6a4a' }, TOWN_ROUTE[k], 0);
   const n = npcs[npcs.length - 1]; n.route = k; n.stroll = false; n.walker = true;
 });
+// travellers who walk the roads and the far lands, so the wild doesn't feel empty
+const ROUTES = {
+  road: [{ x: 0, z: -60 }, { x: 6, z: -140 }, { x: -6, z: -230 }, { x: 0, z: -330 }, { x: -6, z: -230 }, { x: 6, z: -140 }],
+  twcamp: [{ x: 18, z: -376 }, { x: 30, z: -380 }, { x: 28, z: -392 }, { x: 16, z: -390 }],
+  lake: [{ x: 276, z: -380 }, { x: 290, z: -372 }, { x: 304, z: -376 }, { x: 322, z: -428 }, { x: 290, z: -432 }],
+  high: [{ x: -280, z: -390 }, { x: -296, z: -402 }, { x: -312, z: -380 }, { x: -300, z: -366 }],
+};
+[['folk6', 'boy3', 'road'], ['folk7', 'girl2', 'twcamp'], ['folk8', 'boy2', 'lake'], ['folk9', 'girl1', 'lake'], ['folk10', 'boy1', 'high']].forEach(([id, tid, r], k) => {
+  addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[(k + 2) % SKINS.length], outfit: '#6a7a4a' }, ROUTES[r][0], 0);
+  const n = npcs[npcs.length - 1]; n.route = 0; n.path = ROUTES[r]; n.stroll = false; n.walker = true;
+});
 // Tavi's Wisp: a small grief moth, half Hollow
 const wispPet = buildKin('umbrisk', { hollow: true, scale: 0.55 }); scene.add(wispPet);
 wispPet.position.set(TW_PLACES.tavi.x + 0.9, height(TW_PLACES.tavi.x, TW_PLACES.tavi.z) + 0.3, TW_PLACES.tavi.z + 0.4);
@@ -242,7 +253,7 @@ function compStats() { return { ...kinStats(comp.kin), types: kinTypes(comp.kin)
 
 function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'flee' || w.fadeT > 0) return;
-  const atk = atkOverride || compStats().atk;
+  const atk = atkOverride || compStats().atk * (1 + 0.05 * (comp.kin.forge || 0));   // each ore used at a camp: +5%
   if (comboT > 0) power *= 1.3;
   if (!atkOverride) power *= repeatMult;
   if (perfectT > 0) { power *= 1.6; perfectT = 0; }
@@ -266,7 +277,9 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'aggro' && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
   if (w.hp <= 0) {
     if (w.story) { w.hp = 1; w.state = 'calm'; return; }
-    w.state = 'flee'; w.fadeT = 1.4;
+    w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - comp.pos.x, 0, w.pos.z - comp.pos.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
+    slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam');
+    burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), TYPES[SPECIES[w.species].type]?.color || '#ffffff', 22, 0.14);
     UI.toast(t('fled', { kin: SPECIES[w.species].name }));
     if (w.elite) addShards(1);
     gainXP(Math.round((8 + w.level * 3) * 0.6));
@@ -274,6 +287,61 @@ function hitWild(w, power, moveType, atkOverride = null) {
   }
 }
 
+// ---------- items you carry ----------
+const inv = () => state.inv || (state.inv = { berry: 2, potion: 1, ore: 0 });
+function addItem(k, n = 1) { inv()[k] = (inv()[k] || 0) + n; UI.renderItems(inv(), useItem); SFX.play('shard'); UI.toast(t('got_' + k, { n }), 1600); }
+function useItem(k) {
+  const I = inv(); if (!I[k]) { SFX.play('fail'); return; }
+  if (k === 'berry') { if (!comp) return; const m = maxHp(comp.kin); if (comp.kin.hp >= m) return UI.toast(t('fullHp'), 1200);
+    comp.kin.hp = Math.min(m, comp.kin.hp + Math.round(m * 0.35)); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ff8aa8'); }
+  else if (k === 'potion') { healAll(); state.php = 100; UI.playerHp(100); FX.rise(V(player.pos.x, height(player.pos.x, player.pos.z), player.pos.z)); }
+  else if (k === 'ore') {   // ore makes your partner stronger, at a camp's fire
+    if (!CAMPS.some(c => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 4)) return UI.toast(t('oreNeedsCamp'), 2400);
+    comp.kin.forge = (comp.kin.forge || 0) + 1; UI.toast(t('oreUsed', { kin: SPECIES[comp.kin.species].name, n: comp.kin.forge }), 2400); }
+  I[k]--; SFX.play('bond'); UI.renderItems(I, useItem); UI.renderParty(state); save();
+}
+// berry bushes and ore veins that grow back; the village well heals
+const PICKS = [
+  ...[[-36, 12], [28, -20], [-12, 30], [12, -390], [-30, -412], [24, -440], [290, -380], [318, -420], [262, -404], [4, -230]].map(([x, z], i) => ({ id: 'b' + i, kind: 'berry', x, z })),
+  ...[[-320, -440], [-270, -360], [-340, -390], [26, -760], [-30, -820], [6, -650]].map(([x, z], i) => ({ id: 'o' + i, kind: 'ore', x, z })),
+];
+const pickObjs = []; let wellT = 0;
+function buildPicks() {
+  for (const p of PICKS) {
+    const g = new THREE.Group();
+    if (p.kind === 'berry') { const b = envObj('bush0', 0, 0, 0, 0, 0.9); if (b) g.add(b);
+      for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), toon('#e0304a', 0x601020, 0.4)); m.position.set(Math.cos(i) * 0.45, 0.55 + (i % 3) * 0.15, Math.sin(i * 1.7) * 0.45); g.add(m); } }
+    else { const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6, 0), toon('#6a6470')); r.scale.y = 0.7; r.position.y = 0.3; g.add(r);
+      for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), toon('#ffcf6a', 0xffa020, 1.2)); c.position.set(Math.cos(i * 1.6) * 0.35, 0.55, Math.sin(i * 1.6) * 0.35); c.scale.y = 1.8; g.add(c); } }
+    g.position.set(p.x, height(p.x, p.z), p.z); scene.add(g); world.colliders.push({ x: p.x, z: p.z, r: 0.6 }); pickObjs.push({ p, g, readyAt: 0 });
+  }
+}
+buildPicks();
+const pickReady = o => elapsed >= o.readyAt;
+function usePick(o) {
+  addItem(o.p.kind, o.p.kind === 'berry' ? 2 : 1); o.readyAt = elapsed + (o.p.kind === 'berry' ? 90 : 150);
+  o.g.children.forEach((c, i) => { if (i > 0 || o.p.kind === 'ore') c.visible = o.p.kind === 'ore' ? i === 0 : false; });
+  setTimeout(() => o.g.children.forEach(c => (c.visible = true)), (o.readyAt - elapsed) * 1000);
+}
+// ---------- the player's own health: wild Kin can hit you too; dodge with Space, rest at camps ----------
+function hurtPlayer(power, w) {
+  if (phase !== 'play' || (player.invT || 0) > 0) return;
+  const dmg = Math.max(2, Math.round(power * (w ? 0.18 + w.level * 0.012 : 0.2)));
+  state.php = Math.max(0, (state.php ?? 100) - dmg); player.invT = 0.6; player.hurtT = 0.3;
+  SFX.play('hurt'); UI.flash('#ff2a2a', 0.45); shake = Math.max(shake, 0.3);
+  const [x, y] = screenPos(player.pos, 1.6); UI.floatText(x, y, dmg, false, '#ff5a5a');
+  if (player.obj.userData.express) player.obj.userData.express('surprised', 1);
+  UI.playerHp(state.php);
+  if (state.php <= 0) faintPlayer();
+}
+async function faintPlayer() {
+  phase = 'cutscene'; engaged = null; await UI.fade(true);
+  const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
+  player.pos.set(home.x + 2, 0, home.z + 2); if (comp) comp.pos.set(home.x + 3, 0, home.z + 2);
+  wilds.filter(w => w.state === 'aggro').forEach(w => { w.state = 'wander'; });
+  state.php = 60; UI.playerHp(state.php); healAll();
+  phase = 'play'; await UI.fade(false); UI.toast(t('fainted'), 3000); save();
+}
 function hurtComp(power, moveType, w) {
   if (!comp) return;
   if (comp.invT > 0) { if (elapsed - (comp.dodgeAt || -9) < 0.28) { perfectT = 2.5; slowMo = 0.6; tether = Math.min(100, tether + 20); const [px, py] = screenPos(comp.pos, 1); UI.floatText(px, py - 30, t('perfectDodge'), true, '#9ff0ff'); UI.flash('#9ff0ff', 0.25); SFX.play('dodge'); return; }
@@ -490,6 +558,7 @@ function callEcho() {
 const shardObjs = [];
 function spawnShards() {
   shardObjs.forEach(o => scene.remove(o.m)); shardObjs.length = 0;
+  return;   // Primal Shards are no longer lying around: they are found in chests and guarded vaults
   const taken = state.flags.shardsTaken || [];
   PLACES.shards.forEach((p, i) => {
     if (taken.includes(i)) return;
@@ -529,6 +598,16 @@ function wildAI(w, dt) {
   if (w.guardT > 0) w.guardT -= dt;
   if (w.fadeT > 0) {
     w.fadeT -= dt;
+    if (w.down) {   // knocked out: thrown back, crashes onto its side, lies still, then fades away
+      const d = w.down; d.t += dt; const k = Math.min(1, d.t / 0.45);
+      if (d.t < 0.45) w.pos.addScaledVector(d.dir, (1 - k) * 9 * dt);
+      w.obj.rotation.z = d.spin * Math.min(1.45, k * 1.6); w.speed = 0;
+      w.obj.position.y += Math.sin(Math.min(1, d.t / 0.45) * Math.PI) * 0.9;
+      if (d.t > 0.45 && !d.landed) { d.landed = true; shake = Math.max(shake, 0.25); burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.2, w.pos.z), '#d8c8a8', 10, 0.1); }
+      w.obj.scale.setScalar(w.fadeT < 0.8 ? Math.max(0.01, w.fadeT / 0.8) : 1);
+      if (w.fadeT <= 0) removeWild(w);
+      return;
+    }
     const away = V(w.pos.x - player.pos.x, 0, w.pos.z - player.pos.z).normalize();
     w.pos.addScaledVector(away, w.spd * dt); w.yaw = Math.atan2(away.x, away.z); w.speed = w.spd;
     w.obj.scale.setScalar(Math.max(0.01, w.fadeT / 1.4));
@@ -579,8 +658,8 @@ function wildAI(w, dt) {
     if (w.wind.mv.kind !== 'area') w.yaw = Math.atan2(toC.x, toC.z);
     if (w.wind.t <= 0) {
       const mv = w.wind.mv; w.obj.scale.setScalar(1);
-      if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
-      else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (w.boss) shake = 0.3; }
+      if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); else if (flat(w.pos, player.pos) <= mv.range + 0.5) hurtPlayer(mv.power, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
+      else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (flat(c, player.pos) <= mv.range + 0.3) hurtPlayer(mv.power, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(TYPES[mv.type].color, 0xff3355, 0.8));
         const start = V(w.pos.x, height(w.pos.x, w.pos.z) + 0.7, w.pos.z); m.position.copy(start); scene.add(m);
@@ -638,6 +717,7 @@ function updateProjectiles(dt) {
     if (p.ally) for (const w of wilds) if (w.state === 'aggro' && !w.boss && !p.seen && flat(w.pos, p.pos) < 3.5) { p.seen = true; if (Math.random() < 0.25) { const d = V(-p.vel.z, 0, p.vel.x).normalize().multiplyScalar(Math.random() < 0.5 ? 1 : -1); w.sideT = 0.25; w.sideDir = d; } }
     if (p.ally) { for (const w of wilds) if (w.state !== 'flee' && w.fadeT <= 0 && flat(w.pos, p.pos) < 1.0) { hitWild(w, p.mv.power, p.mv.type); hit = true; break; } }
     else if (comp && flat(comp.pos, p.pos) < 0.9) { hurtComp(p.mv.power, p.mv.type, p.src); hit = true; }
+    else if (!p.ally && flat(player.pos, p.pos) < 0.8) { hurtPlayer(p.mv.power, p.src); hit = true; }
     if (hit || p.life <= 0) { scene.remove(p.m); return false; }
     return true;
   });
@@ -852,7 +932,12 @@ async function talk(n) {
   if (['voss', 'wren', 'bram'].includes(n.id)) return talkAshveil(n.id);
   if (n.id === 'teo') return UI.say(speaker('teo'), t(state.flags.kharnoxDone ? 'd_teo2' : 'd_teo'));
   if (n.id === 'lune') { if (!state.flags.license) return UI.say(speaker('lune'), [t('d_luneBusy')]); return questTalk('lune'); }
-  if (n.id === 'odo') { if (!state.flags.license) return UI.say(speaker('odo'), t('d_odo')); return questTalk('net'); }
+  if (n.id === 'odo') { if (!state.flags.license) return UI.say(speaker('odo'), t('d_odo'));
+    const c = await UI.say(speaker('odo'), [t('d_odoShop')], [t('buyPotion'), t('buyBerries'), t('buyOre'), t('odoQuest')]);
+    const price = [2, 1, 3][c];
+    if (c >= 0 && c < 3) { if ((state.shards || 0) < price) { SFX.play('fail'); return UI.say(speaker('odo'), [t('d_odoPoor')]); }
+      addShards(-price); addItem(['potion', 'berry', 'ore'][c], c === 1 ? 3 : 1); return; }
+    return questTalk('net'); }
   if (n.id === 'pip') { if (!state.flags.license) return UI.say(speaker('pip'), t('d_pip')); return questTalk('pip'); }
   if (n.id === 'scout') {
     await UI.say(speaker('scout'), t('d_scout'));
@@ -924,7 +1009,7 @@ function checkTravel() {
   const rd = roadAt(p.z);
   if (rd && !state.flags['road' + ROADS.indexOf(rd)] && phase === 'play' && !engaged) roadIntro(ROADS.indexOf(rd));
 }
-let lastRegion = null;
+let lastRegion = null, vaultT = 0;
 async function roadIntro(i) {
   state.flags['road' + i] = true; save();
   const R = ROADS[i], p = player.pos.clone(), far = i === 0 ? -330 : -705;
@@ -1148,14 +1233,31 @@ for (const sp of SPOTS) {
   spotObjs.push({ sp, g });
 }
 const found = () => state.found || (state.found = {});
+// vault chests: a strong elite Kin guards them; beat it before the chest will open
+const VAULTS = { t5: 'quartzback', t6: 'magmaw', t7: 'quartzback', t9: 'geyserpup', t12: 'vaelynx' };
+const guards = {};
+function updateVaults() {
+  for (const [id, sp] of Object.entries(VAULTS)) {
+    const s0 = SPOTS.find(x => x.id === id); if (!s0 || found()[id]) continue;
+    const g = guards[id], near = Math.hypot(s0.x - player.pos.x, s0.z - player.pos.z) < 35;
+    if (near && (!g || !wilds.includes(g))) {
+      if (g && g.state === 'flee') continue;
+      const w = spawnWild(sp, 14 + Math.round(Math.abs(s0.z) / 120), s0.x + 3, s0.z + 3, { zone: { x: s0.x, z: s0.z, r: 5 }, aggroRange: 11 });
+      if (w) { makeElite(w); guards[id] = w; }
+    }
+  }
+}
+const vaultLocked = sp => { const g = guards[sp.id]; return VAULTS[sp.id] && g && wilds.includes(g) && g.state !== 'flee'; };
 function updateSpots() {
   for (const { sp, g } of spotObjs) { g.userData.spark.visible = !found()[sp.id]; if (g.userData.rune) g.userData.rune.material.opacity = found()[sp.id] ? 0.25 : 0.6 + Math.sin(elapsed * 3) * 0.3; if (g.userData.lid) g.userData.lid.rotation.x = found()[sp.id] ? -1.1 : 0; }
 }
 async function useSpot(o) {
   const { sp } = o; if (found()[sp.id] && sp.kind === 'chest') return;
+  if (sp.kind === 'chest' && vaultLocked(sp)) { SFX.play('fail'); UI.toast(t('vaultGuarded'), 2200); return; }
   if (sp.kind === 'chest') {
     found()[sp.id] = true; SFX.play('bond'); burstFx(V(sp.x, height(sp.x, sp.z) + 0.8, sp.z), '#ffd36e', 18, 0.1);
-    const n = 1 + (sp.id > 't3' ? 1 : 0); addShards(n); gainXP(25); UI.toast(t('chestFound', { n }), 2400);
+    const n = VAULTS[sp.id] ? 3 : 2; addShards(n); gainXP(25); UI.toast(t('chestFound', { n }), 2400);
+    addItem('potion', 1); if (VAULTS[sp.id]) addItem('ore', 2); else addItem('berry', 2);
   } else {
     const first = !found()[sp.id]; found()[sp.id] = true;
     await UI.say(t('loreStone'), t('lore_' + sp.id));
@@ -1475,6 +1577,7 @@ function chooseStarter() {
 function startPlay(isNew = false) {
   showScreen(null);
   rebuildPlayer();
+  UI.renderItems(inv(), useItem); UI.playerHp(state.php ?? 100);
   player.pos.set(state.pos.x, 0, state.pos.z);
   wilds.slice().forEach(removeWild);
   if (comp) { scene.remove(comp.obj); comp = null; }
@@ -1694,7 +1797,7 @@ function updateNpcs(dt) {
     let spd = 0;
     if (d < 4) { n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z); n.goal = null; }   // stop and look at you
     else if (n.walker) {   // townsfolk follow their loop around the village
-      const g = TOWN_ROUTE[n.route]; if (flat(n.pos, g) < 0.6) { n.route = (n.route + 1) % TOWN_ROUTE.length; n.pause = rand(1, 4); }
+      const RT = n.path || TOWN_ROUTE, g = RT[n.route]; if (flat(n.pos, g) < 0.6) { n.route = (n.route + 1) % RT.length; n.pause = rand(1, 4); }
       if ((n.pause = (n.pause || 0) - dt) <= 0) { const wp = steer(n.nav || (n.nav = {}), n.pos.x, n.pos.z, g.x, g.z, dt); const dv = V(wp.x - n.pos.x, 0, wp.z - n.pos.z).normalize();
         n.pos.addScaledVector(dv, 1.5 * dt); n.yaw = Math.atan2(dv.x, dv.z); spd = 1.5; }
     } else if (n.stroll) {   // others take a few steps around their spot now and then
@@ -1713,7 +1816,7 @@ function updateNpcs(dt) {
   }
 }
 
-const promptIcon = it => it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+const promptIcon = it => it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
   : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
 const calmLabel = w => t(w.boss ? 'answer' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
@@ -1721,6 +1824,8 @@ function findInteract() {
   if (engaged && engaged.state === 'calm' && flat(engaged.pos, player.pos) < reach(engaged)) return { type: 'bond', w: engaged, label: calmLabel(engaged) };
   for (const w of wilds) if (w.state === 'calm' && flat(w.pos, player.pos) < reach(w)) return { type: 'bond', w, label: calmLabel(w) };
   for (const c of CAMPS) if (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 3) return { type: 'camp', c, label: t('rest') };
+  for (const o of pickObjs) if (pickReady(o) && Math.hypot(o.p.x - player.pos.x, o.p.z - player.pos.z) < 2) return { type: 'pick', o, label: t(o.p.kind === 'berry' ? 'pickBerry' : 'mineOre') };
+  if (Math.hypot(player.pos.x, player.pos.z) < 2.4 && elapsed > wellT) return { type: 'well', label: t('drinkWell') };
   for (const o of spotObjs) if (flat(o.sp, player.pos) < 2 && !(o.sp.kind === 'chest' && found()[o.sp.id])) return { type: 'spot', o, label: t(o.sp.kind === 'chest' ? 'openChest' : 'readStone') };
   for (const n of npcs) if (n.cond() && flat(n.pos, player.pos) < 2.8) {
     const label = n.id === 'maren' && state.flags.license ? t('rest') : t('talk');
@@ -1735,6 +1840,9 @@ function handleActions() {
   if (P.has('menu')) { if (settingsOpen()) closeSettings(); else toggleMenu(); return; }
   if (phase !== 'play' || UI.isBusy()) return;
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
+  if (P.has('berry')) useItem('berry');
+  if (P.has('potion')) useItem('potion');
+  if (P.has('dodge')) player.invT = Math.max(player.invT || 0, 0.45);   // your dodge keeps you safe too
   if (P.has('dodge') && comp && comp.dodgeCd <= 0 && !comp.action) {
     let dir;
     const threat = engaged && engaged.state === 'aggro' ? engaged : null;
@@ -1749,7 +1857,9 @@ function handleActions() {
     const it = findInteract();
     if (it) {
       interactCd = 0.5;
-      if (it.type === 'camp') { healAll(); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); interactCd = 1; }
+      if (it.type === 'pick') { usePick(it.o); interactCd = 0.6; }
+      else if (it.type === 'well') { wellT = elapsed + 60; state.php = 100; UI.playerHp(100); healAll(); SFX.play('calm'); UI.toast(t('wellDrink'), 2200); interactCd = 1; }
+      else if (it.type === 'camp') { healAll(); state.php = 100; UI.playerHp(100); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); interactCd = 1; }
       else if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
       else if (it.type === 'spot') useSpot(it.o).then(() => (interactCd = 0.4));
       else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
@@ -1798,7 +1908,9 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt); updateTrail(dt);
+    updatePlayer(dt); updateComp(dt); updateTrail(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    player.invT = (player.invT || 0) - dt;
+    if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }
     wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);

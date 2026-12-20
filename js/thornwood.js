@@ -58,7 +58,8 @@ export function buildThornwood(scene, colliders, updaters) {
   const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('moss', 160), gradientMap: toon('#fff').gradientMap }));
   ground.position.z = TW_Z; ground.receiveShadow = true; scene.add(ground);
 
-  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: solidRadius(name, o, colR * scale) }); return o; };
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); const cr = colR || (/bush|grass|flower/.test(name) ? 0 : 0.45);   // every solid prop blocks you, not just the big ones
+    if (cr) colliders.push({ x, z, r: solidRadius(name, o, cr * scale) }); return o; };
   const clear = (x, z) => Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 16 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 12 || Math.abs(x - Math.sin(z * 0.06) * 4) < 4.5 || Math.hypot(x, z + 345) < 10 || Math.abs(streamX(z) - x) < 3;
 
   // giant ancient trees, bushes and glowing mushroom clusters (Blender pieces)
