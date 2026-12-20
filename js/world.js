@@ -1,16 +1,43 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj, setGlowBoost } from './models.js';
+import { toon, inked, envObj, setGlowBoost, seat, slopeTint } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
 export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
 
 function smooth(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
-export function height(x, z) {
+// The ground meshes are grids of triangles; height() reads those triangles, so feet, Kin and props sit exactly on
+// what is drawn (the smooth formulas below only build the grids).
+const GRIDS = [];
+function addGrid(cz, size, seg, fn) {
+  const n = seg + 1, st = size / seg, h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[i + n * j] = fn(-size / 2 + i * st, cz - size / 2 + j * st);
+  GRIDS.push({ cz, size, seg, n, st, h });
+}
+function gridsReady() {
+  if (GRIDS.length) return;
+  addGrid(0, 170, 140, coastHeight); addGrid(-400, 160, 100, thornHeight); addGrid(-780, 160, 110, ashHeight);
+}
+function rawHeight(x, z) {
   if (inAshveil(z)) return ashHeight(x, z);
   if (inThornwood(z)) return thornHeight(x, z);
-  let h = Math.sin(x * 0.06) * Math.cos(z * 0.05) * 0.8 + Math.sin(x * 0.13 + 1.3) * Math.sin(z * 0.11) * 0.35 + 0.75;
+  return coastHeight(x, z);
+}
+export function height(x, z) {
+  gridsReady();
+  for (const g of GRIDS) {
+    const lx = x + g.size / 2, lz = z - g.cz + g.size / 2;
+    if (lx < 0 || lz < 0 || lx >= g.size || lz >= g.size) continue;
+    const fi = lx / g.st, fj = lz / g.st, i = Math.min(g.seg - 1, fi | 0), j = Math.min(g.seg - 1, fj | 0), fx = fi - i, fz = fj - j, n = g.n, H = g.h;
+    const a = H[i + n * j], b = H[i + n * (j + 1)], c = H[i + 1 + n * (j + 1)], d = H[i + 1 + n * j];
+    return fx + fz <= 1 ? a + (d - a) * fx + (b - a) * fz : c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
+  }
+  return rawHeight(x, z);
+}
+function coastHeight(x, z) {
+  let h = Math.sin(x * 0.06) * Math.cos(z * 0.05) * 0.8 + Math.sin(x * 0.13 + 1.3) * Math.sin(z * 0.11) * 0.35 + 0.75
+    + Math.sin(x * 0.31 + z * 0.2) * Math.sin(z * 0.27 - x * 0.1) * 0.22;   // small rolls so the grass is not flat
   if (z < -30) h += (-30 - z) * 0.12;                // northern cliffs
   if (z > 27) h -= (z - 27) * 0.1;                  // beach slopes down to the sea
   const r = Math.hypot(x, z * 0.9);
@@ -163,7 +190,7 @@ export function buildWorld(scene) {
   const updaters = [];
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
-    const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null;
+    const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null; seat(o, height, yOff);
     o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o;
   };
 
@@ -192,7 +219,7 @@ export function buildWorld(scene) {
   const pos = gg.attributes.position, colors = [];
   const sand = new THREE.Color('#f2d8a4'), sandWet = new THREE.Color('#d8b886'), grass = new THREE.Color('#78b85a'), grass2 = new THREE.Color('#9ccc64'), grass3 = new THREE.Color('#5a9a50'), cliff = new THREE.Color('#a8927a'), dirt = new THREE.Color('#c8a070'), plaza = new THREE.Color('#c8bca8');
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), hh = height(x, z);
+    const x = pos.getX(i), z = pos.getZ(i), hh = coastHeight(x, z);
     pos.setY(i, hh);
     const n1 = Math.sin(x * 0.21 + Math.cos(z * 0.13) * 2) * Math.cos(z * 0.17 + Math.sin(x * 0.09) * 2);
     let c = grass.clone().lerp(n1 > 0 ? grass2 : grass3, Math.abs(n1) * 0.6);
@@ -203,7 +230,7 @@ export function buildWorld(scene) {
     if (Math.hypot(x, z) < 8.5) c.lerp(plaza, 0.85);
     colors.push(c.r, c.g, c.b);
   }
-  gg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); gg.computeVertexNormals();
+  gg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); gg.computeVertexNormals(); slopeTint(gg, '#9a8268');
   const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
   ground.receiveShadow = true; scene.add(ground);
 

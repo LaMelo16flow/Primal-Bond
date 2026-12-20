@@ -1,6 +1,7 @@
 // Primal Bond — the Ashveil Wastes: Kharnox's volcanic land, north of the Thornwood (its own area)
 import * as THREE from 'three';
-import { toon, inked, envObj } from './models.js';
+import { toon, inked, envObj, seat, slopeTint } from './models.js';
+import { height } from './world.js';
 import { grassField } from './world.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -53,7 +54,7 @@ export function ashHeight(x, z) {
 export function buildAshveil(scene, colliders, updaters) {
   let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const H = ashHeight;
-  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
 
   // ground: black ash, rust-red rock, pale ash drifts
   const size = 160, seg = 110;
@@ -69,7 +70,7 @@ export function buildAshveil(scene, colliders, updaters) {
     c.lerp(scorch, 1 - smooth(2, 6, dl));
     cols.push(c.r, c.g, c.b);
   }
-  gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals();
+  gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#4a2c24');
   const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
   ground.position.z = AV_Z; ground.receiveShadow = true; scene.add(ground);
 

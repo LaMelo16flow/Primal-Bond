@@ -794,3 +794,26 @@ export function purifyModel(root, species, opts = {}) {
   fresh.children.slice().forEach(c => root.add(c));
   root.userData.anim = fresh.userData.anim;
 }
+
+// Sit a placed piece on uneven ground: its lowest footprint corner touches the ground, the rest sinks a little
+// into the slope instead of hanging in the air.
+const _bx = new THREE.Box3();
+export function seat(o, H, yOff = 0) {
+  o.updateMatrixWorld(true); _bx.setFromObject(o);
+  if (_bx.isEmpty()) return;
+  const cx = o.position.x, cz = o.position.z, hx = (_bx.max.x - _bx.min.x) * 0.35, hz = (_bx.max.z - _bx.min.z) * 0.35;
+  const bottom = _bx.min.y - o.position.y;
+  let lo = Infinity, hi = -Infinity;
+  for (const [dx, dz] of [[0, 0], [hx, hz], [-hx, hz], [hx, -hz], [-hx, -hz]]) { const h = H(cx + dx, cz + dz); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+  o.position.y = lo + yOff - bottom - Math.min(0.6, (hi - lo) * 0.15) - 0.05;
+}
+// Steep ground shows bare rock instead of grass, moss or ash.
+export function slopeTint(geo, hex) {
+  const n = geo.attributes.normal, c = geo.attributes.color, rock = new THREE.Color(hex), tmp = new THREE.Color();
+  if (!c) return;
+  for (let i = 0; i < n.count; i++) {
+    const k = Math.min(1, Math.max(0, (0.9 - n.getY(i)) / 0.25)); if (k <= 0) continue;
+    tmp.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(rock, k * 0.85); c.setXYZ(i, tmp.r, tmp.g, tmp.b);
+  }
+  c.needsUpdate = true;
+}

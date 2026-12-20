@@ -224,3 +224,8 @@ First playable build.
 - Last 7 Tripo props (Ashveil + camp); every scenery name now uses a Tripo model or a sibling.
 - Software-GPU PCs start in Auto at Minimum.
 - No-GPU test: coast 23 fps, Ashveil 58 fps.
+
+## v0.11.2 (2026-12-20) terrain
+- world.js: ground grids per region; height() interpolates the same triangles the GPU draws.
+- models.js seat(): lowest footprint point on the ground, sinks slightly into slopes. slopeTint(): rock colour on steep faces.
+- Coast heights get a small extra roll.

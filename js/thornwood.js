@@ -1,6 +1,7 @@
 // Primal Bond — the Thornwood: Sylvara's forest, north of Brinehollow (its own area, reached through the north gate)
 import * as THREE from 'three';
-import { toon, inked, envObj } from './models.js';
+import { toon, inked, envObj, seat, slopeTint } from './models.js';
+import { height } from './world.js';
 import { grassField, flowerField } from './world.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -50,11 +51,11 @@ export function buildThornwood(scene, colliders, updaters) {
     if (Math.abs(x - Math.sin(z * 0.06) * 4) < 1.8 && z > -450) c.lerp(path, 0.7);
     cols.push(c.r, c.g, c.b);
   }
-  gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals();
+  gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#5a5048');
   const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
   ground.position.z = TW_Z; ground.receiveShadow = true; scene.add(ground);
 
-  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
   const clear = (x, z) => Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 16 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 12 || Math.abs(x - Math.sin(z * 0.06) * 4) < 4.5 || Math.hypot(x, z + 345) < 10 || Math.abs(streamX(z) - x) < 3;
 
   // giant ancient trees, bushes and glowing mushroom clusters (Blender pieces)
