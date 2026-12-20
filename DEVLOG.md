@@ -229,3 +229,9 @@ First playable build.
 - world.js: ground grids per region; height() interpolates the same triangles the GPU draws.
 - models.js seat(): lowest footprint point on the ground, sinks slightly into slopes. slopeTint(): rock colour on steep faces.
 - Coast heights get a small extra roll.
+
+## v0.12 (2026-12-20)
+- Outlines removed (models.js INK=false).
+- path.js: findPath (A*, string-pulled), steer() for walkers; tap-to-move with a ring marker; quest trail dots (objectiveGoal/trailTarget in main.js).
+- Camera: exp. follow (y slower), auto-swing behind after 1.2 s without manual turn, fight framing by angle.
+- Animation: timeScale from speed, smoothed rig clip choice, slash x1.35, NPC greetings/gestures.

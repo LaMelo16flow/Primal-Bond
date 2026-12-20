@@ -12,8 +12,10 @@ export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'g
 // world-space mottling (stone/leaf grain), a darker crevice tone low on each object, and a soft warm rim.
 let PAINTERLY = true;
 // Lowest level ("Minimum", for PCs without a graphics card): ink outlines off, which halves what is drawn
-export function setOutlines(on) { outlineMat.visible = on; if (_skinOut) _skinOut.visible = on; OUTLINES_ON = on; }
-let OUTLINES_ON = true;
+// Ink outlines are switched off for good (Melo wants clean shapes, no dark line around characters and props).
+const INK = false;
+export function setOutlines() {}
+let OUTLINES_ON = false;
 export function setPainterly(on) { PAINTERLY = on; }
 export function painterly(m, amt = 1) {
   if (!PAINTERLY) return m;
@@ -120,6 +122,7 @@ function prepAI(a, ref, rigged = false) {
     const m = o.material;
     o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() });
     o.castShadow = true;
+    if (!INK) { if (o.isSkinnedMesh) o.frustumCulled = false; return; }
     if (o.isSkinnedMesh) { o.frustumCulled = false; const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; out.userData.outline = true; o.parent.add(out); return; }
     const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; out.userData.outline = true; o.add(out);
   });
@@ -239,7 +242,7 @@ function fromGlb(species) {
     o.material = isGlow ? toon(hex, new THREE.Color(hex).multiplyScalar(0.75).getHex(), 1.0) : painted ? paintedMat() : toon(hex);
     if (/wingskin|maskplate/.test(o.name)) { o.material = o.material.clone(); o.material.side = THREE.DoubleSide; }
     o.castShadow = true;
-    if (!isGlow && !/wingskin|maskplate|eye/.test(o.name)) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
+    if (INK && !isGlow && !/wingskin|maskplate|eye/.test(o.name)) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
   }
   const wrap = new THREE.Group(); wrap.add(g);
   if (species === 'umbrisk') parts.flyer = true;
@@ -279,7 +282,7 @@ const outlineMat = new THREE.ShaderMaterial({
 export function inked(geo, mat, outline = true) {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
-  if (outline) { const o = new THREE.Mesh(geo, outlineMat); o.raycast = () => {}; m.add(o); }
+  if (outline && INK) { const o = new THREE.Mesh(geo, outlineMat); o.raycast = () => {}; m.add(o); }
   return m;
 }
 function at(obj, x, y, z) { obj.position.set(x, y, z); return obj; }
@@ -362,7 +365,7 @@ function dressUp(obj, L) {
     o.castShadow = true;
     if (!['eyewhite', 'iris', 'pupil', 'shine', 'blush', 'mouth', 'lash', 'brow', 'hair'].includes(role) && !/bang|spike|strand|sidelock/.test(o.name)) outlined.push(o);
   });
-  for (const o of outlined) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
+  if (INK) for (const o of outlined) { const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; o.add(out); }
 }
 function blendedHuman(L) {
   const body = PEOPLE[L.gender === 'girl' ? 'body_girl' : 'body_boy']; if (!body) return null;
@@ -442,7 +445,7 @@ export async function loadTripoPeople() {
     const box = new THREE.Box3().setFromObject(g.scene), h = box.max.y - box.min.y, k = 1.75 / h;
     g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
     g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
-      if (o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
+      if (INK && o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
     PEOPLE_AI[id] = { scene: g.scene, clips: g.animations }; res();
   }, undefined, () => res()))));
 }
@@ -463,7 +466,9 @@ function tripoHuman(id, scale = 1) {
     else if (speed > 4.5 && acts.run) play('run');
     else if (speed > 0.3) play('walk');
     else play('idle');
-    if (acts.walk) acts.walk.timeScale = Math.min(1.5, 0.6 + speed / 4);
+    // play the steps as fast as the body moves, so feet don't slide
+    if (acts.walk) acts.walk.timeScale = Math.min(1.6, Math.max(0.7, speed / 3.4));
+    if (acts.run) acts.run.timeScale = Math.min(1.4, Math.max(0.8, speed / 7));
     mixer.update(dt);
   };
   return root;
@@ -743,18 +748,22 @@ export function buildKin(species, { hollow = false, scale = 1, stage = 0, path =
   g.scale.setScalar(scale);
   const P = g.userData.parts;
   let ph = Math.random() * 6;
-  let kt = Math.random() * 10, mvS = 0, atkS = 0;
+  let kt = Math.random() * 10, mvS = 0, atkS = 0, rs = 0;
   root.userData.anim = (dt, speed, attacking = 0) => {
     if (P && P.rig) {
+      // smoothed speed picks the clip, so the Kin doesn't flicker between walk and run every frame
+      rs += (speed - rs) * Math.min(1, dt * 8); const speedS = rs;
       const A = P.acts, busy = P.cur && (P.cur === A.slash || P.cur === A.hurt) && P.cur.isRunning();
       if ((root.userData.recoil || 0) > 0.3 && A.hurt && P.cur !== A.hurt) P.play('hurt', 0.08);
       else if (attacking && A.slash && P.cur !== A.slash) P.play('slash', 0.08);
       else if (!busy) {
-        if (speed > 5.5 && A.run) P.play('run');
-        else if (speed > 0.3 || !A.idle) P.play('walk');
+        if (speedS > 5.5 && A.run) P.play('run');
+        else if (speedS > 0.4 || !A.idle) P.play('walk');
         else P.play('idle');
       }
-      if (A.walk) A.walk.timeScale = !A.idle && speed <= 0.3 ? 0.12 : Math.min(1.6, 0.5 + speed / 5);   // no idle clip: walk barely moving reads as breathing
+      if (A.walk) A.walk.timeScale = !A.idle && speedS <= 0.4 ? 0.12 : Math.min(1.6, Math.max(0.6, speedS / 4));
+      if (A.run) A.run.timeScale = Math.min(1.4, Math.max(0.8, speedS / 8));
+      if (A.slash) A.slash.timeScale = 1.35;   // snappier hits   // no idle clip: walk barely moving reads as breathing
       P.mixer.update(dt);
     }
     if (P && P.motion) { kt += dt; mvS += (Math.min(1, speed / 5) - mvS) * Math.min(1, dt * 6); atkS = Math.max(attacking ? 1 : 0, atkS - dt * 4); const pr = (root.userData.recoil || 0);

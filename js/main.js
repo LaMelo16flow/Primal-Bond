@@ -8,6 +8,7 @@ import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
+import { setPathWorld, findPath, steer } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
@@ -65,6 +66,7 @@ addEventListener('resize', resize); resize();
 await loadEnv();
 setPainterly(quality === 'medium' || quality === 'high');
 const world = buildWorld(scene);
+setPathWorld(world.colliders, (x, z) => state.flags.gateOpen || inThornwood(z) || inAshveil(z) || z > -46.5);
 { const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene);
 applyQuality();
@@ -507,10 +509,11 @@ function wildAI(w, dt) {
     if (!w.wanderTo || flat(w.pos, w.wanderTo) < 0.6) {
       const cx = z ? z.x : w.pos.x, cz = z ? z.z : w.pos.z, r = z ? z.r : 3;
       const a = rand(0, 6.28), d = rand(0, r);
-      w.wanderTo = V(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d); w.pause = rand(0.5, 2.5);
+      w.wanderTo = V(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d); w.pause = rand(0.5, 2.5); w.nav = null;
     }
     if (w.pause > 0) { w.pause -= dt; } else {
-      const dir = V(w.wanderTo.x - w.pos.x, 0, w.wanderTo.z - w.pos.z).normalize();
+      const wp = steer(w.nav || (w.nav = {}), w.pos.x, w.pos.z, w.wanderTo.x, w.wanderTo.z, dt);
+      const dir = V(wp.x - w.pos.x, 0, wp.z - w.pos.z).normalize();
       w.pos.addScaledVector(dir, w.spd * 0.35 * dt); w.yaw = Math.atan2(dir.x, dir.z); w.speed = w.spd * 0.35;
     }
     const range = w.aggroRange || (w.story ? 9 : 6.5);
@@ -555,7 +558,7 @@ function wildAI(w, dt) {
   if (w.sideT > 0) { w.sideT -= dt; w.pos.addScaledVector(w.sideDir, 9 * dt); w.speed = 8; return; }
   // movement: keep fighting distance, circle a bit
   const want = 2.2;
-  if (dist > want + 0.4) { w.pos.addScaledVector(toC, w.spd * 0.75 * dt); w.speed = w.spd * 0.75; }
+  if (dist > want + 0.4) { const wp = steer(w.nav || (w.nav = {}), w.pos.x, w.pos.z, comp.pos.x, comp.pos.z, dt); const dv = V(wp.x - w.pos.x, 0, wp.z - w.pos.z).normalize(); w.pos.addScaledVector(dv, w.spd * 0.75 * dt); w.speed = w.spd * 0.75; }
   else { const side = V(-toC.z, 0, toC.x); w.pos.addScaledVector(side, w.spd * 0.25 * dt); w.speed = 1; }
   w.yaw = Math.atan2(toC.x, toC.z);
   w.nextAtk -= dt;
@@ -634,7 +637,8 @@ function updateComp(dt) {
     }
     const d = flat(comp.pos, goal);
     if (d > stop) {
-      const dir = V(goal.x - comp.pos.x, 0, goal.z - comp.pos.z).normalize();
+      const wp = steer(comp.nav || (comp.nav = {}), comp.pos.x, comp.pos.z, goal.x, goal.z, dt);
+      const dir = V(wp.x - comp.pos.x, 0, wp.z - comp.pos.z).normalize();
       const s = Math.min(d * 3, spd * (d > 6 ? 1.6 : 1.1));
       comp.pos.addScaledVector(dir, s * dt); comp.speed = s;
       if (!(engaged && engaged.state === 'aggro')) comp.yaw = Math.atan2(dir.x, dir.z);
@@ -665,11 +669,56 @@ function updateSpawns(dt) {
   }
 }
 
+// the place each objective points to; in another region the trail leads to the way there
+function objectiveGoal(f) {
+  let g = null, region = 'coast';
+  if (!f.metMaren || (f.hollowDone && !f.license)) g = PLACES.maren;
+  else if (!f.hollowDone) g = PLACES.beachHollow;
+  else if ((f.bondCount || 0) < 2 || f.kharnoxDone) g = null;
+  else if (!f.twOpen) g = PLACES.northGate;
+  else if (f.sylvaraDone) { region = 'ash'; g = !f.vossDone ? AV_PLACES.voss : !f.journal ? AV_PLACES.fortress : AV_PLACES.forge || AV_PLACES.fortress; }
+  else { region = 'thorn'; g = !f.taviMet ? TW_PLACES.tavi : TW_PLACES.shrine; }
+  if (!g) return null;
+  return { g, region };
+}
+function trailTarget() {
+  if (!questGoal) return null;
+  const here = inAshveil(player.pos.z) ? 'ash' : inThornwood(player.pos.z) ? 'thorn' : 'coast', want = questGoal.region;
+  if (here === want) return questGoal.g;
+  if (here === 'coast') return PLACES.northGate;
+  if (here === 'thorn') return want === 'ash' ? { x: 0, z: -456 } : TW_PLACES.entrance;
+  return AV_PLACES.entrance;
+}
+// glowing dots on the ground from the player toward the current goal (the first 30 m of the way)
+const TRAIL_N = 26, trailDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.14, 8).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.8, depthWrite: false }), TRAIL_N);
+trailDots.frustumCulled = false; trailDots.count = 0; scene.add(trailDots);
+let trailPts = [], trailT = 0;
+const _tm = new THREE.Matrix4();
+function updateTrail(dt) {
+  trailT -= dt;
+  const tg = phase === 'play' && !engaged ? trailTarget() : null;
+  if (!tg || flat(V(tg.x, 0, tg.z), player.pos) < 4) { trailDots.count = 0; return; }
+  if (trailT <= 0) {
+    trailT = 1;
+    const path = findPath(player.pos.x, player.pos.z, tg.x, tg.z, 60);
+    trailPts = [];
+    if (path) { let ax = player.pos.x, az = player.pos.z, carry = 1.5;
+      for (const p of path) { const L = Math.hypot(p.x - ax, p.z - az); let d = carry;
+        while (d < L && trailPts.length < TRAIL_N) { trailPts.push([ax + (p.x - ax) * d / L, az + (p.z - az) * d / L]); d += 1.2; }
+        carry = d - L; ax = p.x; az = p.z; if (trailPts.length >= TRAIL_N) break; } }
+  }
+  const tt = performance.now() * 0.004;
+  trailPts.forEach(([x, z], i) => { const k = 0.7 + 0.5 * Math.max(0, Math.sin(tt - i * 0.45)); _tm.makeScale(k, 1, k).setPosition(x, height(x, z) + 0.05, z); trailDots.setMatrixAt(i, _tm); });
+  trailDots.count = trailPts.length; trailDots.instanceMatrix.needsUpdate = true;
+}
 // ---------- story ----------
 const speaker = id => t(id);
+let questGoal = null;   // where the glowing trail on the ground leads (null: no trail)
 function updateObjective() {
   const f = state.flags;
   let o = '';
+  questGoal = objectiveGoal(f);
   if (!f.metMaren) o = t('obj_wake');
   else if (!f.hollowDone) o = t('obj_hollow');
   else if (!f.license) o = t('obj_maren2');
@@ -1451,10 +1500,20 @@ function updateCamera(dt) {
   camYaw -= input.camDX * 0.006 * SETTINGS.sens;
   camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004 * SETTINGS.sens * (SETTINGS.invertY ? -1 : 1), 0.12, 1.1);
   camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.8, 4, 13);
-  const fight = engaged && engaged.state !== 'flee' ? (engaged.boss ? 5 : 1.5) : 0;
+  input.camManual += dt;
+  const fight = engaged && engaged.state !== 'flee' ? (engaged.boss ? 5 : 1.5) + Math.min(4, flat(engaged.pos, player.pos) * 0.25) : 0;
   const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
-  if (engaged) goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.25);
-  camTarget.lerp(goal, Math.min(1, dt * 6));
+  if (engaged) goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.4);
+  // follow: quick sideways, slower up and down so small bumps don't shake the view
+  const kxz = 1 - Math.exp(-dt * 9), ky = 1 - Math.exp(-dt * 4);
+  camTarget.x += (goal.x - camTarget.x) * kxz; camTarget.z += (goal.z - camTarget.z) * kxz; camTarget.y += (goal.y - camTarget.y) * ky;
+  // when the player hasn't turned the camera for a moment, it swings round behind them (or behind them facing the foe)
+  if (input.camManual > 1.2) {
+    let want = null, rate = 0;
+    if (engaged && engaged.state !== 'flee') { want = Math.atan2(player.pos.x - engaged.pos.x, player.pos.z - engaged.pos.z); rate = 1.6; }
+    else if (player.speed > 0.5) { want = player.yaw + Math.PI; rate = 1.1 * Math.min(1, player.speed / 6); }
+    if (want !== null) { let dy = ((want - camYaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI; camYaw += dy * Math.min(1, dt * rate); }
+  }
   const d = camDist + fight;
   camera.position.set(camTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * d, camTarget.y + Math.sin(camPitch) * d, camTarget.z + Math.cos(camYaw) * Math.cos(camPitch) * d);
   // keep the camera out of houses, trees and ruins: pull it in front of the first big obstacle
@@ -1482,8 +1541,34 @@ function updateCamera(dt) {
 }
 
 // ---------- player ----------
+const ray = new THREE.Raycaster(), tapNDC = new THREE.Vector2();
+let navTarget = null, navPath = null;
+const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 24), new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.85, depthWrite: false }));
+tapMark.rotation.x = -Math.PI / 2; tapMark.visible = false; scene.add(tapMark);
+function groundUnder(sx, sy) {
+  tapNDC.set(sx / innerWidth * 2 - 1, -(sy / innerHeight) * 2 + 1); ray.setFromCamera(tapNDC, camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  for (let t = 0.5; t < 90; t += 0.4) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y <= height(x, z)) return V(x, 0, z); }
+  return null;
+}
 function updatePlayer(dt) {
-  const mv = moveVector();
+  let mv = moveVector();
+  // tap or click on the ground: walk there around houses, trees and water
+  if (input.tap && !engaged && !UI.isBusy()) {
+    const hit = groundUnder(input.tap.x, input.tap.y);
+    if (hit && flat(hit, player.pos) > 1) { navPath = findPath(player.pos.x, player.pos.z, hit.x, hit.z, 80); navTarget = navPath ? hit : null;
+      if (navPath) { tapMark.position.set(hit.x, height(hit.x, hit.z) + 0.06, hit.z); tapMark.visible = true; } }
+  }
+  if (mv.x || mv.y || engaged) { navPath = null; navTarget = null; tapMark.visible = false; }
+  else if (navPath && navPath.length) {
+    const p = navPath[0]; if (flat(V(p.x, 0, p.z), player.pos) < 0.5) navPath.shift();
+    if (!navPath.length) { navTarget = null; tapMark.visible = false; }
+    else { const q = navPath[0], dx = q.x - player.pos.x, dz = q.z - player.pos.z, l = Math.hypot(dx, dz) || 1;
+      // turn the world direction into the stick direction the camera expects
+      const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+      mv = { x: (dx * rx + dz * rz) / l, y: -(dx * fx + dz * fz) / l, run: flat(navTarget, player.pos) > 10 }; }
+  }
+  if (tapMark.visible) tapMark.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
   const sp = (mv.run ? 9 : 6) * Math.min(1, dir.length());
@@ -1506,6 +1591,11 @@ function updateNpcs(dt) {
     const d = flat(n.pos, player.pos);
     const vis = n.cond() && d < visD(); n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
     n.yaw = d < 5 ? Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z) : n.baseYaw;
+    // villagers wave when you come close, then now and then cheer or wave on their own
+    if (d < 5 && !n.greeted) { n.greeted = true; n.obj.userData.gesture && n.obj.userData.gesture('wave', 1.6); }
+    else if (d > 12) n.greeted = false;
+    n.idleT = (n.idleT ?? rand(6, 14)) - dt;
+    if (n.idleT <= 0) { n.idleT = rand(8, 18); if (d > 5 && n.obj.userData.gesture) n.obj.userData.gesture(Math.random() < 0.3 ? 'cheer' : 'wave', 1.4); }
     place(n, dt); n.obj.userData.anim(dt, 0);
   }
 }
@@ -1590,7 +1680,7 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt);
+    updatePlayer(dt); updateComp(dt); updateTrail(dt);
     wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);

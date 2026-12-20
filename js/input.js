@@ -4,6 +4,8 @@ export const input = {
   pressed: new Set(),     // actions pressed this frame
   move: { x: 0, y: 0 },   // joystick
   camDX: 0, camDY: 0, zoom: 0,
+  tap: null,             // a quick click or tap on the ground: {x, y} screen point (tap-to-move)
+  camManual: 0,          // seconds since the player last turned the camera by hand
   touch: false,
 };
 
@@ -41,24 +43,30 @@ export function initInput(canvas) {
 
   // mouse drag camera
   let dragging = false, lx = 0, ly = 0;
-  canvas.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
-  addEventListener('mouseup', () => (dragging = false));
+  let downAt = null;
+  canvas.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; downAt = [e.clientX, e.clientY, performance.now()]; });
+  addEventListener('mouseup', e => { dragging = false;
+    if (downAt && e.target === canvas && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 350) input.tap = { x: e.clientX, y: e.clientY };
+    downAt = null; });
   addEventListener('mousemove', e => {
     if (!dragging) return;
-    input.camDX += e.clientX - lx; input.camDY += e.clientY - ly; lx = e.clientX; ly = e.clientY;
+    input.camDX += e.clientX - lx; input.camDY += e.clientY - ly; lx = e.clientX; ly = e.clientY; input.camManual = 0;
   });
   canvas.addEventListener('wheel', e => { input.zoom += Math.sign(e.deltaY); }, { passive: true });
 
   // touch: drag on canvas = camera
   const camTouches = new Map();
-  canvas.addEventListener('touchstart', e => { for (const t of e.changedTouches) camTouches.set(t.identifier, [t.clientX, t.clientY]); }, { passive: true });
+  const tapStart = new Map();
+  canvas.addEventListener('touchstart', e => { for (const t of e.changedTouches) { camTouches.set(t.identifier, [t.clientX, t.clientY]); tapStart.set(t.identifier, [t.clientX, t.clientY, performance.now()]); } }, { passive: true });
   canvas.addEventListener('touchmove', e => {
     for (const t of e.changedTouches) {
       const p = camTouches.get(t.identifier); if (!p) continue;
-      input.camDX += (t.clientX - p[0]) * 1.2; input.camDY += (t.clientY - p[1]) * 1.2; camTouches.set(t.identifier, [t.clientX, t.clientY]);
+      input.camManual = 0; input.camDX += (t.clientX - p[0]) * 1.2; input.camDY += (t.clientY - p[1]) * 1.2; camTouches.set(t.identifier, [t.clientX, t.clientY]);
     }
   }, { passive: true });
-  canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) camTouches.delete(t.identifier); });
+  canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) { const s0 = tapStart.get(t.identifier);
+    if (s0 && Math.hypot(t.clientX - s0[0], t.clientY - s0[1]) < 12 && performance.now() - s0[2] < 300) input.tap = { x: t.clientX, y: t.clientY };
+    tapStart.delete(t.identifier); camTouches.delete(t.identifier); } });
 
   // virtual joystick
   const stick = document.getElementById('stick'), knob = document.getElementById('knob');
@@ -93,4 +101,4 @@ export function moveVector() {
   return { x, y, run: k.has(BINDS.run) || k.has('ShiftRight') };
 }
 
-export function endFrame() { input.pressed.clear(); input.camDX = input.camDY = 0; input.zoom = 0; }
+export function endFrame() { input.pressed.clear(); input.camDX = input.camDY = 0; input.zoom = 0; input.tap = null; }
