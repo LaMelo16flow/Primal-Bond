@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LINEAGES, SPECIES } from './data.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 // ---------- Blender-made environment pieces (models/env/<name>.glb) ----------
 const ENV = {};
@@ -56,19 +57,24 @@ export function envObj(name, x, y, z, rotY = 0, scale = 1) {
 }
 
 // ---------- Blender-made Kin (models/<species>.glb) ----------
-const KIN_GLB = {}, KIN_AI = {};
+const KIN_GLB = {}, KIN_AI = {}, KIN_RIG = {};
+// Kin rigged and animated with Tripo (models/tripo/rigged/<id>.glb, clips named idle/walk/run/slash/hurt or just walk)
+export const RIGGED_KIN = ['kharnling', 'solvyrm', 'vaelynx', 'thalossk', 'fawnroot', 'mossgrim', 'gloamkit', 'sylvara', 'magmaw',
+  'quartzback', 'geyserpup', 'solflare', 'thornling', 'bastion', 'kharnox'];
 // Kin sculpted with Tripo AI (models/tripo/) replace the Blender-built ones; the Blender model only sets the size.
-export const TRIPO_KIN = ['kharnling', 'solvyrm', 'umbrisk', 'vaelynx', 'thalossk', 'fawnroot', 'mossgrim', 'gloamkit', 'sylvara', 'magmaw'];
+export const TRIPO_KIN = ['kharnling', 'solvyrm', 'umbrisk', 'vaelynx', 'thalossk', 'fawnroot', 'mossgrim', 'gloamkit', 'sylvara', 'magmaw', 'ashwisp'];
 export async function loadKinModels() {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(null)));
   await Promise.all(Object.keys(SPECIES).map(async id => {
-    const [b, a] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null]);
+    const [b, a, r] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null,
+      RIGGED_KIN.includes(id) ? new Promise(res => loader.load(`models/tripo/rigged/${id}.glb`, g => res(g), undefined, () => res(null))) : null]);
     if (b) KIN_GLB[id] = b;
-    if (a) KIN_AI[id] = prepAI(a, b);
+    if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations };
+    else if (a) KIN_AI[id] = prepAI(a, b);
   }));
 }
-function prepAI(a, ref) {
+function prepAI(a, ref, rigged = false) {
   // size the sculpt like the Blender model (same longest side), feet on the ground, centred, facing +Z
   const rs = ref ? new THREE.Box3().setFromObject(ref).getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1), hb = Math.max(rs.x, rs.y, rs.z);
   a.rotation.y = -Math.PI / 2; a.updateMatrixWorld(true);   // Tripo sculpts face +X; the game faces +Z
@@ -80,6 +86,7 @@ function prepAI(a, ref) {
     const m = o.material;
     o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() });
     o.castShadow = true;
+    if (o.isSkinnedMesh) { o.frustumCulled = false; const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; out.userData.outline = true; o.parent.add(out); return; }
     const out = new THREE.Mesh(o.geometry, outlineMat); out.raycast = () => {}; out.userData.outline = true; o.add(out);
   });
   const g = new THREE.Group(); g.add(a); return g;
@@ -89,7 +96,7 @@ function prepAI(a, ref) {
 const BODY = {
   kharnling: { legs: 0.32, arms: 1, tail: 0, wings: 0 }, solvyrm: { serpent: 1 }, umbrisk: { wings: 1, legs: 0 },
   vaelynx: { legs: 0.3, tail: 0.3 }, thalossk: { legs: 0.35, claws: 1 }, fawnroot: { legs: 0.35, arms: 1 },
-  mossgrim: { legs: 0.3, arms: 1 }, gloamkit: { legs: 0.3, tail: 0.35 }, sylvara: { legs: 0.45 }, magmaw: { legs: 0.25, tail: 0.35 },
+  mossgrim: { legs: 0.3, arms: 1 }, gloamkit: { legs: 0.3, tail: 0.35 }, sylvara: { legs: 0.45 }, magmaw: { legs: 0.25, tail: 0.35 }, ashwisp: { wings: 1, legs: 0 },
 };
 const MOTION_VS = `
   vec3 bp = (position - uMin) / max(uMax - uMin, vec3(1e-4));   // 0..1 inside the body box: x = back..front, y = feet..top, z = side
@@ -130,6 +137,26 @@ function motionMaterial(base, box, plan) {
   m.customProgramCacheKey = () => 'kinmotion';
   m.userData.u = u; return m;
 }
+// ink outline for skinned meshes: the built-in skinning, pushed out along the normal, back faces only
+let _skinOut = null;
+function skinOutline() {
+  if (_skinOut) return _skinOut;
+  _skinOut = new THREE.MeshBasicMaterial({ color: 0x1a1220, side: THREE.BackSide });
+  _skinOut.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * 0.012;'); };
+  return _skinOut;
+}
+function fromRig(species) {
+  const R = KIN_RIG[species]; if (!R) return null;
+  const wrap = new THREE.Group(), g = SkeletonUtils.clone(R.scene); wrap.add(g);
+  const mixer = new THREE.AnimationMixer(g), acts = {};
+  for (const c of R.clips) { let k = c.name.split(':').pop(); if (k === 'march') k = 'walk'; acts[k] = mixer.clipAction(c); }
+  for (const k of ['slash', 'hurt']) if (acts[k]) { acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = false; }
+  let cur = null;
+  const play = (name, fade = 0.25) => { const a = acts[name]; if (!a || cur === a) return; a.reset().fadeIn(fade).play(); if (cur) cur.fadeOut(fade); cur = a; };
+  play(acts.idle ? 'idle' : 'walk', 0);
+  wrap.userData.parts = { rig: true, mixer, acts, play, get cur() { return cur; } };
+  return wrap;
+}
 function fromAI(species) {
   const src = KIN_AI[species]; if (!src) return null;
   const wrap = new THREE.Group(); const g = src.clone(true); wrap.add(g);
@@ -154,6 +181,7 @@ function motionOutline(base, u) {
 let _painted = null;
 const paintedMat = () => _painted || (_painted = new THREE.MeshToonMaterial({ color: 0xffffff, vertexColors: true, gradientMap: grad() }));
 function fromGlb(species) {
+  const rg = fromRig(species); if (rg) return rg;
   const ai = fromAI(species); if (ai) return ai;
   const src = KIN_GLB[species]; if (!src) return null;
   const g = src.clone(true);
@@ -644,6 +672,18 @@ export function buildKin(species, { hollow = false, scale = 1, stage = 0, path =
   let ph = Math.random() * 6;
   let kt = Math.random() * 10, mvS = 0, atkS = 0;
   root.userData.anim = (dt, speed, attacking = 0) => {
+    if (P && P.rig) {
+      const A = P.acts, busy = P.cur && (P.cur === A.slash || P.cur === A.hurt) && P.cur.isRunning();
+      if ((root.userData.recoil || 0) > 0.3 && A.hurt && P.cur !== A.hurt) P.play('hurt', 0.08);
+      else if (attacking && A.slash && P.cur !== A.slash) P.play('slash', 0.08);
+      else if (!busy) {
+        if (speed > 5.5 && A.run) P.play('run');
+        else if (speed > 0.3 || !A.idle) P.play('walk');
+        else P.play('idle');
+      }
+      if (A.walk) A.walk.timeScale = !A.idle && speed <= 0.3 ? 0.12 : Math.min(1.6, 0.5 + speed / 5);   // no idle clip: walk barely moving reads as breathing
+      P.mixer.update(dt);
+    }
     if (P && P.motion) { kt += dt; mvS += (Math.min(1, speed / 5) - mvS) * Math.min(1, dt * 6); atkS = Math.max(attacking ? 1 : 0, atkS - dt * 4); const pr = (root.userData.recoil || 0);
       P.motion.forEach(u => { u.uT.value = kt; u.uPhase.value += dt * (2 + speed * 1.6); u.uMove.value = Math.max(mvS, 0.08); u.uAtk.value = Math.max(atkS, pr * 2); }); }
     ph += dt * (speed > 0.3 ? 10 : 2.5);

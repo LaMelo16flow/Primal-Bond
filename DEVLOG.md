@@ -180,3 +180,11 @@ First playable build.
 - Activities: passive herds that flee, birds and leaping fish, 8% elite Kin (gold ring, tougher, drop Shards), 6 treasure chests, 6 lore stones, 4 trainer duels (Nia, Rook, Ivy, Sera). EN + FR.
 - Tests (`window.__pbAutoBond` skips the bonding mini-game in automated tests only): full Chapter 2 (Voss, journal, surge, Kharnox), Bram, Odo, Pip quests, a duel, a chest and a lore stone all pass.
 - Bugs fixed: the north-gate check sent players from the Ashveil Wastes back to the Thornwood; Solvyrm's Tripo model crashed the animation.
+
+## v0.9 — rigged and animated Kin (Dec 2026)
+- New Tripo sculpts: Ashwisp, Quartzback, Geyserpup, Solflare, Thornling, Bastion, Kharnox. All 17 Kin are now Tripo models.
+- Rigged with Tripo (biped, quadruped, hexapod, serpentine) and animated with Tripo motion presets. Files: `models/tripo/rigged/<id>.glb` with the clips baked in.
+  - Kharnling: idle, walk, run, slash, hurt. Mossgrim, Kharnox: idle, walk, slash. Thornling: idle, walk. Others: walk (Tripo has only walk for non-bipeds).
+- `models.js`: `RIGGED_KIN` list, `fromRig()` uses SkeletonUtils clone + AnimationMixer, picks idle/walk/run/slash/hurt from speed, attacks and hits; walk slowed to a near-stop stands in for idle where there is no idle clip. Skinned ink outline. Clip names like `preset:quadruped:walk` are mapped to `walk`.
+- Umbrisk and Ashwisp have no rig (no flying presets) and keep the shader wing flap.
+- `vendor/three/examples/jsm/utils/SkeletonUtils.js` added.

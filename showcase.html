@@ -4,10 +4,10 @@
 <script type="module">
 import * as THREE from 'three';
 import { buildKin, loadKinModels } from './js/models.js';
-const r=new THREE.WebGLRenderer({antialias:true});r.setSize(1280,560);document.body.appendChild(r.domElement);r.toneMapping=THREE.ACESFilmicToneMapping;
+const r=new THREE.WebGLRenderer({antialias:true});r.setSize(1600,600);document.body.appendChild(r.domElement);r.toneMapping=THREE.ACESFilmicToneMapping;
 const s=new THREE.Scene();s.background=new THREE.Color('#9ec8e8');s.add(new THREE.HemisphereLight(0xfff4e0,0x6a8a5a,1.6));const d=new THREE.DirectionalLight(0xfff0d8,2.4);d.position.set(3,6,5);s.add(d);
 const gr=new THREE.Mesh(new THREE.PlaneGeometry(60,30),new THREE.MeshToonMaterial({color:'#8ab86a'}));gr.rotation.x=-Math.PI/2;s.add(gr);
-const c=new THREE.PerspectiveCamera(30,1280/560,0.1,200);
+const c=new THREE.PerspectiveCamera(30,1600/600,0.1,200);
 window.objs=[];window.step=(dt,sp,n)=>{for(let i=0;i<n;i++)objs.forEach(o=>o.userData.anim(dt,sp,0));r.render(s,c);};
-window.build=async(list)=>{await loadKinModels();list.forEach((sp,i)=>{const o=buildKin(sp,{scale:sp==='sylvara'?1.3:1});objs.push(o);o.position.set((i-(list.length-1)/2)*2.0,0,0);o.rotation.y=0.35;s.add(o);});c.position.set(0,3.4,15);c.lookAt(0,0.9,0);r.render(s,c);window.done=1;};
+window.build=async(list)=>{await loadKinModels();list.forEach((sp,i)=>{const o=buildKin(sp,{scale:sp==='sylvara'?1.3:1});objs.push(o);o.position.set((i-(list.length-1)/2)*2.0,0,0);o.rotation.y=0.35;s.add(o);});c.position.set(0,4,22);c.lookAt(0,0.9,0);r.render(s,c);window.done=1;};
 </script></body></html>

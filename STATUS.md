@@ -4,12 +4,14 @@ Read this first. Last updated: 2026-12-19.
 
 ## Now
 
-- Version 0.8 (2026-12-19) on `main`
+- Version 0.9 (2026-12-20) on `main`
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
+
+- 0.9: all 17 Kin are Tripo sculpts; 15 are rigged and animated by Tripo (`models/tripo/rigged/`, clips idle/walk/run/slash/hurt for two-legged Kin, walk for the rest). Umbrisk and Ashwisp (birds/moths: Tripo has no flying motion) keep the code-driven wing motion
 
 - 0.8: heavier combat (knockback, hit-stop, interrupts, perfect dodge, spam penalty, clear attack warnings), code-driven limb motion for Tripo Kin, camera fix, painterly world/people shading, herds, birds and fish, elite Kin, 6 treasures, 6 lore stones, 4 trainer duels; Chapter 2 and side quests tested end to end; fixed a bug that threw players out of the Ashveil Wastes and a Solvyrm crash
 
@@ -21,16 +23,17 @@ Read this first. Last updated: 2026-12-19.
 
 ## Next
 
-- Tripo credits ran out. Still on Blender models: Ashwisp, Quartzback, Geyserpup, Solflare, Thornling, Bastion, Kharnox, world pieces, people. Continue when the owner has credits again
+- Still Blender: world pieces and people
+- Four-legged and six-legged Kin only have a walk clip from Tripo (no attack/idle presets for them yet)
 - Owner wants many more creatures later: agree the designs with him first
 - Not yet run on a real Windows PC or a real phone
-- Rigging with Tripo when credits are back would replace the code-driven motion
 
 ## History
 
 | Date | Change |
 |---|---|
 | 2026-12-19 | Free agent: an issue titled "Agent: ..." by the owner starts it |
+| 2026-12-20 | v0.9: every Kin a Tripo sculpt, 15 rigged and animated |
 | 2026-12-19 | v0.8: combat feel, creature motion, camera, world activities, Chapter 2 tested |
 | 2026-12-19 | Windows PC app (Electron, zip build), Three.js bundled offline |
 | 2026-12-19 | v0.7: Tripo creatures, Ashveil Wastes, Kin Dex, side quests |
