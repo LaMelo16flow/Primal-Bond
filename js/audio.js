@@ -7,18 +7,40 @@ export function start() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.8; master.connect(ctx.destination);
-  musicBus = ctx.createGain(); musicBus.gain.value = 0.32; musicBus.connect(master);
-  sfxBus = ctx.createGain(); sfxBus.gain.value = 0.7; sfxBus.connect(master);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : VOL.master; master.connect(ctx.destination);
+  musicBus = ctx.createGain(); musicBus.gain.value = 0.4 * VOL.music; musicBus.connect(master);
+  sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8 * VOL.sfx; sfxBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(schedule, 90);
   if (pendingTrack) music(pendingTrack);
 }
 export const isMuted = () => muted;
+// volumes 0..1, set from the Settings screen
+const VOL = { master: 0.8, music: 0.8, sfx: 0.9 };
+try { Object.assign(VOL, JSON.parse(localStorage.getItem('pb_vol') || '{}')); } catch (e) {}
+export const getVolumes = () => ({ ...VOL });
+export function setVolumes(v) {
+  Object.assign(VOL, v); try { localStorage.setItem('pb_vol', JSON.stringify(VOL)); } catch (e) {}
+  if (!ctx) return;
+  master.gain.setTargetAtTime(muted ? 0 : VOL.master, ctx.currentTime, 0.05);
+  musicBus.gain.setTargetAtTime(0.4 * VOL.music, ctx.currentTime, 0.05);
+  sfxBus.gain.setTargetAtTime(0.8 * VOL.sfx, ctx.currentTime, 0.05);
+}
+// studio intro: a deep rising whoosh, then a heavy hit with a long ringing tail
+export function introSting() {
+  if (!ctx) return;
+  noise(1.3, { vol: 0.5, freq: 120, sweep: 18, q: 0.8, type: 'lowpass' });
+  noise(1.2, { vol: 0.18, freq: 300, sweep: 10, q: 2, at: 0.1 });
+  const at = 1.25;
+  tone(55, 1.6, { type: 'sine', vol: 0.9, at, slide: 0.5, attack: 0.004 });
+  tone(110, 0.9, { type: 'triangle', vol: 0.35, at, slide: 0.6, attack: 0.004 });
+  noise(0.35, { vol: 0.6, freq: 900, sweep: 0.2, q: 0.7, type: 'lowpass', at });
+  [196, 293.7, 392].forEach((f, i) => tone(f, 2.4, { type: 'sine', vol: 0.07, at: at + 0.05 + i * 0.02, attack: 0.02 }));
+}
 export function setMuted(m) {
   muted = m; try { localStorage.setItem('pb_muted', m ? '1' : '0'); } catch (e) {}
-  if (master) master.gain.setTargetAtTime(m ? 0 : 0.8, ctx.currentTime, 0.05);
+  if (master) master.gain.setTargetAtTime(m ? 0 : VOL.master, ctx.currentTime, 0.05);
 }
 
 // ---------- building blocks ----------

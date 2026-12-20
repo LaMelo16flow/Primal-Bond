@@ -48,3 +48,5 @@ Read this first. Last updated: 2026-12-19.
 | 2026-12-19 | Windows PC app (Electron, zip build), Three.js bundled offline |
 | 2026-12-19 | v0.7: Tripo creatures, Ashveil Wastes, Kin Dex, side quests |
 | 2026-12-19 | Added `CLAUDE.md` and this file |
+
+- 2026-12-20: v0.11 WIP — settings menu (graphics/sound/controls/language, key rebinding), United Warriors Studio intro with whoosh+hit, FPS counter, first 11 Tripo scenery models (cottages, lighthouse, well, lamp, fence, dock, oak, pine). Next: rocks, bushes, palms, ruins, Ashveil props, then rebuild Windows zip.

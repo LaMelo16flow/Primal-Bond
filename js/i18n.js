@@ -1,6 +1,14 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    tapStart: 'Click or tap to start', settings: 'Settings', back: 'Back', on: 'On', off: 'Off',
+    tab_graphics: 'Graphics', tab_sound: 'Sound', tab_controls: 'Controls', tab_language: 'Language',
+    set_quality: 'Graphics quality', q_auto: 'Auto', q_min: 'Minimum', q_low: 'Low', q_med: 'Medium', q_high: 'High',
+    set_autoNote: 'Auto picks the best level your device can run smoothly. Now: {q}', set_res: 'Render resolution', set_fps: 'Show FPS', set_shake: 'Screen shake', set_full: 'Fullscreen',
+    set_master: 'Master volume', set_music: 'Music', set_sfx: 'Sound effects', set_mute: 'Mute all',
+    set_sens: 'Camera sensitivity', set_invert: 'Invert camera up/down', set_keys: 'Keys (click, then press a key)', set_pressKey: 'Press a key…', set_resetKeys: 'Reset keys', set_lang: 'Language',
+    act_up: 'Move forward', act_down: 'Move back', act_left: 'Move left', act_right: 'Move right', act_run: 'Run', act_m1: 'Move 1', act_m2: 'Move 2', act_m3: 'Move 3', act_m4: 'Move 4',
+    act_dodge: 'Dodge', act_act: 'Talk / bond', act_back: 'Call back Kin', act_tether: 'Tether burst', act_echo: 'Call Echo', act_menu: 'Menu',
     lookN: 'Look {n}', lookLabel: 'Look',
     qualityAuto: 'Auto graphics: {q}',
     eliteName: 'Elite {kin}', chestFound: 'Treasure! +{n} Primal Shard(s)', loreStone: 'Lore Stone', loreCount: 'Lore Stones read: {n}/{all}', openChest: 'E: Open', readStone: 'E: Read',
@@ -179,6 +187,14 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    tapStart: 'Cliquez ou touchez pour commencer', settings: 'Paramètres', back: 'Retour', on: 'Oui', off: 'Non',
+    tab_graphics: 'Graphismes', tab_sound: 'Son', tab_controls: 'Commandes', tab_language: 'Langue',
+    set_quality: 'Qualité graphique', q_auto: 'Auto', q_min: 'Minimum', q_low: 'Basse', q_med: 'Moyenne', q_high: 'Haute',
+    set_autoNote: 'Auto choisit le meilleur niveau fluide pour votre appareil. Actuel : {q}', set_res: 'Résolution du rendu', set_fps: 'Afficher les FPS', set_shake: "Tremblement d'écran", set_full: 'Plein écran',
+    set_master: 'Volume général', set_music: 'Musique', set_sfx: 'Effets sonores', set_mute: 'Tout couper',
+    set_sens: 'Sensibilité caméra', set_invert: 'Inverser haut/bas', set_keys: 'Touches (cliquez, puis appuyez sur une touche)', set_pressKey: 'Appuyez…', set_resetKeys: 'Réinitialiser', set_lang: 'Langue',
+    act_up: 'Avancer', act_down: 'Reculer', act_left: 'Gauche', act_right: 'Droite', act_run: 'Courir', act_m1: 'Attaque 1', act_m2: 'Attaque 2', act_m3: 'Attaque 3', act_m4: 'Attaque 4',
+    act_dodge: 'Esquive', act_act: 'Parler / lier', act_back: 'Rappeler le Kin', act_tether: 'Explosion de lien', act_echo: "Appeler l'Écho", act_menu: 'Menu',
     lookN: 'Style {n}', lookLabel: 'Apparence',
     qualityAuto: 'Graphismes auto : {q}',
     eliteName: '{kin} d\'élite', chestFound: 'Trésor ! +{n} Éclat(s) Primal', loreStone: 'Pierre de légende', loreCount: 'Pierres lues : {n}/{all}', openChest: 'E : Ouvrir', readStone: 'E : Lire',

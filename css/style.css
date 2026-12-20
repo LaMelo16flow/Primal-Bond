@@ -187,3 +187,39 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 .mrow.dex{display:block;overflow:hidden}
 .dexpic{float:left;width:56px;height:56px;border-radius:10px;margin-right:8px;background:#2a2440;border:1px solid #c9a75a;object-fit:cover}
 .dexpic.unk{display:flex;align-items:center;justify-content:center;font-size:24px;color:#8a7a9a}
+
+/* studio intro */
+#studio{position:fixed;inset:0;z-index:200;background:#07050c;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#studio .tapstart{color:#d8c79a;font:600 18px/1.4 Georgia,serif;letter-spacing:.2em;animation:blink 1.6s infinite}
+#studio .logo{position:absolute;display:flex;flex-direction:column;align-items:center;opacity:0}
+#studio.play .tapstart{display:none}
+#studio.play .logo{animation:logoIn 3.6s ease forwards}
+#studio .crest{width:120px;height:140px;filter:drop-shadow(0 0 18px rgba(255,200,110,.45))}
+#studio.play .crest{animation:crestHit 3.6s ease forwards}
+#studio .name{margin-top:18px;color:#f3e2b4;font:700 38px Georgia,serif;letter-spacing:.18em;text-shadow:0 0 22px rgba(255,190,90,.5)}
+#studio .sub{margin-top:6px;color:#b99a5a;font:600 16px Georgia,serif;letter-spacing:.5em}
+#studio.out{animation:fadeOut .7s forwards}
+@keyframes blink{50%{opacity:.35}}
+@keyframes logoIn{0%{opacity:0;transform:scale(1.25);filter:blur(10px)}30%{opacity:0}36%{opacity:1;transform:scale(1);filter:blur(0)}85%{opacity:1}100%{opacity:0}}
+@keyframes crestHit{0%,34%{transform:scale(1.6) rotate(-8deg)}38%{transform:scale(.92) rotate(0)}44%{transform:scale(1.04)}50%,100%{transform:scale(1)}}
+@keyframes fadeOut{to{opacity:0;visibility:hidden}}
+/* fps counter */
+#fpsbox{position:fixed;right:10px;bottom:10px;z-index:150;background:rgba(10,8,18,.7);color:#9ff09f;font:600 13px monospace;padding:4px 8px;border-radius:6px;pointer-events:none}
+/* settings */
+#settings{z-index:120;background:rgba(10,8,18,.55);display:flex;align-items:center;justify-content:center}
+#settings.hidden{display:none}
+.spanel{width:min(560px,94vw);max-height:90vh;overflow:auto;background:linear-gradient(#f6ecd4,#ead8b0);border:2px solid #b8862e;border-radius:16px;padding:18px 20px;color:#3a2a18;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.spanel h2{margin:0 0 10px;text-align:center;font-family:Georgia,serif}
+.spanel h3{margin:14px 0 6px;font-family:Georgia,serif}
+.stabs{display:flex;gap:6px;margin-bottom:12px}
+.stabs button,.schoice button,.stog,.skey,.sreset{border:1px solid #b8862e;background:#fff8e6;color:#3a2a18;border-radius:8px;padding:6px 10px;font-weight:600;cursor:pointer}
+.stabs button{flex:1}
+.stabs button.on,.schoice button.on,.stog.on{background:#c9a75a;color:#241a10}
+.srow{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+.srow label{flex:1;min-width:120px;font-weight:600}
+.srow input[type=range]{flex:1.4;accent-color:#b8862e}
+.sval{width:48px;text-align:right;font-variant-numeric:tabular-nums}
+.schoice{display:flex;gap:4px;flex-wrap:wrap}
+.skeys{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.skey{min-width:70px}.skey.wait{background:#ffe08a}
+.snote{margin:0;font-size:13px;opacity:.75}

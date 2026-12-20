@@ -7,18 +7,30 @@ export const input = {
   touch: false,
 };
 
-const ACTIONS = {
-  Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4',
-  Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4',
-  Space: 'dodge', KeyQ: 'back', KeyF: 'tether', KeyE: 'act', Enter: 'act',
-  KeyR: 'echo', Escape: 'menu',
-};
+// rebindable keys (Settings → Controls). Each action can have one main key; the extras stay fixed.
+export const DEFAULT_BINDS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft',
+  m1: 'Digit1', m2: 'Digit2', m3: 'Digit3', m4: 'Digit4', dodge: 'Space', act: 'KeyE', back: 'KeyQ', tether: 'KeyF', echo: 'KeyR', menu: 'Escape' };
+export const BINDS = { ...DEFAULT_BINDS };
+try { Object.assign(BINDS, JSON.parse(localStorage.getItem('pb_binds') || '{}')); } catch (e) {}
+let ACTIONS = {};
+function rebuild() {
+  ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act' };
+  const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', act: 'act', back: 'back', tether: 'tether', echo: 'echo', menu: 'menu' };
+  for (const [a, v] of Object.entries(map)) ACTIONS[BINDS[a]] = v;
+  if (BINDS.menu !== 'Escape') ACTIONS.Escape = 'menu';
+}
+rebuild();
+export function setBind(action, code) { BINDS[action] = code; try { localStorage.setItem('pb_binds', JSON.stringify(BINDS)); } catch (e) {} rebuild(); }
+export function resetBinds() { Object.assign(BINDS, DEFAULT_BINDS); try { localStorage.removeItem('pb_binds'); } catch (e) {} rebuild(); }
+export let captureKey = null;   // set by the settings screen while waiting for a key
+export function setCapture(fn) { captureKey = fn; }
 
 export function initInput(canvas) {
   input.touch = ('ontouchstart' in window) || matchMedia('(pointer: coarse)').matches;
   if (input.touch) document.body.classList.add('touch');
 
   addEventListener('keydown', e => {
+    if (captureKey) { e.preventDefault(); const f = captureKey; captureKey = null; f(e.code); return; }
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     if (!input.keys.has(e.code) && ACTIONS[e.code]) input.pressed.add(ACTIONS[e.code]);
     input.keys.add(e.code);
@@ -72,13 +84,13 @@ export function initInput(canvas) {
 export function moveVector() {
   const k = input.keys;
   let x = 0, y = 0;
-  if (k.has('KeyW') || k.has('ArrowUp')) y -= 1;
-  if (k.has('KeyS') || k.has('ArrowDown')) y += 1;
-  if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
-  if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+  if (k.has(BINDS.up) || k.has('ArrowUp')) y -= 1;
+  if (k.has(BINDS.down) || k.has('ArrowDown')) y += 1;
+  if (k.has(BINDS.left) || k.has('ArrowLeft')) x -= 1;
+  if (k.has(BINDS.right) || k.has('ArrowRight')) x += 1;
   x += input.move.x; y += input.move.y;
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-  return { x, y, run: k.has('ShiftLeft') || k.has('ShiftRight') };
+  return { x, y, run: k.has(BINDS.run) || k.has('ShiftRight') };
 }
 
 export function endFrame() { input.pressed.clear(); input.camDX = input.camDY = 0; input.zoom = 0; }

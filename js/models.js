@@ -50,10 +50,38 @@ function envMaterial(src, hasColor) {
 export function setGlowBoost(k) { envMats.forEach((m, key) => { if (key[0] === 'g') m.emissiveIntensity = 1.6 * k; }); }
 export async function loadEnv() {
   const loader = new GLTFLoader();
-  await Promise.all(ENV_NAMES.map(n => new Promise(res => loader.load(`models/env/${n}.glb`, g => {
-    g.scene.traverse(o => { if (o.isMesh) { o.material = envMaterial(o.material, !!o.geometry.attributes.color); o.castShadow = true; o.receiveShadow = true; } });
-    ENV[n] = g.scene; res();
-  }, undefined, () => res()))));
+  loader.setMeshoptDecoder(MeshoptDecoder);
+  TRIPO_PRESENT = new Set(TRIPO_ENV);
+  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(null)));
+  await Promise.all(ENV_NAMES.map(async n => {
+    const [b, a] = await Promise.all([ld(`models/env/${n}.glb`), (TRIPO_PRESENT.has(TRIPO_ALIAS[n] || n)) ? ld(`models/tripo/env/${TRIPO_ALIAS[n] || n}.glb`) : null]);
+    if (b) b.traverse(o => { if (o.isMesh) { o.material = envMaterial(o.material, !!o.geometry.attributes.color); o.castShadow = true; o.receiveShadow = true; } });
+    ENV[n] = a ? fitEnv(a, b) : b;
+  }));
+}
+// Tripo-made scenery (models/tripo/env/<name>.glb): low-poly, hand-painted textures. It takes the place, size and facing
+// of the Blender piece: same longest side, feet on the ground, its long side turned the same way.
+// files present in models/tripo/env; variants without their own file reuse a sibling's (e.g. oak2 → oak0)
+export const TRIPO_ENV = ['cottage0', 'cottage1', 'cottage2', 'lighthouse', 'well', 'lamp', 'fence', 'dock', 'oak0', 'oak1', 'pine0'];
+const TRIPO_ALIAS = { oak2: 'oak0', giant1: 'giant0', bush2: 'bush1', pillar1: 'pillar0', pillar2: 'pillar0', stone1: 'stone0',
+  shroom2: 'shroom0', obsidian1: 'obsidian0', lavarock1: 'lavarock0', deadtree1: 'deadtree0' };
+let TRIPO_PRESENT = new Set();
+const envTexMats = new Map();
+function fitEnv(a, ref) {
+  const bx = new THREE.Box3().setFromObject(a), sa = bx.getSize(new THREE.Vector3());
+  const g = new THREE.Group(), inner = new THREE.Group(); inner.add(a); g.add(inner);
+  let k = 1;
+  if (ref) {
+    const sr = new THREE.Box3().setFromObject(ref).getSize(new THREE.Vector3());
+    if ((sa.x > sa.z) !== (sr.x > sr.z) && Math.abs(sr.x - sr.z) > 0.15 * Math.max(sr.x, sr.z)) inner.rotation.y = Math.PI / 2;
+    k = Math.max(sr.x, sr.y, sr.z) / Math.max(sa.x, sa.y, sa.z);
+  }
+  const c = bx.getCenter(new THREE.Vector3());
+  a.position.set(-c.x, -bx.min.y, -c.z); inner.scale.setScalar(k);
+  a.traverse(o => { if (!o.isMesh) return; const m = o.material, key = m.map ? m.map.uuid : m.color.getHexString();
+    let tm = envTexMats.get(key); if (!tm) envTexMats.set(key, tm = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }));
+    o.material = tm; o.castShadow = true; o.receiveShadow = true; });
+  return g;
 }
 // a placed copy of an environment piece (shares geometry and materials)
 export function envObj(name, x, y, z, rotY = 0, scale = 1) {

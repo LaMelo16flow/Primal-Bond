@@ -211,3 +211,8 @@ First playable build.
 - Creator: Gender + Look 1/2/3 (skin, hair and outfit colour pickers are hidden when Tripo people are loaded). Old saves get Look 1 of their gender.
 - Speed: new Minimum level (outlines off, no shadows, no grass, no bloom pass, half resolution, 75 m view). Low and Minimum render without post-processing. Auto now starts on Low. People more than 70 m away are hidden. Collisions go through an 8 m grid (a small temporary list no longer rebuilds it every frame). The Electron app asks Windows for the fast graphics chip and ignores Chromium's GPU blocklist.
 - Measured in the software-rendering test browser on Low: coast ~5.7 fps, Ashveil ~16.7 fps (before this round: 2.6 / 5.3). The old 80-part people were the biggest cost on the coast.
+
+## v0.11 (WIP, 2026-12-20)
+- Settings panel, studio intro with sound, FPS box.
+- Tripo scenery loader with variant aliases; 11 pieces in.
+- SwiftShader test: coast 8.3 fps, Ashveil 33.7 fps. Old Blender rock/bush chunks (up to 76k tris) still dominate; replacing next.

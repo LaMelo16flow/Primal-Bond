@@ -8,6 +8,7 @@ import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic } from './bake.js';
+import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
@@ -45,7 +46,8 @@ let resScale = 1;
 if (!autoMode && !['min', 'low', 'medium', 'high'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {
   setOutlines(quality !== 'min');
-  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1));
+  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
+  $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
   camera.far = { min: 80, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
   bloom.enabled = quality === 'medium' || quality === 'high'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
@@ -1377,22 +1379,25 @@ function renderMenu() {
   });
 }
 function toggleMenu() {
-  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); $('menu-quality').textContent = qualityLabel(); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); }
+  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); }
   else if (phase === 'menu') { phase = 'play'; showScreen(null); }
 }
 $('btn-menu').onclick = toggleMenu;
 $('menu-close').onclick = toggleMenu;
 $('menu-save').onclick = () => save(true);
-$('menu-quality').onclick = () => {
-  // Auto → Low → Medium → High → Auto
-  if (autoMode) { autoMode = false; quality = 'min'; }
-  else if (quality === 'high') { autoMode = true; }
-  else quality = { min: 'low', low: 'medium', medium: 'high' }[quality];
-  resScale = 1;
+$('menu-settings').onclick = () => openSettings();
+// Settings screen hooks
+function setGraphicsMode(v) {
+  autoMode = v === 'auto'; if (!autoMode) quality = v; resScale = 1;
   try { localStorage.setItem('pb_quality_mode', autoMode ? 'auto' : 'manual'); localStorage.setItem('pb_quality', quality); } catch (e) {}
-  applyQuality(); $('menu-quality').textContent = qualityLabel();
-};
-$('menu-sound').onclick = () => { SFX.setMuted(!SFX.isMuted()); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); };
+  applyQuality();
+}
+initSettings({
+  getGraphics: () => ({ mode: autoMode ? 'auto' : quality, level: quality }),
+  setGraphics: setGraphicsMode, applyGraphics: () => applyQuality(),
+  setLang: l => { setLang(l); refreshTexts(); }, canFullscreen: () => !!document.fullscreenEnabled,
+  onClose: () => { if (phase === 'menu') renderMenu(); },
+});
 
 // ---------- cutscenes: letterbox + camera moves ----------
 let camShot = null;
@@ -1436,8 +1441,8 @@ function updateCamera(dt) {
     camera.lookAt(p.x - side.x * 1.1, p.y + 1.0, p.z - side.z * 1.1);
     return;
   }
-  camYaw -= input.camDX * 0.006;
-  camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004, 0.12, 1.1);
+  camYaw -= input.camDX * 0.006 * SETTINGS.sens;
+  camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004 * SETTINGS.sens * (SETTINGS.invertY ? -1 : 1), 0.12, 1.1);
   camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.8, 4, 13);
   const fight = engaged && engaged.state !== 'flee' ? (engaged.boss ? 5 : 1.5) : 0;
   const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
@@ -1464,6 +1469,7 @@ function updateCamera(dt) {
   if (camK < 0.999) camera.position.set(camTarget.x + cdx * camK, camTarget.y + cy0 * Math.max(camK, 0.35) + (1 - camK) * 0.6, camTarget.z + cdz * camK);
   const gy = height(camera.position.x, camera.position.z) + 0.6;
   if (camera.position.y < gy) camera.position.y = gy;
+  if (shake > 0 && !SETTINGS.shake) shake = 0;
   if (shake > 0) { shake -= dt; camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; }
   camera.lookAt(camTarget);
 }
@@ -1513,7 +1519,7 @@ function findInteract() {
 function handleActions() {
   const P = input.pressed;
   if (UI.isBusy()) return;
-  if (P.has('menu')) { toggleMenu(); return; }
+  if (P.has('menu')) { if (settingsOpen()) closeSettings(); else toggleMenu(); return; }
   if (phase !== 'play' || UI.isBusy()) return;
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
   if (P.has('dodge') && comp && comp.dodgeCd <= 0 && !comp.action) {
@@ -1563,9 +1569,11 @@ function autoQuality(raw) {
     else if (goodT >= 10 && i < 3 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
   } else goodT = 0;
 }
+let fpsT = 0, fpsN = 0;
+function fpsCount(raw) { if (!SETTINGS.showFps) return; fpsT += raw; fpsN++; if (fpsT >= 0.5) { $('fpsbox').textContent = Math.round(fpsN / fpsT) + ' FPS · ' + (autoMode ? 'Auto ' : '') + t('quality_' + quality).split(/: ?/).pop(); fpsT = fpsN = 0; } }
 function frame() {
   requestAnimationFrame(frame);
-  const rawDt = clock.getDelta(); autoQuality(rawDt);
+  const rawDt = clock.getDelta(); autoQuality(rawDt); fpsCount(rawDt);
   let dt = Math.min(0.05, rawDt);
   if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
   else if (slowMo > 0) { slowMo -= dt; dt *= 0.35; }
@@ -1608,7 +1616,20 @@ function frame() {
 applyDom();
 setupTitle();
 showScreen('title');
+$('btn-settings').onclick = () => openSettings();
 $('loading').remove();
 frame();
+// studio intro: first tap unlocks sound, then the logo plays (any key or tap skips it)
+(() => {
+  const st = $('studio');
+  if (navigator.webdriver && !location.search.includes('intro')) { st.remove(); return; }
+  let stage = 0;
+  const finish = () => { if (stage === 2) return; stage = 2; st.classList.add('out'); setTimeout(() => st.remove(), 700); };
+  const go = () => {
+    if (stage === 0) { stage = 1; SFX.start(); SFX.introSting(); st.classList.add('play'); setTimeout(finish, 3700); setTimeout(() => (st.dataset.skip = 1), 600); }
+    else if (st.dataset.skip) finish();
+  };
+  st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
+})();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
 window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
