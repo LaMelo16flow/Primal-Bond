@@ -39,6 +39,7 @@ Read this first. Last updated: 2026-12-19.
 
 | Date | Change |
 |---|---|
+| 2026-12-20 | Free agent moved to LaMelo16flow/workspace-, which holds the key: start jobs there or from My workplace |
 | 2026-12-19 | Free agent: an issue titled "Agent: ..." by the owner starts it |
 | 2026-12-20 | v0.10: Tripo people, Minimum graphics, more speed-ups |
 | 2026-12-20 | v0.9.2: automatic graphics up and down |
