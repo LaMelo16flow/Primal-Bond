@@ -1,6 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    lookN: 'Look {n}', lookLabel: 'Look',
     qualityAuto: 'Auto graphics: {q}',
     eliteName: 'Elite {kin}', chestFound: 'Treasure! +{n} Primal Shard(s)', loreStone: 'Lore Stone', loreCount: 'Lore Stones read: {n}/{all}', openChest: 'E: Open', readStone: 'E: Read',
     duelQ: 'Accept the duel?', duelA: ['Let\'s fight!', 'Not now'], duelNo: 'Coward! …Kidding. Come back any time.', duelStart: 'Duel with {name}!',
@@ -82,7 +83,7 @@ const STR = {
     bossPhase2: 'Sylvara\'s roots awaken! The forest fights with it.', combo: 'COMBO! Next hits ×1.3',
     gateOpened: 'The boulders at the north gate have rolled away…', answer: 'E: Answer', breakChain: 'E: Break the chain',
     areaThornwood: 'THE THORNWOOD', areaCoast: 'THE DROWNED COAST', bossName: 'SYLVARA, THE VERDANT STAG',
-    quality_auto: 'Quality: Auto ({q})', quality_low: 'Quality: Low', quality_medium: 'Quality: Medium', quality_high: 'Quality: High', chainedName: 'Chained Fawnroot', soundOn: 'Sound: on', soundOff: 'Sound: off', chainBroken: 'The Chain shatters!',
+    quality_auto: 'Quality: Auto ({q})', quality_min: 'Quality: Minimum', quality_low: 'Quality: Low', quality_medium: 'Quality: Medium', quality_high: 'Quality: High', chainedName: 'Chained Fawnroot', soundOn: 'Sound: on', soundOff: 'Sound: off', chainBroken: 'The Chain shatters!',
     obj_gate: 'The north gate is open: enter the Thornwood', obj_tw1: 'Search the Thornwood for Elara\'s trail',
     obj_shrine: 'Reach Sylvara\'s shrine at the heart of the forest', obj_v04: 'Elara went north… (the story continues in v0.4)',
     soldier: 'Covenant Soldier', corin: 'Corin Vale', tavi: 'Tavi',
@@ -178,6 +179,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    lookN: 'Style {n}', lookLabel: 'Apparence',
     qualityAuto: 'Graphismes auto : {q}',
     eliteName: '{kin} d\'élite', chestFound: 'Trésor ! +{n} Éclat(s) Primal', loreStone: 'Pierre de légende', loreCount: 'Pierres lues : {n}/{all}', openChest: 'E : Ouvrir', readStone: 'E : Lire',
     duelQ: 'Accepter le duel ?', duelA: ['On se bat !', 'Pas maintenant'], duelNo: 'Trouillard ! …Je rigole. Reviens quand tu veux.', duelStart: 'Duel contre {name} !',
@@ -259,7 +261,7 @@ const STR = {
     bossPhase2: 'Les racines de Sylvara s\'éveillent ! La forêt combat avec lui.', combo: 'COMBO ! Prochains coups ×1,3',
     gateOpened: 'Les rochers de la porte nord ont roulé de côté…', answer: 'E : Répondre', breakChain: 'E : Briser la chaîne',
     areaThornwood: 'LA FORÊT D\'ÉPINES', areaCoast: 'LA CÔTE NOYÉE', bossName: 'SYLVARA, LE CERF VERDOYANT',
-    quality_auto: 'Qualité : Auto ({q})', quality_low: 'Qualité : Basse', quality_medium: 'Qualité : Moyenne', quality_high: 'Qualité : Haute', chainedName: 'Fawnroot enchaîné', soundOn: 'Son : activé', soundOff: 'Son : coupé', chainBroken: 'La Chaîne vole en éclats !',
+    quality_auto: 'Qualité : Auto ({q})', quality_min: 'Qualité : Minimum', quality_low: 'Qualité : Basse', quality_medium: 'Qualité : Moyenne', quality_high: 'Qualité : Haute', chainedName: 'Fawnroot enchaîné', soundOn: 'Son : activé', soundOff: 'Son : coupé', chainBroken: 'La Chaîne vole en éclats !',
     obj_gate: 'La porte nord est ouverte : entre dans la Forêt d\'Épines', obj_tw1: 'Cherche la piste d\'Elara dans la Forêt d\'Épines',
     obj_shrine: 'Atteins le sanctuaire de Sylvara au cœur de la forêt', obj_v04: 'Elara est partie vers le nord… (la suite en v0.4)',
     soldier: 'Soldate du Pacte', corin: 'Corin Vale', tavi: 'Tavi',

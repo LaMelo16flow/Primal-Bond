@@ -8,7 +8,7 @@ import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic } from './bake.js';
-import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
+import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
@@ -40,25 +40,28 @@ composer.addPass(new OutputPass());
 let quality = 'high';
 // 'auto' (default): the game picks Low/Medium/High and the render resolution by itself from the measured frame rate
 let autoMode = true;
-try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (input.touch ? 'low' : 'medium'); } catch (e) { quality = 'medium'; }
-let resScale = 1;   // auto mode fine-tunes resolution between levels
+try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || 'low'; } catch (e) { quality = 'medium'; }
+let resScale = 1;
+if (!autoMode && !['min', 'low', 'medium', 'high'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {
-  renderer.setPixelRatio({ low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1));
-  camera.far = { low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
-  bloom.enabled = quality !== 'low'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
+  setOutlines(quality !== 'min');
+  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1));
+  camera.far = { min: 80, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
+  bloom.enabled = quality === 'medium' || quality === 'high'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
   resize();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 await loadEnv();
-setPainterly(quality !== 'low');
+setPainterly(quality === 'medium' || quality === 'high');
 const world = buildWorld(scene);
 { const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene);
 applyQuality();
 await loadKinModels();
 await loadPeople();
+await loadTripoPeople();
 
 // ---------- state ----------
 const SAVE_KEY = 'pb_save_v2';
@@ -79,6 +82,7 @@ function load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } cat
 const player = { obj: null, pos: V(PLACES.start.x, 0, PLACES.start.z), yaw: 0, speed: 0 };
 function rebuildPlayer() {
   if (player.obj) scene.remove(player.obj);
+  if (hasTripoPeople() && !state.look.tripo) state.look.tripo = (state.look.gender || 'boy') + '1';
   player.obj = buildHuman({ ...state.look, pack: true }); scene.add(player.obj);
 }
 function place(e, dt = 0, lift = 0) {
@@ -90,7 +94,8 @@ function place(e, dt = 0, lift = 0) {
 
 const npcs = [];
 function addNpc(id, look, p, yaw = 0, cond = () => true) {
-  const obj = buildHuman(look); scene.add(obj);
+  const tid = { scout: 'soldier' }[id] || id.replace('duel_', '');
+  const obj = buildHuman({ ...look, tripo: tid, scale: { pip: 0.62, tavi: 0.66 }[tid] || 1 }); scene.add(obj);
   const n = { id, obj, pos: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond };
   place(n, 1); obj.rotation.y = yaw; npcs.push(n);
 }
@@ -1253,6 +1258,16 @@ function buildCreatorOptions() {
     });
   };
   opt('cc-gender', ['boy', 'girl'], 'gender');
+  if (hasTripoPeople()) {
+    // ready-made characters: pick one of three looks per gender
+    if (!L.tripo || !L.tripo.startsWith(L.gender)) L.tripo = L.gender + '1';
+    const el = $('cc-hair'); el.innerHTML = '';
+    [1, 2, 3].forEach(n => { const b = document.createElement('button'); b.textContent = t('lookN', { n }); b.classList.toggle('on', L.tripo === L.gender + n);
+      b.onclick = () => { L.tripo = L.gender + n; buildCreatorOptions(); rebuildPlayer(); }; el.appendChild(b); });
+    ['cc-skin', 'cc-haircolor', 'cc-outfit'].forEach(id => { $(id).style.display = 'none'; const lb = $(id).previousElementSibling; if (lb) lb.style.display = 'none'; });
+    const hl = $('cc-hair').previousElementSibling; if (hl) hl.textContent = t('lookLabel');
+    return;
+  }
   opt('cc-skin', SKINS, 'skin', null, true);
   opt('cc-hair', ['short', 'long', 'spiky', 'bun'], 'hair');
   opt('cc-haircolor', HAIRCOLORS, 'hairColor', null, true);
@@ -1370,9 +1385,9 @@ $('menu-close').onclick = toggleMenu;
 $('menu-save').onclick = () => save(true);
 $('menu-quality').onclick = () => {
   // Auto → Low → Medium → High → Auto
-  if (autoMode) { autoMode = false; quality = 'low'; }
+  if (autoMode) { autoMode = false; quality = 'min'; }
   else if (quality === 'high') { autoMode = true; }
-  else quality = { low: 'medium', medium: 'high' }[quality];
+  else quality = { min: 'low', low: 'medium', medium: 'high' }[quality];
   resScale = 1;
   try { localStorage.setItem('pb_quality_mode', autoMode ? 'auto' : 'manual'); localStorage.setItem('pb_quality', quality); } catch (e) {}
   applyQuality(); $('menu-quality').textContent = qualityLabel();
@@ -1475,8 +1490,8 @@ function updatePlayer(dt) {
 function updateNpcs(dt) {
   wispPet.userData.anim(dt, 0);
   for (const n of npcs) {
-    const vis = n.cond(); n.obj.visible = vis; if (!vis) continue;
     const d = flat(n.pos, player.pos);
+    const vis = n.cond() && d < 70; n.obj.visible = vis; if (!vis) continue;   // far people are not drawn or animated
     n.yaw = d < 5 ? Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z) : n.baseYaw;
     place(n, dt); n.obj.userData.anim(dt, 0);
   }
@@ -1528,8 +1543,8 @@ let elapsed = 0;
 // Auto quality: every 2 s it measures the frame rate. Too slow → lower the resolution a little, then drop a level.
 // Smooth for a while (55+ fps) → raise the resolution back, then try the next level up. A level that proved too slow
 // is not tried again for a minute, so it never flips back and forth.
-let perfT = 0, perfN = 0, goodT = 0, blockUp = { medium: 0, high: 0 };
-const LEVELS = ['low', 'medium', 'high'];
+let perfT = 0, perfN = 0, goodT = 0, blockUp = { low: 0, medium: 0, high: 0 };
+const LEVELS = ['min', 'low', 'medium', 'high'];
 function qualityLabel() { return autoMode ? t('quality_auto', { q: t('quality_' + quality).split(/: ?/).pop() }) : t('quality_' + quality); }
 function setLevel(q, msg) { quality = q; resScale = 1; applyQuality(); if (msg) UI.toast(t('qualityAuto', { q: t('quality_' + q).split(/: ?/).pop() }), 2200); }
 function autoQuality(raw) {
@@ -1545,7 +1560,7 @@ function autoQuality(raw) {
   } else if (fps > 55) {
     goodT += 2;
     if (goodT >= 6 && resScale < 1) { resScale = Math.min(1, resScale + 0.15); applyQuality(); goodT = 0; }
-    else if (goodT >= 10 && i < 2 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
+    else if (goodT >= 10 && i < 3 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
   } else goodT = 0;
 }
 function frame() {
@@ -1585,7 +1600,7 @@ function frame() {
   world.update(dt, elapsed, player.pos, state.time ?? 16);
   renderer.toneMappingExposure = 1.05;
   updateCamera(dt);
-  composer.render();
+  if (bloom.enabled) composer.render(); else renderer.render(scene, camera);   // Low: no post-processing passes at all
   endFrame();
 }
 

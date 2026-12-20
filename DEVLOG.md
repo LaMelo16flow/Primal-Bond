@@ -205,3 +205,9 @@ First playable build.
 - Over 55 fps: after 6 s the resolution goes back up, after 10 s the next level is tried.
 - Menu button shows "Quality: Auto (Low)" etc. and cycles Auto → Low → Medium → High → Auto; any fixed level turns Auto off.
 - Tested: from a fresh start it settled on Low at 70 % in the slow test browser, and the menu cycles correctly.
+
+## v0.10 — Tripo people and more speed (Dec 2026)
+- People: 21 Tripo models, rigged biped, in `models/tripo/people/<id>.glb`. Player looks boy1-3 / girl1-3 with idle, walk, run, wave, cheer; NPCs (maren, odo, pip, corin, soldier (also the scout), tavi, voss, bram, wren, lune, teo, nia, rook, ivy, sera) with idle and wave. `tripoHuman()` in `models.js` plays idle/walk/run from speed and maps gestures (talk/command → wave, cheer → cheer). Face expressions are no-ops on these models. Pip and Tavi are scaled down as children. The old Blender people stay as fallback.
+- Creator: Gender + Look 1/2/3 (skin, hair and outfit colour pickers are hidden when Tripo people are loaded). Old saves get Look 1 of their gender.
+- Speed: new Minimum level (outlines off, no shadows, no grass, no bloom pass, half resolution, 75 m view). Low and Minimum render without post-processing. Auto now starts on Low. People more than 70 m away are hidden. Collisions go through an 8 m grid (a small temporary list no longer rebuilds it every frame). The Electron app asks Windows for the fast graphics chip and ignores Chromium's GPU blocklist.
+- Measured in the software-rendering test browser on Low: coast ~5.7 fps, Ashveil ~16.7 fps (before this round: 2.6 / 5.3). The old 80-part people were the biggest cost on the coast.

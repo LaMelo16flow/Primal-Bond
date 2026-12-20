@@ -250,7 +250,7 @@ export function buildWorld(scene) {
   const lampGlow = new THREE.PointLight(0xffd080, 2, 30); lampGlow.position.set(-30, height(-30, 22) + 11.6, 22); scene.add(lampGlow);
   const beamM = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending });
   const beamC = new THREE.Mesh(new THREE.ConeGeometry(3, 26, 16, 1, true), beamM); beamC.rotation.z = Math.PI / 2; beamC.position.x = 13;
-  const beamPivot = new THREE.Group(); beamPivot.position.set(-30, height(-30, 22) + 11.6, 22); beamPivot.add(beamC); scene.add(beamPivot);
+  const beamPivot = new THREE.Group(); beamPivot.userData.dynamic = true; beamPivot.position.set(-30, height(-30, 22) + 11.6, 22); beamPivot.add(beamC); scene.add(beamPivot);
   updaters.push(dt => (beamPivot.rotation.y += dt * 0.6));
   put('bush1', -26, 25, 0, 1.1); put('bush0', -34, 19, 0, 1); put('fence', -24, 26, 0.5);
 
@@ -259,6 +259,7 @@ export function buildWorld(scene) {
   const pierEnd = put('dock', 12, 43, Math.PI / 2, 1.3, 0, 0);
   if (pierEnd) pierEnd.position.y = WATER_Y + 0.15;
   const boats = [put('boat0', 18, 44, 0.3, 1.2), put('boat1', 7, 45, -0.4, 1.1), put('boat0', 24, 49, 1.2, 1.4)].filter(Boolean);
+  boats.forEach(b => { if (b) b.userData.dynamic = true; });
   boats.forEach(b => { b.position.y = WATER_Y - 0.15; b.userData.o = rnd() * 6; });
   updaters.push((dt, t) => boats.forEach(b => { b.position.y = WATER_Y - 0.15 + Math.sin(t * 1.1 + b.userData.o) * 0.08; b.rotation.z = Math.sin(t * 0.9 + b.userData.o) * 0.05; }));
   [[-14, 27], [20, 27], [27, 24], [-6, 29], [31, 20], [-20, 26], [36, 14]].forEach(([x, z], i) => put('palm0', x, z, rnd() * 6, 0.85 + rnd() * 0.35, 0.4));
@@ -284,7 +285,7 @@ export function buildWorld(scene) {
   [[-36, -12, 0], [-30, 2, 2], [-42, 0, 1], [26, 10, 0], [36, 16, 1], [-6, -34, 2], [6, -34, 2], [-20, 20, 1], [14, -16, 0], [40, -2, 1]].forEach(([x, z, v]) => put('pillar' + v, x, z, rnd() * 6, 1, 0.7));
   // boulders blocking the north path until two bonds are made
   const gateRocks = [];
-  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); if (o) o.userData.static = false; colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, col: colliders[colliders.length - 1] }); }
+  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); if (o) { o.userData.static = false; o.userData.dynamic = true; } colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, col: colliders[colliders.length - 1] }); }
 
   // ---------- grass and flowers ----------
   const grassPick = () => {
@@ -311,7 +312,7 @@ export function buildWorld(scene) {
     const bushTop = envObj('bush' + (i % 3), 0, 1.1, 0, 0, 1.6); if (bushTop) g.add(bushTop);
     const a = (i / 9) * Math.PI * 2, d = 80 + rnd() * 40;
     g.position.set(Math.cos(a) * d, 30 + rnd() * 22, Math.sin(a) * d); g.userData.base = g.position.y; g.userData.o = rnd() * 6;
-    scene.add(g); skyCrystals.push(g);
+    g.userData.dynamic = true; scene.add(g); skyCrystals.push(g);
   }
   updaters.push((dt, t) => skyCrystals.forEach(g => { g.position.y = g.userData.base + Math.sin(t * 0.3 + g.userData.o) * 1.2; g.rotation.y += dt * 0.03; }));
   const bone = toon('#efe6d2'), boneDark = toon('#c9bda2');
@@ -350,13 +351,13 @@ export function buildWorld(scene) {
   return {
     colliders, sun, tw,
     setQuality(q) {
-      const k = { low: 0.15, medium: 0.45, high: 0.85 }[q] || 1;
+      const k = { min: 0, low: 0.15, medium: 0.45, high: 0.85 }[q] ?? 1;
       GRASS.forEach(g => (g.im.count = Math.floor(g.full * k)));
-      sun.castShadow = q !== 'low';
+      sun.castShadow = q !== 'low' && q !== 'min';
       const size = q === 'high' ? 2048 : 1024;
       sun.shadow.camera.left = sun.shadow.camera.bottom = q === 'high' ? -40 : -28; sun.shadow.camera.right = sun.shadow.camera.top = q === 'high' ? 40 : 28; sun.shadow.camera.updateProjectionMatrix();
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-      coastFog.far = q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'low' ? 65 : 90;
+      coastFog.far = q === 'min' ? 75 : q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : 90;
     },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },
@@ -416,8 +417,22 @@ export function onPath(x, z, w = 1.6) {
   return d < w;
 }
 
+// colliders are looked up through a coarse grid (8 m cells) instead of checking all of them for every walker
+const CG = 8; let gridFor = null, gridLen = -1, grid = new Map();
+function cell(x, z) { return (Math.floor(x / CG) + 1000) * 4000 + Math.floor(z / CG) + 1000; }
+function buildGrid(cols) {
+  grid = new Map(); gridFor = cols; gridLen = cols.length;
+  for (const c of cols) {
+    const r = c.r + 1;
+    for (let x = Math.floor((c.x - r) / CG); x <= Math.floor((c.x + r) / CG); x++)
+      for (let z = Math.floor((c.z - r) / CG); z <= Math.floor((c.z + r) / CG); z++) {
+        const k = (x + 1000) * 4000 + z + 1000; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(c);
+      }
+  }
+}
+export function nearColliders(x, z, cols) { if (cols.length < 32) return cols; if (cols !== gridFor || cols.length !== gridLen) buildGrid(cols); return grid.get(cell(x, z)) || []; }
 export function resolveCollisions(p, radius, colliders) {
-  for (const c of colliders) {
+  for (const c of nearColliders(p.x, p.z, colliders)) {
     const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + radius;
     if (d < min && d > 0.0001) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
   }

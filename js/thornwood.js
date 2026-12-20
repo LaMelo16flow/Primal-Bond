@@ -103,7 +103,7 @@ export function buildThornwood(scene, colliders, updaters) {
   flowerField(scene, 900, pick, ['#7fe0ff', '#c08aff', '#b8ffcf']);
 
   // drifting light motes
-  const motes = new THREE.Group(); const moteM = new THREE.MeshBasicMaterial({ color: 0xb8ffcf });
+  const motes = new THREE.Group(); motes.userData.dynamic = true; const moteM = new THREE.MeshBasicMaterial({ color: 0xb8ffcf });
   for (let i = 0; i < 50; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 5, 4), moteM); m.userData.o = rnd() * 9; m.userData.x = (rnd() - 0.5) * 80; m.userData.z = TW_Z + (rnd() - 0.5) * 90; motes.add(m); }
   scene.add(motes);
   updaters.push((dt, t) => motes.children.forEach(m => m.position.set(m.userData.x + Math.sin(t * 0.3 + m.userData.o) * 3, H(m.userData.x, m.userData.z) + 1.5 + Math.sin(t + m.userData.o) * 0.8, m.userData.z + Math.cos(t * 0.2 + m.userData.o) * 3)));
@@ -126,12 +126,13 @@ export function buildThornwood(scene, colliders, updaters) {
   for (let i = 0; i < 5; i++) { const x = TW_PLACES.camp.x + (rnd() - 0.5) * 10, z = TW_PLACES.camp.z + (rnd() - 0.5) * 10; const c = inked(new THREE.BoxGeometry(0.9, 0.9, 0.9), toon('#7a5a3a')); c.position.set(x, H(x, z) + 0.45, z); c.rotation.y = rnd() * 3; scene.add(c); colliders.push({ x, z, r: 0.7 }); }
   const pole = inked(new THREE.CylinderGeometry(0.08, 0.08, 5, 6), steel); pole.position.set(TW_PLACES.camp.x, H(TW_PLACES.camp.x, TW_PLACES.camp.z) + 2.5, TW_PLACES.camp.z); scene.add(pole);
   const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 2), new THREE.MeshToonMaterial({ color: '#a8323a', gradientMap: toon('#fff').gradientMap, side: THREE.DoubleSide }));
+  banner.userData.dynamic = true;
   banner.position.set(TW_PLACES.camp.x + 0.75, pole.position.y + 1.2, TW_PLACES.camp.z); scene.add(banner);
   const sigil = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.06, 6, 6), toon('#d8d8e0')); sigil.position.copy(banner.position); sigil.position.z += 0.02; scene.add(sigil);
   updaters.push((dt, t) => { banner.rotation.y = Math.sin(t * 1.3) * 0.15; });
   colliders.push({ x: TW_PLACES.camp.x, z: TW_PLACES.camp.z, r: 0.4 });
   // the cage (a Chained Kin waits inside until freed)
-  const cage = new THREE.Group();
+  const cage = new THREE.Group(); cage.userData.dynamic = true;
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 5), steel); b.position.set(Math.cos(a) * 1.4, 1.2, Math.sin(a) * 1.4); cage.add(b); }
   const lid = inked(new THREE.CylinderGeometry(1.55, 1.55, 0.15, 10), steel); lid.position.y = 2.4; cage.add(lid);
   cage.position.set(TW_PLACES.cage.x, H(TW_PLACES.cage.x, TW_PLACES.cage.z), TW_PLACES.cage.z); scene.add(cage);

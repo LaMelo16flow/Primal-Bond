@@ -4,12 +4,14 @@ Read this first. Last updated: 2026-12-19.
 
 ## Now
 
-- Version 0.9 (2026-12-20) on `main`
+- Version 0.10 (2026-12-20) on `main`
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
+
+- 0.10: all people are Tripo models, rigged and animated (`models/tripo/people/`): 6 player looks (boy1-3, girl1-3: idle, walk, run, wave, cheer) and 15 NPCs (idle, wave). Creator: gender + Look 1-3. Performance: Minimum graphics level (no outlines/shadows/grass/bloom, half resolution), auto starts on Low, far people hidden, collision grid, PC app forces the graphics chip
 
 - 0.9.2: graphics are Auto by default: every 2 s the game measures frame rate, lowers resolution then the level when slow (<30 fps), raises them again when smooth (>55 fps), never retries a too-slow level for a minute. Menu: Auto → Low → Medium → High → Auto
 
@@ -27,7 +29,8 @@ Read this first. Last updated: 2026-12-19.
 
 ## Next
 
-- Still Blender: world pieces and people
+- Still Blender: world pieces (trees, rocks, houses)
+- Not yet run on the owner's Windows PC (it has no separate graphics card: Auto should settle on Minimum or Low)
 - Four-legged and six-legged Kin only have a walk clip from Tripo (no attack/idle presets for them yet)
 - Owner wants many more creatures later: agree the designs with him first
 - Not yet run on a real Windows PC or a real phone
@@ -37,6 +40,7 @@ Read this first. Last updated: 2026-12-19.
 | Date | Change |
 |---|---|
 | 2026-12-19 | Free agent: an issue titled "Agent: ..." by the owner starts it |
+| 2026-12-20 | v0.10: Tripo people, Minimum graphics, more speed-ups |
 | 2026-12-20 | v0.9.2: automatic graphics up and down |
 | 2026-12-20 | v0.9.1: performance pass |
 | 2026-12-20 | v0.9: every Kin a Tripo sculpt, 15 rigged and animated |

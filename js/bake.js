@@ -6,7 +6,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL = 48;
 export function bakeStatic(scene) {
-  const roots = scene.children.filter(o => o.userData.static);
+  // every scenery root made only of plain meshes and not marked dynamic (moving things set userData.dynamic)
+  const ok = m => m.isMesh && !m.isSkinnedMesh && !m.isInstancedMesh && !Array.isArray(m.material) &&
+    (m.material.type !== 'ShaderMaterial' || (m.material.uniforms && m.material.uniforms.thickness));
+  const roots = scene.children.filter(o => {
+    if (o.userData.static === false) return false;
+    let good = o.isMesh || o.isGroup || o.type === 'Object3D';
+    o.traverse(m => { if (m.userData.dynamic || (m !== o || o.isMesh) && !(ok(m) || m.isGroup || m.type === 'Object3D')) good = false; });
+    return good && (o.isGroup || o.type === 'Object3D' ? true : ok(o));
+  });
   const groups = new Map();
   scene.updateMatrixWorld(true);
   for (const root of roots) {

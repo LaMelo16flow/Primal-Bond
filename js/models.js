@@ -11,6 +11,9 @@ export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'g
 // Painterly surface for the hand-built world and people, so they sit closer to the textured Tripo Kin:
 // world-space mottling (stone/leaf grain), a darker crevice tone low on each object, and a soft warm rim.
 let PAINTERLY = true;
+// Lowest level ("Minimum", for PCs without a graphics card): ink outlines off, which halves what is drawn
+export function setOutlines(on) { outlineMat.visible = on; if (_skinOut) _skinOut.visible = on; OUTLINES_ON = on; }
+let OUTLINES_ON = true;
 export function setPainterly(on) { PAINTERLY = on; }
 export function painterly(m, amt = 1) {
   if (!PAINTERLY) return m;
@@ -144,7 +147,7 @@ function motionMaterial(base, box, plan) {
 let _skinOut = null;
 function skinOutline() {
   if (_skinOut) return _skinOut;
-  _skinOut = new THREE.MeshBasicMaterial({ color: 0x1a1220, side: THREE.BackSide });
+  _skinOut = new THREE.MeshBasicMaterial({ color: 0x1a1220, side: THREE.BackSide }); _skinOut.visible = OUTLINES_ON;
   _skinOut.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * 0.012;'); };
   return _skinOut;
 }
@@ -399,7 +402,46 @@ function blendedHuman(L) {
   return root;
 }
 
+// ---------- Tripo people (models/tripo/people/<id>.glb, rigged, clips idle/walk/run/wave/cheer) ----------
+export const TRIPO_PEOPLE = ['boy1', 'boy2', 'boy3', 'girl1', 'girl2', 'girl3', 'maren', 'odo', 'pip', 'corin', 'soldier', 'tavi',
+  'voss', 'bram', 'wren', 'lune', 'teo', 'nia', 'rook', 'ivy', 'sera'];
+const PEOPLE_AI = {};
+export const hasTripoPeople = () => !!PEOPLE_AI.boy1;
+export async function loadTripoPeople() {
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  await Promise.all(TRIPO_PEOPLE.map(id => new Promise(res => loader.load(`models/tripo/people/${id}.glb`, g => {
+    // people are ~1.7 m (children smaller: set by look.scale)
+    const box = new THREE.Box3().setFromObject(g.scene), h = box.max.y - box.min.y, k = 1.75 / h;
+    g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
+    g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
+      if (o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
+    PEOPLE_AI[id] = { scene: g.scene, clips: g.animations }; res();
+  }, undefined, () => res()))));
+}
+function tripoHuman(id, scale = 1) {
+  const R = PEOPLE_AI[id]; if (!R) return null;
+  const root = new THREE.Group(), g = SkeletonUtils.clone(R.scene); root.add(g); root.scale.setScalar(scale);
+  const mixer = new THREE.AnimationMixer(g), acts = {};
+  for (const c of R.clips) { let k = c.name.split(':').pop().replace(/_0\d$/, ''); if (k === 'wave_goodbye') k = 'wave'; if (k === 'victory_celebration') k = 'cheer'; acts[k] = mixer.clipAction(c); }
+  ['wave', 'cheer'].forEach(k => { if (acts[k]) acts[k].setLoop(THREE.LoopOnce, 1); });
+  let cur = null, gT = 0;
+  const play = (k, f = 0.25) => { const a = acts[k] || acts.idle; if (!a || a === cur) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
+  play('idle', 0);
+  root.userData.tripo = true;
+  root.userData.express = () => {};
+  root.userData.gesture = (name, dur = 0.9) => { const k = name === 'cheer' ? 'cheer' : 'wave'; if (acts[k]) { play(k, 0.15); gT = Math.min(dur, acts[k].getClip().duration); } };
+  root.userData.anim = (dt, speed) => {
+    if (gT > 0) gT -= dt;
+    else if (speed > 4.5 && acts.run) play('run');
+    else if (speed > 0.3) play('walk');
+    else play('idle');
+    if (acts.walk) acts.walk.timeScale = Math.min(1.5, 0.6 + speed / 4);
+    mixer.update(dt);
+  };
+  return root;
+}
 export function buildHuman(look = {}) {
+  if (look.tripo) { const h = tripoHuman(look.tripo, look.scale || 1); if (h) return h; }
   { const L0 = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
     const b = blendedHuman(L0); if (b) return b; }
   const L = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
