@@ -11,6 +11,8 @@ Read this first. Last updated: 2026-12-19.
 
 ## Done
 
+- 0.9.2: graphics are Auto by default: every 2 s the game measures frame rate, lowers resolution then the level when slow (<30 fps), raises them again when smooth (>55 fps), never retries a too-slow level for a minute. Menu: Auto → Low → Medium → High → Auto
+
 - 0.9.1 performance: scenery merged into one mesh per material per 48 m area (6130 → 2685 meshes), camera view distance follows quality so other regions are culled, far wild Kin sleep and far zones stop spawning, 6 lava lights → 1, cheaper painted shading (off on Low), less grass, pixel ratio capped, phones start on Low, auto quality drops a level if it runs under 28 fps (unless the player chose quality by hand). Measured in the test browser: ~45–50% more frames
 
 - 0.9: all 17 Kin are Tripo sculpts; 15 are rigged and animated by Tripo (`models/tripo/rigged/`, clips idle/walk/run/slash/hurt for two-legged Kin, walk for the rest). Umbrisk and Ashwisp (birds/moths: Tripo has no flying motion) keep the code-driven wing motion
@@ -35,6 +37,7 @@ Read this first. Last updated: 2026-12-19.
 | Date | Change |
 |---|---|
 | 2026-12-19 | Free agent: an issue titled "Agent: ..." by the owner starts it |
+| 2026-12-20 | v0.9.2: automatic graphics up and down |
 | 2026-12-20 | v0.9.1: performance pass |
 | 2026-12-20 | v0.9: every Kin a Tripo sculpt, 15 rigged and animated |
 | 2026-12-19 | v0.8: combat feel, creature motion, camera, world activities, Chapter 2 tested |

@@ -198,3 +198,10 @@ First playable build.
 - Grass 15/45/85 %, smaller shadow area below High, pixel ratio max 0.7/1/1.5.
 - Phones start on Low, computers on Medium. Auto quality: under 28 fps for 4 s while playing → one level lower, with a toast. Choosing quality in the menu turns it off.
 - Test browser (software rendering, 960×540, Medium): coast 2.6 → 4.3 fps, Ashveil 5.3 → 7.8 fps. Real devices are much faster; the relative gain is what counts.
+
+## v0.9.2 — automatic graphics (Dec 2026)
+- New default mode Auto (`autoMode` in `main.js`, saved as `pb_quality_mode`). Checks the frame rate every 2 s on the title screen and while playing.
+- Under 30 fps: render resolution steps down (to 70 %), then the level drops (High → Medium → Low). A level that was too slow is blocked for 60 s.
+- Over 55 fps: after 6 s the resolution goes back up, after 10 s the next level is tried.
+- Menu button shows "Quality: Auto (Low)" etc. and cycles Auto → Low → Medium → High → Auto; any fixed level turns Auto off.
+- Tested: from a fresh start it settled on Low at 70 % in the slow test browser, and the menu cycles correctly.

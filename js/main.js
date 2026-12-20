@@ -38,9 +38,12 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // ---------- quality: Low / Medium / High ----------
 let quality = 'high';
-try { quality = localStorage.getItem('pb_quality') || (input.touch ? 'low' : 'medium'); } catch (e) {}
+// 'auto' (default): the game picks Low/Medium/High and the render resolution by itself from the measured frame rate
+let autoMode = true;
+try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (input.touch ? 'low' : 'medium'); } catch (e) { quality = 'medium'; }
+let resScale = 1;   // auto mode fine-tunes resolution between levels
 function applyQuality() {
-  renderer.setPixelRatio({ low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality]);
+  renderer.setPixelRatio({ low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1));
   camera.far = { low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
   bloom.enabled = quality !== 'low'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
@@ -1359,16 +1362,20 @@ function renderMenu() {
   });
 }
 function toggleMenu() {
-  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); $('menu-quality').textContent = t('quality_' + quality); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); }
+  if (phase === 'play') { phase = 'menu'; showScreen('menu'); renderMenu(); $('menu-quality').textContent = qualityLabel(); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); }
   else if (phase === 'menu') { phase = 'play'; showScreen(null); }
 }
 $('btn-menu').onclick = toggleMenu;
 $('menu-close').onclick = toggleMenu;
 $('menu-save').onclick = () => save(true);
 $('menu-quality').onclick = () => {
-  quality = { low: 'medium', medium: 'high', high: 'low' }[quality];
-  try { localStorage.setItem('pb_quality', quality); localStorage.setItem('pb_quality_manual', '1'); } catch (e) {}
-  applyQuality(); $('menu-quality').textContent = t('quality_' + quality);
+  // Auto → Low → Medium → High → Auto
+  if (autoMode) { autoMode = false; quality = 'low'; }
+  else if (quality === 'high') { autoMode = true; }
+  else quality = { low: 'medium', medium: 'high' }[quality];
+  resScale = 1;
+  try { localStorage.setItem('pb_quality_mode', autoMode ? 'auto' : 'manual'); localStorage.setItem('pb_quality', quality); } catch (e) {}
+  applyQuality(); $('menu-quality').textContent = qualityLabel();
 };
 $('menu-sound').onclick = () => { SFX.setMuted(!SFX.isMuted()); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); };
 
@@ -1518,19 +1525,28 @@ function handleActions() {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let elapsed = 0;
-// auto quality: if the game runs under ~28 fps for a few seconds while playing, step quality down once per level
-let perfT = 0, perfN = 0, perfDropped = false;
+// Auto quality: every 2 s it measures the frame rate. Too slow → lower the resolution a little, then drop a level.
+// Smooth for a while (55+ fps) → raise the resolution back, then try the next level up. A level that proved too slow
+// is not tried again for a minute, so it never flips back and forth.
+let perfT = 0, perfN = 0, goodT = 0, blockUp = { medium: 0, high: 0 };
+const LEVELS = ['low', 'medium', 'high'];
+function qualityLabel() { return autoMode ? t('quality_auto', { q: t('quality_' + quality).split(/: ?/).pop() }) : t('quality_' + quality); }
+function setLevel(q, msg) { quality = q; resScale = 1; applyQuality(); if (msg) UI.toast(t('qualityAuto', { q: t('quality_' + q).split(/: ?/).pop() }), 2200); }
 function autoQuality(raw) {
-  if (phase !== 'play' || document.hidden) { perfT = perfN = 0; return; }
+  if (!autoMode || document.hidden || !['play', 'title'].includes(phase)) { perfT = perfN = 0; return; }
   perfT += raw; perfN++;
-  if (perfT < 4) return;
+  if (perfT < 2) return;
   const fps = perfN / perfT; perfT = perfN = 0;
-  let manual = false; try { manual = localStorage.getItem('pb_quality_manual') === '1'; } catch (e) {}
-  if (fps < 28 && quality !== 'low' && !manual) {
-    quality = quality === 'high' ? 'medium' : 'low';
-    try { localStorage.setItem('pb_quality', quality); } catch (e) {}
-    applyQuality(); UI.toast(t('qualityAuto', { q: t('quality_' + quality) }), 2600);
-  }
+  const i = LEVELS.indexOf(quality), now = performance.now();
+  if (fps < 30) {
+    goodT = 0;
+    if (resScale > 0.71) { resScale = Math.max(0.7, resScale - 0.15); applyQuality(); }
+    else if (i > 0) { blockUp[quality] = now + 60000; setLevel(LEVELS[i - 1], phase === 'play'); }
+  } else if (fps > 55) {
+    goodT += 2;
+    if (goodT >= 6 && resScale < 1) { resScale = Math.min(1, resScale + 0.15); applyQuality(); goodT = 0; }
+    else if (goodT >= 10 && i < 2 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
+  } else goodT = 0;
 }
 function frame() {
   requestAnimationFrame(frame);
@@ -1580,4 +1596,4 @@ showScreen('title');
 $('loading').remove();
 frame();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene };
+window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
