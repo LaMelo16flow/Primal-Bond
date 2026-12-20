@@ -53,7 +53,7 @@ export function ashHeight(x, z) {
 export function buildAshveil(scene, colliders, updaters) {
   let seed = 77; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const H = ashHeight;
-  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
+  const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.05, z, rot, scale); if (!o) return null; o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o; };
 
   // ground: black ash, rust-red rock, pale ash drifts
   const size = 160, seg = 110;
@@ -92,7 +92,7 @@ export function buildAshveil(scene, colliders, updaters) {
   }
   updaters.push((dt, t) => (lavaMat.uniforms.time.value = t));
   const lavaLights = [];
-  for (let i = 0; i < 6; i++) { const z = -715 - i * 26, l = new THREE.PointLight(0xff6a20, 3, 18); l.position.set(lavaX1(z), 1.5, z); scene.add(l); lavaLights.push(l); }
+  { const l = new THREE.PointLight(0xff6a20, 3, 22); scene.add(l); lavaLights.push(l); }   // one light that follows the player along the lava (each light costs every pixel)
   // stone bridges over the lava
   const stoneM = toon('#5a5250');
   for (const bz of [-770, -812]) for (const bx of [lavaX1(bz), lavaX2(bz)]) {
@@ -159,7 +159,7 @@ export function buildAshveil(scene, colliders, updaters) {
         const u = f.userData; u.y += (u.ember ? 1.2 : -0.8) * dt; if (u.y < 0) u.y = 14; if (u.y > 14) u.y = 0;
         f.position.set(focus.x + u.x + Math.sin(t * 0.5 + u.o) * 1.5, H(focus.x, focus.z) + u.y, focus.z + u.z);
       });
-      lavaLights.forEach((l, i) => (l.intensity = on ? 2.5 + Math.sin(t * 2 + i) * 0.6 : 0));
+      lavaLights.forEach((l, i) => { l.intensity = on ? 2.5 + Math.sin(t * 2 + i) * 0.6 : 0; if (on) l.position.set(lavaX1(focus.z), 1.6, focus.z); });
     },
   };
 }

@@ -164,7 +164,7 @@ export function buildWorld(scene) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
     const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null;
-    scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o;
+    o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: colR * scale }); return o;
   };
 
   scene.background = new THREE.Color('#f0c89a');
@@ -284,7 +284,7 @@ export function buildWorld(scene) {
   [[-36, -12, 0], [-30, 2, 2], [-42, 0, 1], [26, 10, 0], [36, 16, 1], [-6, -34, 2], [6, -34, 2], [-20, 20, 1], [14, -16, 0], [40, -2, 1]].forEach(([x, z, v]) => put('pillar' + v, x, z, rnd() * 6, 1, 0.7));
   // boulders blocking the north path until two bonds are made
   const gateRocks = [];
-  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, col: colliders[colliders.length - 1] }); }
+  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); if (o) o.userData.static = false; colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, col: colliders[colliders.length - 1] }); }
 
   // ---------- grass and flowers ----------
   const grassPick = () => {
@@ -350,12 +350,13 @@ export function buildWorld(scene) {
   return {
     colliders, sun, tw,
     setQuality(q) {
-      const k = { low: 0.25, medium: 0.6, high: 1 }[q] || 1;
+      const k = { low: 0.15, medium: 0.45, high: 0.85 }[q] || 1;
       GRASS.forEach(g => (g.im.count = Math.floor(g.full * k)));
       sun.castShadow = q !== 'low';
       const size = q === 'high' ? 2048 : 1024;
+      sun.shadow.camera.left = sun.shadow.camera.bottom = q === 'high' ? -40 : -28; sun.shadow.camera.right = sun.shadow.camera.top = q === 'high' ? 40 : 28; sun.shadow.camera.updateProjectionMatrix();
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-      coastFog.far = q === 'low' ? 120 : 190; twFog.far = q === 'low' ? 70 : 90;
+      coastFog.far = q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'low' ? 65 : 90;
     },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },

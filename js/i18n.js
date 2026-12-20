@@ -1,6 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    qualityAuto: 'Running slowly: graphics set to {q}',
     eliteName: 'Elite {kin}', chestFound: 'Treasure! +{n} Primal Shard(s)', loreStone: 'Lore Stone', loreCount: 'Lore Stones read: {n}/{all}', openChest: 'E: Open', readStone: 'E: Read',
     duelQ: 'Accept the duel?', duelA: ['Let\'s fight!', 'Not now'], duelNo: 'Coward! …Kidding. Come back any time.', duelStart: 'Duel with {name}!',
     duel_nia: 'You\'re the lighthouse kid with a Kharnling! My Thalossk has been bored all week. One round?', duel_nia_after: 'Next time I\'ll win. Probably.', duel_nia_win: 'Okay, okay! You and your Kin really move as one, {name}.',
@@ -177,6 +178,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    qualityAuto: 'Jeu lent : graphismes réglés sur {q}',
     eliteName: '{kin} d\'élite', chestFound: 'Trésor ! +{n} Éclat(s) Primal', loreStone: 'Pierre de légende', loreCount: 'Pierres lues : {n}/{all}', openChest: 'E : Ouvrir', readStone: 'E : Lire',
     duelQ: 'Accepter le duel ?', duelA: ['On se bat !', 'Pas maintenant'], duelNo: 'Trouillard ! …Je rigole. Reviens quand tu veux.', duelStart: 'Duel contre {name} !',
     duel_nia: 'C\'est toi, le gamin du phare avec un Kharnling ! Mon Thalossk s\'ennuie depuis une semaine. Un round ?', duel_nia_after: 'La prochaine fois je gagne. Probablement.', duel_nia_win: 'D\'accord, d\'accord ! Toi et ton Kin, vous bougez comme un seul, {name}.',

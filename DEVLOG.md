@@ -188,3 +188,13 @@ First playable build.
 - `models.js`: `RIGGED_KIN` list, `fromRig()` uses SkeletonUtils clone + AnimationMixer, picks idle/walk/run/slash/hurt from speed, attacks and hits; walk slowed to a near-stop stands in for idle where there is no idle clip. Skinned ink outline. Clip names like `preset:quadruped:walk` are mapped to `walk`.
 - Umbrisk and Ashwisp have no rig (no flying presets) and keep the shader wing flap.
 - `vendor/three/examples/jsm/utils/SkeletonUtils.js` added.
+
+## v0.9.1 — performance (Dec 2026)
+- `js/bake.js`: at load, every static scenery piece (`userData.static`, set by the `put` helpers) is merged per material and per 48 m cell. Gate rocks stay separate (they get removed).
+- Camera far plane 125/170/210 m by quality (was 400): the Thornwood and Ashveil are no longer drawn from the coast.
+- Wild Kin more than 75 m away are hidden and skip AI/animation; zones more than 70 m away despawn their wandering Kin and do not spawn.
+- Ashveil: one point light follows the player along the lava instead of six fixed ones (every light costs every pixel of every material).
+- Painterly shading: one noise lookup instead of three, switched off on Low.
+- Grass 15/45/85 %, smaller shadow area below High, pixel ratio max 0.7/1/1.5.
+- Phones start on Low, computers on Medium. Auto quality: under 28 fps for 4 s while playing → one level lower, with a toast. Choosing quality in the menu turns it off.
+- Test browser (software rendering, 960×540, Medium): coast 2.6 → 4.3 fps, Ashveil 5.3 → 7.8 fps. Real devices are much faster; the relative gain is what counts.

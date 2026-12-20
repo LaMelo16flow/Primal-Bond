@@ -7,7 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
-import { buildHuman, buildKin, purifyModel, toon, inked, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
+import { bakeStatic } from './bake.js';
+import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
@@ -28,7 +29,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 210);   // far plane follows the fog per quality: other regions are culled
 // painterly glow: bright things (lanterns, runes, crystals, the sun) softly bleed light
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -37,9 +38,10 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 // ---------- quality: Low / Medium / High ----------
 let quality = 'high';
-try { quality = localStorage.getItem('pb_quality') || (input.touch ? 'medium' : 'high'); } catch (e) {}
+try { quality = localStorage.getItem('pb_quality') || (input.touch ? 'low' : 'medium'); } catch (e) {}
 function applyQuality() {
-  renderer.setPixelRatio({ low: 0.75, medium: 1, high: Math.min(devicePixelRatio, 1.75) }[quality]);
+  renderer.setPixelRatio({ low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality]);
+  camera.far = { low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
   bloom.enabled = quality !== 'low'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
   resize();
@@ -47,7 +49,9 @@ function applyQuality() {
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 await loadEnv();
+setPainterly(quality !== 'low');
 const world = buildWorld(scene);
+{ const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene);
 applyQuality();
 await loadKinModels();
@@ -633,6 +637,7 @@ function updateSpawns(dt) {
   if (!state.flags.license || !comp) return;
   for (const z of ZONES) {
     if (z.needsFlag && !state.flags[z.needsFlag]) continue;
+    if (Math.hypot(z.x - player.pos.x, z.z - player.pos.z) > 70) { wilds.filter(w => w.zone === z && w.state === 'wander' && !w.story).forEach(removeWild); continue; }
     const alive = wilds.filter(w => w.zone === z).length;
     if (alive >= z.max) continue;
     const a = rand(0, 6.28), r = rand(0, z.r * 0.8);
@@ -1362,7 +1367,7 @@ $('menu-close').onclick = toggleMenu;
 $('menu-save').onclick = () => save(true);
 $('menu-quality').onclick = () => {
   quality = { low: 'medium', medium: 'high', high: 'low' }[quality];
-  try { localStorage.setItem('pb_quality', quality); } catch (e) {}
+  try { localStorage.setItem('pb_quality', quality); localStorage.setItem('pb_quality_manual', '1'); } catch (e) {}
   applyQuality(); $('menu-quality').textContent = t('quality_' + quality);
 };
 $('menu-sound').onclick = () => { SFX.setMuted(!SFX.isMuted()); $('menu-sound').textContent = t(SFX.isMuted() ? 'soundOff' : 'soundOn'); };
@@ -1513,9 +1518,24 @@ function handleActions() {
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let elapsed = 0;
+// auto quality: if the game runs under ~28 fps for a few seconds while playing, step quality down once per level
+let perfT = 0, perfN = 0, perfDropped = false;
+function autoQuality(raw) {
+  if (phase !== 'play' || document.hidden) { perfT = perfN = 0; return; }
+  perfT += raw; perfN++;
+  if (perfT < 4) return;
+  const fps = perfN / perfT; perfT = perfN = 0;
+  let manual = false; try { manual = localStorage.getItem('pb_quality_manual') === '1'; } catch (e) {}
+  if (fps < 28 && quality !== 'low' && !manual) {
+    quality = quality === 'high' ? 'medium' : 'low';
+    try { localStorage.setItem('pb_quality', quality); } catch (e) {}
+    applyQuality(); UI.toast(t('qualityAuto', { q: t('quality_' + quality) }), 2600);
+  }
+}
 function frame() {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.05, clock.getDelta());
+  const rawDt = clock.getDelta(); autoQuality(rawDt);
+  let dt = Math.min(0.05, rawDt);
   if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
   else if (slowMo > 0) { slowMo -= dt; dt *= 0.35; }
   elapsed += dt;
@@ -1525,7 +1545,7 @@ function frame() {
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt);
-    wilds.slice().forEach(w => { wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
+    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > 75 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
@@ -1560,4 +1580,4 @@ showScreen('title');
 $('loading').remove();
 frame();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite };
+window.__pb = { travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene };

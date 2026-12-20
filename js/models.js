@@ -10,7 +10,10 @@ const ENV = {};
 export const ENV_NAMES = ['oak0', 'oak1', 'oak2', 'pine0', 'palm0', 'giant0', 'giant1', 'bush0', 'bush1', 'bush2', 'rock0', 'rock1', 'cottage0', 'cottage1', 'cottage2', 'lighthouse', 'pillar0', 'pillar1', 'pillar2', 'arch', 'fence', 'lamp', 'dock', 'boat0', 'boat1', 'stone0', 'stone1', 'well', 'shroom0', 'shroom1', 'shroom2', 'obsidian0', 'obsidian1', 'lavarock0', 'lavarock1', 'deadtree0', 'deadtree1', 'anvil', 'brazier', 'cwall', 'tent'];
 // Painterly surface for the hand-built world and people, so they sit closer to the textured Tripo Kin:
 // world-space mottling (stone/leaf grain), a darker crevice tone low on each object, and a soft warm rim.
+let PAINTERLY = true;
+export function setPainterly(on) { PAINTERLY = on; }
 export function painterly(m, amt = 1) {
+  if (!PAINTERLY) return m;
   m.onBeforeCompile = sh => {
     sh.uniforms.uGrain = { value: 0.13 * amt };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -20,9 +23,9 @@ export function painterly(m, amt = 1) {
         return mix(mix(mix(pbH(i), pbH(i+vec3(1,0,0)), f.x), mix(pbH(i+vec3(0,1,0)), pbH(i+vec3(1,1,0)), f.x), f.y),
                    mix(mix(pbH(i+vec3(0,0,1)), pbH(i+vec3(1,0,1)), f.x), mix(pbH(i+vec3(0,1,1)), pbH(i+vec3(1,1,1)), f.x), f.y), f.z); }
       ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-        float pg = pbN(vWP * 3.1) * 0.6 + pbN(vWP * 9.7) * 0.4;
+        float pg = pbN(vWP * 4.3);
         diffuseColor.rgb *= 1.0 + (pg - 0.5) * 2.0 * uGrain;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.05, 0.98, 0.9), smoothstep(0.55, 0.9, pbN(vWP * 0.7)) * 0.5);`)
+`)
         .replace('#include <opaque_fragment>', `float rim = pow(1.0 - max(dot(normalize(vViewPosition) * -1.0, normal), 0.0), 3.0);
         outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.18;
         #include <opaque_fragment>`);
