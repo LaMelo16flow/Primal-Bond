@@ -32,10 +32,21 @@ jobs:
           path: |
             PrimalBond-web.zip
             desktop/dist/*.zip
-      - name: Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Version from the desktop app
+        id: ver
+        shell: pwsh
+        run: echo "v=$((Get-Content desktop/package.json | ConvertFrom-Json).version)" >> $env:GITHUB_OUTPUT
+      - name: Public release (download page for testers)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: Primal Bond v${{ steps.ver.outputs.v }}
+          make_latest: true
+          body: |
+            Free test build of Primal Bond.
+            Windows: download PrimalBond-*-win.zip, unzip it and run PrimalBond.exe.
+            Browser / itch.io: PrimalBond-web.zip.
+            Please tell us your FPS, any bugs, and what you thought of the fights.
           files: |
             PrimalBond-web.zip
             desktop/dist/*.zip
