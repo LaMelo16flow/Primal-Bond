@@ -858,3 +858,40 @@ function inPlace(clip, scene) {
   }
   return clip;
 }
+
+// Painted ground detail (grass blades, pebbles, cracks) drawn once on a small canvas. It is near-white so the
+// ground keeps its colours (they multiply), but gets the hand-painted look of the Tripo characters and props.
+const _gt = {};
+export function groundTexture(kind = 'grass', metres = 170) {
+  if (!_gt[kind]) {
+    const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+    let seed = kind.length * 977; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, N, N);
+    // soft patches of light and shade
+    for (let i = 0; i < 60; i++) { const x = R() * N, y = R() * N, r = 12 + R() * 40, v = 200 + R() * 55 | 0;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${v},${v},${v},0.55)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.restore(); } }
+    g.lineCap = 'round';
+    if (kind === 'grass' || kind === 'moss') for (let i = 0; i < 1400; i++) {   // little brush blades
+      const x = R() * N, y = R() * N, l = 3 + R() * 6, a = -1.57 + (R() - 0.5) * 0.9, v = R() < 0.5 ? 255 : 150 + R() * 50 | 0;
+      g.strokeStyle = `rgba(${v},${v},${v},${0.35 + R() * 0.3})`; g.lineWidth = 1 + R() * 1.4;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }
+    if (kind === 'ash') for (let i = 0; i < 90; i++) {   // cracks
+      let x = R() * N, y = R() * N; g.strokeStyle = `rgba(90,80,80,${0.25 + R() * 0.3})`; g.lineWidth = 0.8 + R();
+      g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (R() - 0.5) * 22; y += (R() - 0.5) * 22; g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 260; i++) {   // pebbles and specks
+      const x = R() * N, y = R() * N, r = 0.6 + R() * 1.8, v = R() < 0.5 ? 255 : 140 + R() * 60 | 0;
+      g.fillStyle = `rgba(${v},${v},${v},0.5)`; g.beginPath(); g.ellipse(x, y, r * 1.4, r, R() * 3, 0, 7); g.fill(); }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 2; _gt[kind] = t;
+  }
+  const t = _gt[kind].clone(); t.needsUpdate = true; t.repeat.set(metres / 7, metres / 7); t.userData.ground = true; return t;
+}
+
+// Minimum graphics: plain ground colours (the painted detail costs a few frames without a graphics card)
+export function setGroundDetail(scene, on) {
+  scene.traverse(o => { const m = o.material; if (!m || !m.isMeshToonMaterial) return;
+    if (m.map && m.map.userData.ground) m.userData.groundMap = m.map;
+    const want = on ? m.userData.groundMap || null : (m.userData.groundMap ? null : m.map);
+    if (m.userData.groundMap && m.map !== want) { m.map = want; m.needsUpdate = true; } });
+}

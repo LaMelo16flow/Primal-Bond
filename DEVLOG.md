@@ -249,3 +249,7 @@ First playable build.
 - inPlace(clip, scene): keeps only the parent-space 'up' part of position keys, from the rest pose.
 - Player walk 4.8 / run 8.5; human run clip above 6.5.
 - NPC random gestures removed.
+
+## v0.12.4 (2026-12-20)
+- updateComp: yaw to engaged foe whenever engaged.
+- models.js groundTexture(kind) canvas texture on all three grounds; setGroundDetail() off at min.

@@ -8,6 +8,7 @@ import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
+import { setGroundDetail } from './models.js';
 import { setPathWorld, findPath, steer } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
@@ -53,6 +54,7 @@ let resScale = 1;
 if (!autoMode && !['min', 'low', 'medium', 'high'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {
   setOutlines(quality !== 'min');
+  setGroundDetail(scene, quality !== 'min');
   renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
   $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
   VIS_D = { min: 24, low: 40, medium: 70, high: 70 }[quality];
@@ -635,13 +637,14 @@ function updateComp(dt) {
       const back = V(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
       goal = player.pos.clone().addScaledVector(back, 1.6).add(V(Math.cos(player.yaw) * 1.2, 0, -Math.sin(player.yaw) * 1.2)); stop = 0.6;
     }
+    if (engaged) comp.yaw = Math.atan2(engaged.pos.x - comp.pos.x, engaged.pos.z - comp.pos.z);   // always look at the foe in a fight
     const d = flat(comp.pos, goal);
     if (d > stop) {
       const wp = steer(comp.nav || (comp.nav = {}), comp.pos.x, comp.pos.z, goal.x, goal.z, dt);
       const dir = V(wp.x - comp.pos.x, 0, wp.z - comp.pos.z).normalize();
       const s = Math.min(d * 3, spd * (d > 6 ? 1.6 : 1.1));
       comp.pos.addScaledVector(dir, s * dt); comp.speed = s;
-      if (!(engaged && engaged.state === 'aggro')) comp.yaw = Math.atan2(dir.x, dir.z);
+      if (!engaged) comp.yaw = Math.atan2(dir.x, dir.z);
     }
     if (flat(comp.pos, player.pos) > 30) comp.pos.copy(player.pos);
   }

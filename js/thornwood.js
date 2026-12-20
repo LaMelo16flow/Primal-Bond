@@ -1,6 +1,6 @@
 // Primal Bond — the Thornwood: Sylvara's forest, north of Brinehollow (its own area, reached through the north gate)
 import * as THREE from 'three';
-import { toon, inked, envObj, seat, slopeTint, solidRadius } from './models.js';
+import { toon, inked, envObj, seat, slopeTint, solidRadius, groundTexture } from './models.js';
 import { height } from './world.js';
 import { grassField, flowerField } from './world.js';
 
@@ -52,7 +52,7 @@ export function buildThornwood(scene, colliders, updaters) {
     cols.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#5a5048');
-  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
+  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('moss', 160), gradientMap: toon('#fff').gradientMap }));
   ground.position.z = TW_Z; ground.receiveShadow = true; scene.add(ground);
 
   const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); if (colR) colliders.push({ x, z, r: solidRadius(name, o, colR * scale) }); return o; };

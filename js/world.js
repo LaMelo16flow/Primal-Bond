@@ -1,6 +1,6 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius } from './models.js';
+import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius, groundTexture } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
 export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
@@ -231,7 +231,7 @@ export function buildWorld(scene) {
     colors.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); gg.computeVertexNormals(); slopeTint(gg, '#9a8268');
-  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
+  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', 170), gradientMap: toon('#fff').gradientMap }));
   ground.receiveShadow = true; scene.add(ground);
 
   // sea with shallow-to-deep colour, sparkles and moving foam at the shore
@@ -262,7 +262,7 @@ export function buildWorld(scene) {
   // fences around gardens
   [[-19, -6, 0.3], [-21, 8, 1.6], [19, -6, -0.3], [21, 8, 1.6], [-3, 18, 0], [3, -17, 0]].forEach(([x, z, r]) => put('fence', x, z, r, 1, 0.6));
   // stone path tiles along the roads
-  const tileGeo = new THREE.CylinderGeometry(0.55, 0.6, 0.12, 7), tileM = toon('#c8bca8');
+  const tileGeo = new THREE.CylinderGeometry(0.55, 0.6, 0.12, 7), tileM = toon('#a89a84');
   const tiles = new THREE.InstancedMesh(tileGeo, tileM, 900); let nt = 0; const tm = new THREE.Matrix4(), tq = new THREE.Quaternion();
   for (let x = -60; x < 60; x += 1.05) for (let z = -48; z < 32; z += 1.05) {
     if (nt >= 900 || !onPath(x, z) || Math.hypot(x, z) < 8.5 || rnd() < 0.35) continue;

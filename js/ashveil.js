@@ -1,6 +1,6 @@
 // Primal Bond — the Ashveil Wastes: Kharnox's volcanic land, north of the Thornwood (its own area)
 import * as THREE from 'three';
-import { toon, inked, envObj, seat, slopeTint, solidRadius } from './models.js';
+import { toon, inked, envObj, seat, slopeTint, solidRadius, groundTexture } from './models.js';
 import { height } from './world.js';
 import { grassField } from './world.js';
 
@@ -71,7 +71,7 @@ export function buildAshveil(scene, colliders, updaters) {
     cols.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#4a2c24');
-  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toon('#fff').gradientMap }));
+  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('ash', 160), gradientMap: toon('#fff').gradientMap }));
   ground.position.z = AV_Z; ground.receiveShadow = true; scene.add(ground);
 
   // lava rivers: glowing, slowly churning
