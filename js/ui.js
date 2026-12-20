@@ -1,3 +1,4 @@
+import { icon, esc } from './icons.js';
 // Primal Bond — dialogue, toasts, HUD, Resonance minigame
 import { t } from './i18n.js';
 import { SPECIES, MOVES, TYPES, statsFor, kinName as kn, kinMoves } from './data.js';
@@ -74,8 +75,8 @@ export function floatText(x, y, text, eff = false, color = null) {
   document.body.appendChild(d); setTimeout(() => d.remove(), 900);
 }
 
-export function objective(text) { $('objective').textContent = text ? '📍 ' + text : ''; $('objective').style.display = text ? '' : 'none'; }
-export function prompt(text) { const p = $('prompt'); if (text) { p.textContent = text; p.classList.remove('hidden'); } else p.classList.add('hidden'); }
+export function objective(text) { $('objective').innerHTML = text ? icon('pin', '#ffd24a') + ' ' + esc(text) : ''; $('objective').style.display = text ? '' : 'none'; }
+export function prompt(text, ico) { const p = $('prompt'); if (text) { p.innerHTML = (ico ? icon(ico, '#ffd24a') + ' ' : '') + esc(text) + ' ' + icon('hand', '#ffd24a'); p.classList.remove('hidden'); } else p.classList.add('hidden'); }
 
 // ---------- HUD ----------
 export function kinName(k) { return kn(k); }
@@ -94,8 +95,7 @@ export function renderParty(state) {
 }
 export function setEchoCd(frac) { const e = $('echo-cd'); if (e) e.style.width = (1 - frac) * 100 + '%'; }
 // a picture for each Lineage and each kind of move, so moves can be told apart without reading
-const LIN_ICON = { forge: '🔥', tide: '🌊', storm: '⚡', bloom: '🌿', dawn: '☀️', grief: '🌙' };
-const KIND_ICON = { melee: '👊', dash: '💨', proj: '🎯', area: '💥', heal: '💚', guard: '🛡️' };
+const moveIcons = mv => icon(mv.kind, '#fff') + icon(mv.type, TYPES[mv.type].color);
 export function renderMoves(kin) {
   const el = $('moves');
   if (!kin) { el.innerHTML = ''; return; }
@@ -103,8 +103,8 @@ export function renderMoves(kin) {
   el.innerHTML = kinMoves(kin).map((m, i) => {
     const mv = MOVES[m];
     const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
-    if (tb) { tb.classList.add('mv'); tb.innerHTML = `<span class="micon">${KIND_ICON[mv.kind] || ''}${LIN_ICON[mv.type] || ''}</span><br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
-    return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="micon">${KIND_ICON[mv.kind] || ''}${LIN_ICON[mv.type] || ''}</div><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
+    if (tb) { tb.classList.add('mv'); tb.innerHTML = `<span class="micon">${moveIcons(mv)}</span><br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
+    return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="micon">${moveIcons(mv)}</div><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
   }).join('');
 }
 export function updateCooldowns(kin, cds) {
@@ -189,6 +189,6 @@ export function flash(color, strength = 0.5) {
 // first fight: the attack buttons glow and a hand points at them for a few seconds
 export function showMoveHint() {
   const m = $('moves'), tb = document.getElementById('tbuttons'); [m, tb].forEach(e => e && e.classList.add('hint'));
-  const h = document.createElement('div'); h.className = 'hand'; h.textContent = '👆'; document.body.appendChild(h);
+  const h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand', '#ffd24a', '56px'); document.body.appendChild(h);
   setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('hint')); h.remove(); }, 6000);
 }

@@ -406,17 +406,16 @@ export function setLang(l) {
   try { localStorage.setItem('pb_lang', l); } catch (e) {}
   applyDom();
 }
-// pictures in front of the words people act on (read-aloud skips them)
-const ICON = { talk: '💬', rest: '🛏️', bond: '🤝', purify: '✨', answer: '⚔️', breakChain: '⛓️', openChest: '🎁', readStone: '📜',
-  newGame: '▶️', continue: '⏩', settings: '⚙️', save: '💾', close: '✖️', begin: '▶️', dodgeBtn: '🌀', tetherBtn: '🔗', echoBtn: '👻', backBtn: '↩️' };
+import { icon, esc } from './icons.js';
+// drawn pictures in front of buttons people act on (added to the page, not to the words, so read-aloud is unchanged)
+const DOM_ICON = { newGame: 'play', continue: 'next', settings: 'gear', save: 'save', close: 'close', begin: 'play', dodgeBtn: 'dodge', tetherBtn: 'tether', echoBtn: 'echo', backBtn: 'back' };
 export function t(key, vars = {}) {
   let s = STR[lang][key] ?? STR.en[key] ?? key;
-  if (ICON[key] && typeof s === 'string') s = ICON[key] + ' ' + s;
   if (typeof s === 'string') return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
   return s.map(x => x.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? ''));
 }
 export function applyDom() {
   document.documentElement.lang = lang;
-  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n]').forEach(el => { const k = el.dataset.i18n; if (DOM_ICON[k]) el.innerHTML = icon(DOM_ICON[k]) + ' ' + esc(t(k)); else el.textContent = t(k); });
   document.querySelectorAll('button.lang').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
 }

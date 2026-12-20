@@ -229,5 +229,5 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 @keyframes hintPulse { 0%,100% { filter: none; transform: scale(1); } 50% { filter: drop-shadow(0 0 12px #ffd24a) brightness(1.3); transform: scale(1.06); } }
 .hint { animation: hintPulse 0.8s ease-in-out infinite; }
 @keyframes handBob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -14px); } }
-.hand { position: fixed; left: 50%; bottom: 120px; font-size: 54px; z-index: 50; pointer-events: none; animation: handBob 0.7s ease-in-out infinite; }
-#prompt::after { content: ' 👆'; }
+.hand { position: fixed; left: 50%; bottom: 120px; z-index: 50; pointer-events: none; animation: handBob 0.7s ease-in-out infinite; }
+.ico { vertical-align: -0.2em; display: inline-block; }

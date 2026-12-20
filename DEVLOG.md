@@ -275,3 +275,6 @@ First playable build.
 - voice.js: speechSynthesis, PROFILE per speaker; UI.setSpeakerId via speaker().
 - i18n ICON prefixes; ui.js LIN_ICON/KIND_ICON; showMoveHint(); goalArrow in main.js.
 - audio.js FX goal/quest/warn/near.
+
+## v0.14.1 (2026-12-20)
+- icons.js SVG line icons; emoji removed from UI. Rule: never use emoji in the game.

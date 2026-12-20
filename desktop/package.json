@@ -1,7 +1,7 @@
 {
   "name": "primal-bond",
   "productName": "Primal Bond",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "description": "Primal Bond — a 3D monster-taming adventure",
   "main": "main.js",
   "author": "LaMelo16flow",

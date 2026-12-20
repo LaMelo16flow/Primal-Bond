@@ -10,6 +10,7 @@ import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
 import { setGroundDetail } from './models.js';
 import { speak } from './voice.js';
+import { icon } from './icons.js';
 import { setPathWorld, findPath, steer, freeAt } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
 import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
@@ -1324,17 +1325,17 @@ function renderDex() {
   const list = Object.keys(SPECIES).filter(sp => !SPECIES[sp].boss || d.seen[sp]);
   const nB = Object.keys(d.bonded).length, nAll = Object.keys(SPECIES).filter(s => !SPECIES[s].boss).length;
   const hab = { coast: t('areaCoast'), thornwood: t('areaThornwood'), ashveil: t('areaAshveil') };
-  return `<div class="mrow">📖 ${t('dexCount', { n: nB, all: nAll })}</div>` + list.map((sp, i) => {
+  return `<div class="mrow">${icon('stone')} ${t('dexCount', { n: nB, all: nAll })}</div>` + list.map((sp, i) => {
     const S = SPECIES[sp], seen = d.seen[sp], bonded = d.bonded[sp], an = AWAKEN_NAMES[sp];
     if (!seen) return `<div class="mrow dex"><div class="dexpic unk">?</div><b>#${String(i + 1).padStart(2, '0')} ???</b></div>`;
-    const forms = an && bonded ? `<br><small>☾ ${an.calm.join(' → ')} · ☀ ${an.fury.join(' → ')}</small>` : '';
+    const forms = an && bonded ? `<br><small>☾ ${an.calm.join(' → ')} · ✹ ${an.fury.join(' → ')}</small>` : '';
     return `<div class="mrow dex"><img class="dexpic" data-sp="${sp}" alt=""><b>#${String(i + 1).padStart(2, '0')} ${S.name}</b> ${bonded ? '◆' : '<small>(' + t('dexSeen') + ')</small>'}<br><small>${TYPES[S.type][L]} · ${t('dexOrigin')}: ${S.origin || '?'}${S.habitat ? ' · ' + (hab[S.habitat] || '') : ''}</small><br><small>${S[L] || S.en || ''}</small>${forms}</div>`;
   }).join('');
 }
 function renderQuests() {
   const ids = Object.keys(QUESTS).filter(id => qs(id) !== 'none');
   if (!ids.length) return `<div class="mrow">${t('qNone')}</div>`;
-  return ids.map(id => `<div class="mrow">${qs(id) === 'done' ? '✔' : '◇'} <b>${t('q_' + id)}</b><br><small>${t('qh_' + id)}</small></div>`).join('');
+  return ids.map(id => `<div class="mrow">${qs(id) === 'done' ? '✓' : '◇'} <b>${t('q_' + id)}</b><br><small>${t('qh_' + id)}</small></div>`).join('');
 }
 
 // ---------- screens ----------
@@ -1662,6 +1663,8 @@ function updateNpcs(dt) {
   }
 }
 
+const promptIcon = it => it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+  : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
 const calmLabel = w => t(w.boss ? 'answer' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
   const reach = w => (w.boss ? 7 : 4.5);
@@ -1748,7 +1751,7 @@ function frame() {
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
-    const it = findInteract(); UI.prompt(it ? it.label : '');
+    const it = findInteract(); UI.prompt(it ? it.label : '', it && promptIcon(it));
     const nearKey = it ? it.type + (it.n ? it.n.id : '') : null; if (nearKey && nearKey !== lastNear) SFX.play('near'); lastNear = nearKey;
     UI.enemyBar(engaged && engaged.state !== 'flee' ? engaged : null);
     UI.setTether(tether);
