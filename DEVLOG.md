@@ -298,3 +298,6 @@ First playable build.
 
 ## v0.18.1 (2026-12-20)
 - wild wind.atPlayer targeting; dash hits hero. monkey.py random test: 0 errors.
+
+## v0.18.2 (2026-12-20)
+- world.setSkyRadius(camera.far*0.92); daySky/coastFog bluer; freshState time 10.

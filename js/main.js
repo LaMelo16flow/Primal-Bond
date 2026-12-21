@@ -71,6 +71,7 @@ function applyQuality() {
   $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
   VIS_D = { min: 24, low: 40, medium: 70, high: 70 }[quality];
   camera.far = { min: 62, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
+  world.setSkyRadius(camera.far * 0.92);
   bloom.enabled = quality === 'medium' || quality === 'high'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
   if (world) world.setQuality(quality);
   resize();
@@ -100,7 +101,7 @@ const SAVE_KEY = 'pb_save_v2';
 let phase = 'title';
 let state = freshState();
 function freshState() {
-  return { time: 16, name: 'Ren', look: { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0] }, party: [], active: 0, echo: -1, shards: 0, flags: {}, choices: {}, pos: { ...PLACES.start } };
+  return { time: 10, name: 'Ren', look: { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0] }, party: [], active: 0, echo: -1, shards: 0, flags: {}, choices: {}, pos: { ...PLACES.start } };
 }
 function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
 function save(show = false) {

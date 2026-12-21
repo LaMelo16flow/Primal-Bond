@@ -360,7 +360,7 @@ export function buildWorld(scene) {
   };
 
   scene.background = new THREE.Color('#f0c89a');
-  scene.fog = new THREE.Fog('#f4d2a8', 50, 190);
+  scene.fog = new THREE.Fog('#cfe8fb', 50, 190);
 
   // painted sky with sun and clouds (follows the player)
   const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
@@ -541,13 +541,13 @@ export function buildWorld(scene) {
   const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; scene.add(rainLines);
   const drops = Array.from({ length: RAIN_N }, () => ({ x: (Math.random() - 0.5) * 50, y: Math.random() * 22, z: (Math.random() - 0.5) * 50 }));
   let rain = 0, rainGoal = 0, weatherT = 60 + Math.random() * 120;
-  const daySky = [new THREE.Color('#4a7ad8'), new THREE.Color('#bfe0ff'), new THREE.Color('#fff0d8')];
+  const daySky = [new THREE.Color('#2f6fe0'), new THREE.Color('#9fd2ff'), new THREE.Color('#dff1ff')];   // clear bold-toon blue
   const sunsetSky = [new THREE.Color('#4a4a98'), new THREE.Color('#ffa86a'), new THREE.Color('#ffd8a0')];
   const nightSky = [new THREE.Color('#060a1c'), new THREE.Color('#18224a'), new THREE.Color('#2a3260')];
   const tmpC = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
   const sunCol = new THREE.Color(), fogCol = new THREE.Color();
 
-  const coastFog = { color: new THREE.Color('#f4d2a8'), near: 50, far: 190 }, twFog = { color: new THREE.Color('#4a6a62'), near: 14, far: 90 };
+  const coastFog = { color: new THREE.Color('#cfe8fb'), near: 50, far: 190 }, twFog = { color: new THREE.Color('#4a6a62'), near: 14, far: 90 };
   const avFog = { color: new THREE.Color('#5a3a30'), near: 16, far: 85 }, avSky = [new THREE.Color('#2a1a1e'), new THREE.Color('#8a4a30'), new THREE.Color('#c87a4a')];
   const coastSky = [new THREE.Color('#5a78c8'), new THREE.Color('#f8c890'), new THREE.Color('#ffe2b8')], twSky = [new THREE.Color('#2a4a5a'), new THREE.Color('#6a9a88'), new THREE.Color('#9ac0a0')];
   return {
@@ -561,6 +561,8 @@ export function buildWorld(scene) {
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
       coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : 90;
     },
+    // the sky dome must sit inside the camera's view distance (on Minimum it is short), or it disappears
+    setSkyRadius(r) { sky.scale.setScalar(Math.min(1, r / 300)); },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },
     setRain(v) { rain = rainGoal = v; weatherT = 200; },
