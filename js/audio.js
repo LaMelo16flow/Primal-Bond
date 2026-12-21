@@ -112,7 +112,11 @@ const FX = {
   goal: () => [659, 988].forEach((f, i) => tone(f, 0.35, { type: 'sine', vol: 0.16, at: i * 0.14 })),               // new goal
   quest: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.15, at: i * 0.1 })),   // quest done
   warn: () => [0, 0.32].forEach(a => tone(196, 0.22, { type: 'sawtooth', vol: 0.12, at: a, slide: 0.8 })),         // danger
-  near: () => tone(1175, 0.09, { type: 'sine', vol: 0.09 }),                                                          // something to do here
+  near: () => tone(1175, 0.09, { type: 'sine', vol: 0.09 }),
+  // footsteps: soft for grass, crunchy for sand and ash, a little splash in shallow water
+  step: surf => surf === 'water' ? noise(0.12, { vol: 0.05, freq: 2400, q: 0.8 })
+    : noise(0.07, { vol: surf === 'sand' || surf === 'ash' ? 0.06 : 0.035, freq: surf === 'sand' ? 3200 : surf === 'ash' ? 1800 : 900, q: 1.2 }),
+  bird: () => [0, 0.09, 0.2].forEach((a, i) => tone(2600 + Math.random() * 900, 0.07, { type: 'sine', vol: 0.03, at: a, slide: i % 2 ? 0.8 : 1.25 })),                                                          // something to do here
   ui: () => tone(660, 0.06, { type: 'triangle', vol: 0.08 }),
 };
 let lastPlay = {};
@@ -120,7 +124,7 @@ export function play(name, lineage) {
   if (!ctx || muted) return;
   const now = ctx.currentTime; if (lastPlay[name] && now - lastPlay[name] < 0.04) return; lastPlay[name] = now;
   if (name === 'cast') return (CAST[lineage] || CAST.bloom)();
-  if (FX[name]) FX[name]();
+  if (FX[name]) FX[name](lineage);
 }
 
 // ---------- music ----------

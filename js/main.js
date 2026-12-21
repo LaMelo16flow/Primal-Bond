@@ -1012,7 +1012,7 @@ function checkTravel() {
   const rd = roadAt(p.z);
   if (rd && !state.flags['road' + ROADS.indexOf(rd)] && phase === 'play' && !engaged) roadIntro(ROADS.indexOf(rd));
 }
-let lastRegion = null, vaultT = 0;
+let lastRegion = null, vaultT = 0, stepT = 0;
 async function roadIntro(i) {
   state.flags['road' + i] = true; save();
   const R = ROADS[i], p = player.pos.clone(), far = i === 0 ? -330 : -705;
@@ -1726,9 +1726,9 @@ function updateCamera(dt) {
   const cdx = camera.position.x - camTarget.x, cdz = camera.position.z - camTarget.z, clen = Math.hypot(cdx, cdz);
   let best = 1;
   for (const c of world.colliders) {
-    if (c.r < 0.35) continue;
+    if ((c.camR || c.r) < 0.35) continue;
     if (Math.abs(c.x - camTarget.x) > 16 || Math.abs(c.z - camTarget.z) > 16) continue;
-    const fx = camTarget.x - c.x, fz = camTarget.z - c.z, a = cdx * cdx + cdz * cdz, b = 2 * (fx * cdx + fz * cdz), cc = fx * fx + fz * fz - (c.r + 0.3) ** 2;
+    const fx = camTarget.x - c.x, fz = camTarget.z - c.z, a = cdx * cdx + cdz * cdz, b = 2 * (fx * cdx + fz * cdz), cc = fx * fx + fz * fz - ((c.camR || c.r) + 0.3) ** 2;
     const disc = b * b - 4 * a * cc; if (disc < 0 || cc < 0) continue;
     const tt = (-b - Math.sqrt(disc)) / (2 * a); if (tt > 0 && tt < best) best = tt;
   }
@@ -1913,6 +1913,10 @@ function frame() {
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt); updateTrail(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt;
+    // footsteps in time with the walk, and birds in the green lands now and then
+    if (player.speed > 0.5) { stepT -= dt * player.speed; if (stepT <= 0) { stepT = 2.6;
+      const h = height(player.pos.x, player.pos.z), surf = inAshveil(player.pos.z) ? 'ash' : h < WATER_Y + 0.25 ? 'water' : h < 0.6 && player.pos.z > 20 ? 'sand' : 'grass'; SFX.play('step', surf); } }
+    if (!engaged && !inAshveil(player.pos.z) && Math.random() < dt * 0.06) SFX.play('bird');
     // a fight you walked (or were carried) far away from ends: the far Kin calms down and the camera lets go
     if (engaged && flat(engaged.pos, player.pos) > 28 && !engaged.boss) { const w = engaged; engaged = null; if (w.state === 'aggro') { w.state = 'wander'; w.hp = w.maxHp; w.wind = null; clearTelegraph(w); } }
     if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }

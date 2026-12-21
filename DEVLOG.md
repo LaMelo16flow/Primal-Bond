@@ -304,3 +304,6 @@ First playable build.
 
 ## v0.18.3 (2026-12-20)
 - disengage engaged wild beyond 28 m (non-boss).
+
+## v0.18.4 (2026-12-20)
+- coastHeight inland floor; collider camR for trees; SFX step/bird.

@@ -194,6 +194,7 @@ function coastHeight(x, z) {
   if (z < -30) h += (-30 - z) * 0.12;                // northern cliffs
   if (z > 27) h -= (z - 27) * 0.1;                  // beach slopes down to the sea
   const r = Math.hypot(x, z * 0.9);
+  if (z < 27 && r < 54) h = Math.max(h, -0.35 + 0.35 + (1 - smooth(40, 54, r)) * 0.1);   // no little sea puddles inland
   h -= smooth(58, 72, r) * 5;                        // island edge
   const v = Math.hypot(x, z);
   h = THREE.MathUtils.lerp(h, 0.7, 1 - smooth(10, 20, v)); // flat village square
@@ -202,6 +203,7 @@ function coastHeight(x, z) {
   return h;
 }
 export const WATER_Y = -0.35;
+const _cb = new THREE.Box3();
 export function walkable(x, z) { return height(x, z) > WATER_Y + 0.15 && !inLava(x, z); }
 
 export const PLACES = {
@@ -356,7 +358,9 @@ export function buildWorld(scene) {
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
     const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null; seat(o, height, yOff);
     o.userData.static = true; scene.add(o); const cr = colR || (/bush|grass|flower/.test(name) ? 0 : 0.45);   // every solid prop blocks you, not just the big ones
-    if (cr) colliders.push({ x, z, r: solidRadius(name, o, cr * scale) }); return o;
+    if (cr) { const c = { x, z, r: solidRadius(name, o, cr * scale) };
+      if (/giant|oak|pine|palm|deadtree/.test(name)) { _cb.setFromObject(o); c.camR = 0.32 * Math.min(_cb.max.x - _cb.min.x, _cb.max.z - _cb.min.z); }   // the camera keeps out of the crown and roots
+      colliders.push(c); } return o;
   };
 
   scene.background = new THREE.Color('#f0c89a');
