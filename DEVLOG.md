@@ -310,3 +310,6 @@ First playable build.
 
 ## v0.18.5 (2026-12-20)
 - minimap.js: world painted once (4 m/px), 90 m radius view, 10 updates/s.
+
+## v0.18.6 (2026-12-20)
+- buildOpenWorld: waterMaterial with per-region depth texture.

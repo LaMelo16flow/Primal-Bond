@@ -78,7 +78,7 @@ function xroadHeight(x, z) {
   if (eb > 0) h += (R.B(R.x1 + Math.sign(R.x1 - R.x0) * 0.5, z) - h) * eb;
   return h;
 }
-function buildOpenWorld(scene, put, colliders) {
+function buildOpenWorld(scene, put, colliders, updaters) {
   const dirt = new THREE.Color(0.62, 0.52, 0.38), c = new THREE.Color();
   for (const G of REGIONS2) {
     const gg = new THREE.PlaneGeometry(G.size, G.size, G.seg, G.seg).rotateX(-Math.PI / 2), pos = gg.attributes.position, cols = [];
@@ -97,10 +97,17 @@ function buildOpenWorld(scene, put, colliders) {
     gg.translate(G.cx, 0, G.cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#8a7c6a');
     const m = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(G.tex, G.size), gradientMap: toon('#fff').gradientMap }));
     m.receiveShadow = true; scene.add(m);
-    // water around (and in) each land
-    const wm = new THREE.Mesh(new THREE.PlaneGeometry(G.size + 120, G.size + 120).rotateX(-Math.PI / 2),
-      new THREE.MeshToonMaterial({ color: '#3f9fc0', transparent: true, opacity: 0.82, gradientMap: toon('#fff').gradientMap }));
-    wm.position.set(G.cx, WATER_Y, G.cz); scene.add(wm);
+    // the same living sea as the coast (shallow-to-deep colour, foam at the shore), around and inside each land
+    const AREA = [G.cx - G.size / 2 - 10, G.cz - G.size / 2 - 10, G.size + 20, G.size + 20], DN = 128, dd = new Uint8Array(DN * DN * 4);
+    for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) {
+      const x = AREA[0] + (i + 0.5) / DN * AREA[2], z = AREA[1] + (j + 0.5) / DN * AREA[3], kk = (j * DN + i) * 4;
+      dd[kk] = dd[kk + 1] = dd[kk + 2] = Math.min(1, Math.max(0, (WATER_Y - G.h(x, z)) / 3.2)) * 255; dd[kk + 3] = 255;
+    }
+    const dt2 = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); dt2.magFilter = dt2.minFilter = THREE.LinearFilter; dt2.needsUpdate = true;
+    const wmat = waterMaterial(dt2, AREA);
+    const wm = new THREE.Mesh(new THREE.PlaneGeometry(G.size + 120, G.size + 120, 60, 60), wmat);
+    wm.rotation.x = -Math.PI / 2; wm.position.set(G.cx, WATER_Y, G.cz); scene.add(wm);
+    updaters.push((dt, t) => (wmat.uniforms.time.value = t));
   }
   for (const R of XROADS) {
     const L = Math.abs(R.x1 - R.x0), cxm = (R.x0 + R.x1) / 2;
@@ -522,7 +529,7 @@ export function buildWorld(scene) {
 
   // the Thornwood (its own area north of the gate)
   buildRoads(scene);
-  buildOpenWorld(scene, put, colliders);
+  buildOpenWorld(scene, put, colliders, updaters);
   // trees, rocks and bushes along the roads (kept off the path)
   ROADS.forEach((R, ri) => {
     let k = ri * 7 + 3; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
