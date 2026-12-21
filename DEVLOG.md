@@ -307,3 +307,6 @@ First playable build.
 
 ## v0.18.4 (2026-12-20)
 - coastHeight inland floor; collider camR for trees; SFX step/bird.
+
+## v0.18.5 (2026-12-20)
+- minimap.js: world painted once (4 m/px), 90 m radius view, 10 updates/s.

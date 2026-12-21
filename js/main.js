@@ -9,6 +9,7 @@ import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
 import { setGroundDetail, envObj } from './models.js';
+import { initMinimap, drawMinimap } from './minimap.js';
 import { speak } from './voice.js';
 import { icon } from './icons.js';
 import { setPathWorld, findPath, steer, freeAt } from './path.js';
@@ -89,6 +90,8 @@ function canWalkZ(x, z) {
   return true;
 }
 setPathWorld(world.colliders, canWalkZ);
+initMinimap(height, WATER_Y, z => inAshveil(z), (x, z) => { const R = roadAt(z), X = xroadAt(x, z); return (R && !region2At(x, z) && Math.abs(x - roadCenter(R, z)) < 2.5) || (X && Math.abs(z - xroadCenter(X, x)) < 2.5); });
+let mapT = 0;
 { const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene);
 applyQuality();
@@ -1913,6 +1916,12 @@ function frame() {
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt); updateTrail(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt;
+    if ((mapT -= dt) <= 0) { mapT = 0.1;   // minimap: camps (orange), the goal (gold), Kin fighting you (red), chests not yet opened (light)
+      const g = trailTarget(), marks = CAMPS.map(c => ({ x: c.x, z: c.z, color: '#ff9a3a' }));
+      SPOTS.forEach(sp => { if (sp.kind === 'chest' && !found()[sp.id]) marks.push({ x: sp.x, z: sp.z, color: '#ffe9b0', r: 2.5 }); });
+      if (engaged) marks.push({ x: engaged.pos.x, z: engaged.pos.z, color: '#ff4040' });
+      if (g) marks.push({ x: g.x, z: g.z, color: '#ffd24a', r: 5 });
+      drawMinimap(player.pos.x, player.pos.z, camYaw, player.yaw, marks, phase === 'play'); }
     // footsteps in time with the walk, and birds in the green lands now and then
     if (player.speed > 0.5) { stepT -= dt * player.speed; if (stepT <= 0) { stepT = 2.6;
       const h = height(player.pos.x, player.pos.z), surf = inAshveil(player.pos.z) ? 'ash' : h < WATER_Y + 0.25 ? 'water' : h < 0.6 && player.pos.z > 20 ? 'sand' : 'grass'; SFX.play('step', surf); } }

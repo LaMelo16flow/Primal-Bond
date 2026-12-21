@@ -241,3 +241,5 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 #items .item { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 10px; background: rgba(30,22,44,.8); color: #fff; border: 1px solid rgba(255,255,255,.25); font: inherit; cursor: pointer; }
 #items .item[disabled] { opacity: .35; }
 #items .item small { opacity: .6; font-size: .7em; }
+
+#minimap { position: absolute; top: 64px; right: 12px; z-index: 5; pointer-events: none; filter: drop-shadow(0 3px 6px rgba(0,0,0,.4)); }
