@@ -301,3 +301,6 @@ First playable build.
 
 ## v0.18.2 (2026-12-20)
 - world.setSkyRadius(camera.far*0.92); daySky/coastFog bluer; freshState time 10.
+
+## v0.18.3 (2026-12-20)
+- disengage engaged wild beyond 28 m (non-boss).
