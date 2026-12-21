@@ -1,6 +1,10 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    radiantName: 'Radiant {kin}', featDone: 'Achievement: {what}! +{n} Primal Shards',
+    feat_bond: 'Bond with {n} Kin', feat_knockout: 'Win {n} fights', feat_chest: 'Open {n} chests', feat_radiant: 'Bond with {n} Radiant Kin',
+    feat_pick: 'Gather {n} times', feat_lore: 'Read {n} lore stones',
+    evShower: 'A Shard Shower is falling nearby! Follow the blue dot on the map.',
     fainted: 'You were knocked out... You wake up at a camp. Watch out for wild Kin attacks: press Space to dodge!',
     vaultGuarded: 'A strong Kin guards this chest. Defeat it first!', fullHp: 'Already at full health.',
     got_berry: '+{n} Berries', got_potion: '+{n} Potion', got_ore: '+{n} Primal Ore',
@@ -212,6 +216,10 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    radiantName: '{kin} Radieux', featDone: 'Succès : {what} ! +{n} Éclats primordiaux',
+    feat_bond: 'Lier {n} Kin', feat_knockout: 'Gagner {n} combats', feat_chest: 'Ouvrir {n} coffres', feat_radiant: 'Lier {n} Kin Radieux',
+    feat_pick: 'Récolter {n} fois', feat_lore: 'Lire {n} pierres de savoir',
+    evShower: 'Une pluie d’éclats tombe tout près ! Suis le point bleu sur la carte.',
     fainted: 'Tu as été assommé... Tu te réveilles à un camp. Attention aux attaques des Kin sauvages : appuie sur Espace pour esquiver !',
     vaultGuarded: 'Un Kin puissant garde ce coffre. Bats-le d’abord !', fullHp: 'Déjà en pleine forme.',
     got_berry: '+{n} Baies', got_potion: '+{n} Potion', got_ore: '+{n} Minerai primordial',

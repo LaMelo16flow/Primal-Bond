@@ -281,6 +281,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'aggro' && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
   if (w.hp <= 0) {
     if (w.story) { w.hp = 1; w.state = 'calm'; return; }
+    feat('knockout');
     w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - comp.pos.x, 0, w.pos.z - comp.pos.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
     slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam');
     burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), TYPES[SPECIES[w.species].type]?.color || '#ffffff', 22, 0.14);
@@ -323,6 +324,7 @@ function buildPicks() {
 buildPicks();
 const pickReady = o => elapsed >= o.readyAt;
 function usePick(o) {
+  feat('pick');
   addItem(o.p.kind, o.p.kind === 'berry' ? 2 : 1); o.readyAt = elapsed + (o.p.kind === 'berry' ? 90 : 150);
   o.g.children.forEach((c, i) => { if (i > 0 || o.p.kind === 'ore') c.visible = o.p.kind === 'ore' ? i === 0 : false; });
   setTimeout(() => o.g.children.forEach(c => (c.visible = true)), (o.readyAt - elapsed) * 1000);
@@ -811,6 +813,7 @@ function updateSpawns(dt) {
     if (Math.hypot(x - player.pos.x, zz - player.pos.z) < 12 || !walkable(x, zz)) continue;
     const nw = spawnWild(z.species, Math.round(rand(z.levels[0], z.levels[1])), x, zz, { zone: z });
     if (Math.random() < 0.08) makeElite(nw);
+    else if (Math.random() < 0.03) makeRadiant(nw);   // rare golden Kin
   }
 }
 
@@ -984,6 +987,8 @@ async function tryBond(w) {
   gainXP(10 + w.level * 4);
   dexMark(w.species, true);
   if (w.elite) setTimeout(() => addShards(2), 1500);
+  if (w.radiant) { setTimeout(() => addShards(3), 1500); feat('radiant'); }
+  feat('bond');
   if (w.storyTag === 'bramKin') (state.qitems || (state.qitems = {})).bramKin = true;
   else if (w.storyTag) state.flags[w.storyTag] = true;
   else if (w.chained) state.flags.chainFreed = true;
@@ -1199,6 +1204,39 @@ function updateCritters(dt) {
   }
 }
 // elite Kin: rare, glowing, tougher, drop Primal Shards
+// Radiant Kin: a rare golden glow and sparkles; bonding one gives Primal Shards
+function makeRadiant(w) {
+  w.radiant = true; w.displayName = t('radiantName', { kin: SPECIES[w.species].name });
+  w.obj.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { o.material = o.material.clone(); o.material.emissive.set('#ffcf4a'); o.material.emissiveIntensity = 0.35; } });
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xffe08a, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.set(2.4, 2.4, 1); glow.position.y = 0.8; w.obj.add(glow);
+}
+// ---------- achievements: little goals with rewards ----------
+const FEATS = { bond: [1, 5, 15], knockout: [5, 25, 60], chest: [3, 8, 14], radiant: [1, 3, 6], pick: [5, 20, 50], lore: [3, 6, 10] };
+function feat(k, n = 1) {
+  const c = state.feats || (state.feats = {}); c[k] = (c[k] || 0) + n;
+  const tier = FEATS[k].indexOf(c[k]); if (tier < 0) return;
+  const reward = [1, 2, 4][tier];
+  setTimeout(() => { UI.toast(t('featDone', { what: t('feat_' + k, { n: c[k] }), n: reward }), 3200); SFX.play('quest'); addShards(reward); }, 2200);
+}
+// ---------- world events: now and then something happens nearby ----------
+let eventT = 140, shower = null;
+function updateEvents(dt) {
+  if (shower) {   // a Shard Shower: glowing shards fall nearby for a minute; walk over them to collect
+    shower.t -= dt;
+    shower.bits.forEach(b => { if (!b.got) { b.m.rotation.y += dt * 2; if (b.y > 0) { b.y = Math.max(0, b.y - dt * 9); b.m.position.y = height(b.x, b.z) + 0.5 + b.y; }
+      if (Math.hypot(b.x - player.pos.x, b.z - player.pos.z) < 1.4) { b.got = true; scene.remove(b.m); state.shards = (state.shards || 0) + 1; SFX.play('shard'); UI.renderParty(state); } } });
+    if (shower.t <= 0 || shower.bits.every(b => b.got)) { shower.bits.forEach(b => scene.remove(b.m)); shower = null; }
+    return;
+  }
+  if ((eventT -= dt) > 0 || engaged || phase !== 'play') return;
+  eventT = 200 + Math.random() * 160;
+  const a = Math.random() * 6.28, cx = player.pos.x + Math.cos(a) * 18, cz = player.pos.z + Math.sin(a) * 18, bits = [];
+  for (let i = 0; i < 6; i++) { const x = cx + (Math.random() - 0.5) * 16, z = cz + (Math.random() - 0.5) * 16; if (!walkable(x, z)) continue;
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), toon('#9ff0ff', 0x40c0ff, 1.6)); m.scale.y = 1.6; scene.add(m); bits.push({ m, x, z, y: 14 + i * 2 }); m.position.set(x, 30, z); }
+  if (!bits.length) return;
+  shower = { t: 60, bits, x: cx, z: cz }; UI.toast(t('evShower'), 3200); SFX.play('goal');
+}
 function makeElite(w) {
   w.elite = true; w.maxHp = Math.round(w.maxHp * 1.8); w.hp = w.maxHp; w.atk *= 1.25; w.def *= 1.2; w.level += 4;
   w.displayName = t('eliteName', { kin: SPECIES[w.species].name });
@@ -1262,12 +1300,13 @@ async function useSpot(o) {
   if (sp.kind === 'chest' && vaultLocked(sp)) { SFX.play('fail'); UI.toast(t('vaultGuarded'), 2200); return; }
   if (sp.kind === 'chest') {
     found()[sp.id] = true; SFX.play('bond'); burstFx(V(sp.x, height(sp.x, sp.z) + 0.8, sp.z), '#ffd36e', 18, 0.1);
+    feat('chest');
     const n = VAULTS[sp.id] ? 3 : 2; addShards(n); gainXP(25); UI.toast(t('chestFound', { n }), 2400);
     addItem('potion', 1); if (VAULTS[sp.id]) addItem('ore', 2); else addItem('berry', 2);
   } else {
     const first = !found()[sp.id]; found()[sp.id] = true;
     await UI.say(t('loreStone'), t('lore_' + sp.id));
-    if (first) { gainXP(15); const n = SPOTS.filter(s => s.kind === 'lore' && found()[s.id]).length; UI.toast(t('loreCount', { n, all: SPOTS.filter(s => s.kind === 'lore').length }), 2200); }
+    if (first) { feat('lore'); gainXP(15); const n = SPOTS.filter(s => s.kind === 'lore' && found()[s.id]).length; UI.toast(t('loreCount', { n, all: SPOTS.filter(s => s.kind === 'lore').length }), 2200); }
   }
   save();
 }
@@ -1914,12 +1953,14 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt); updateTrail(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt;
     if ((mapT -= dt) <= 0) { mapT = 0.1;   // minimap: camps (orange), the goal (gold), Kin fighting you (red), chests not yet opened (light)
       const g = trailTarget(), marks = CAMPS.map(c => ({ x: c.x, z: c.z, color: '#ff9a3a' }));
       SPOTS.forEach(sp => { if (sp.kind === 'chest' && !found()[sp.id]) marks.push({ x: sp.x, z: sp.z, color: '#ffe9b0', r: 2.5 }); });
       if (engaged) marks.push({ x: engaged.pos.x, z: engaged.pos.z, color: '#ff4040' });
+      if (shower) marks.push({ x: shower.x, z: shower.z, color: '#7fe8ff', r: 5 });
+      wilds.forEach(w => { if (w.radiant && w.state !== 'flee') marks.push({ x: w.pos.x, z: w.pos.z, color: '#ffe08a', r: 3 }); });
       if (g) marks.push({ x: g.x, z: g.z, color: '#ffd24a', r: 5 });
       drawMinimap(player.pos.x, player.pos.z, camYaw, player.yaw, marks, phase === 'play'); }
     // footsteps in time with the walk, and birds in the green lands now and then
@@ -1979,4 +2020,4 @@ frame();
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { camera, hurtPlayer, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { camera, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

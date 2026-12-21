@@ -370,7 +370,7 @@ export function buildWorld(scene) {
       colliders.push(c); } return o;
   };
 
-  scene.background = new THREE.Color('#f0c89a');
+  scene.background = new THREE.Color('#9fd2ff');
   scene.fog = new THREE.Fog('#cfe8fb', 50, 190);
 
   // painted sky with sun and clouds (follows the player)
@@ -378,6 +378,7 @@ export function buildWorld(scene) {
     uniforms: { time: { value: 0 }, night: { value: 0 }, rain: { value: 0 }, sunDir: { value: new THREE.Vector3(-0.5, 0.35, 0.6) }, top: { value: new THREE.Color('#5a78c8') }, mid: { value: new THREE.Color('#f8c890') }, low: { value: new THREE.Color('#ffe2b8') } },
     vertexShader: SKY_VERT, fragmentShader: SKY_FRAG });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), skyMat); scene.add(sky);
+  skyMat.depthTest = false; sky.renderOrder = -1000; sky.frustumCulled = false;   // always drawn first, behind everything
 
   // light: warm low sun, sky fill, cool rim
   const hemi = new THREE.HemisphereLight(0xffe8d0, 0x5a4a70, 1.05); scene.add(hemi);

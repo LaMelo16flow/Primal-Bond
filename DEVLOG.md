@@ -313,3 +313,6 @@ First playable build.
 
 ## v0.18.6 (2026-12-20)
 - buildOpenWorld: waterMaterial with per-region depth texture.
+
+## v0.19 (2026-12-20)
+- makeRadiant, FEATS/feat(), updateEvents shower; sky depthTest off, renderOrder -1000, background blue.
