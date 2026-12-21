@@ -641,10 +641,12 @@ function wildAI(w, dt) {
   // aggro
   if (!comp) return;
   if (flat(w.pos, player.pos) > 26) { w.state = 'wander'; w.hp = w.maxHp; clearTelegraph(w); w.wind = null; if (engaged === w) engaged = null; return; }
-  const toC = V(comp.pos.x - w.pos.x, 0, comp.pos.z - w.pos.z); const dist = toC.length(); toC.normalize();
+  const foe = w.wind && w.wind.atPlayer ? player.pos : comp.pos;   // some attacks go for the hero instead of the Kin
+  const toC = V(foe.x - w.pos.x, 0, foe.z - w.pos.z); const dist = toC.length(); toC.normalize();
   if (w.action) { // enemy dash
     w.action.t -= dt; w.pos.addScaledVector(w.action.dir, 16 * dt); w.speed = 12;
     if (!w.action.hit && flat(w.pos, comp.pos) < 1.4) { w.action.hit = true; hurtComp(w.action.mv.power, w.action.mv.type, w); }
+    else if (!w.action.hit && flat(w.pos, player.pos) < 1.2) { w.action.hit = true; hurtPlayer(w.action.mv.power, w); }   // charging through the hero hurts too
     if (w.action.t <= 0) w.action = null;
     return;
   }
@@ -658,7 +660,7 @@ function wildAI(w, dt) {
     if (w.wind.mv.kind !== 'area') w.yaw = Math.atan2(toC.x, toC.z);
     if (w.wind.t <= 0) {
       const mv = w.wind.mv; w.obj.scale.setScalar(1);
-      if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); else if (flat(w.pos, player.pos) <= mv.range + 0.5) hurtPlayer(mv.power, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
+      if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (w.wind.atPlayer) { if (flat(w.pos, player.pos) <= mv.range + 0.6) hurtPlayer(mv.power, w); } else if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); else if (flat(w.pos, player.pos) <= mv.range + 0.5) hurtPlayer(mv.power, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
       else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (flat(c, player.pos) <= mv.range + 0.3) hurtPlayer(mv.power, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
         const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), toon(TYPES[mv.type].color, 0xff3355, 0.8));
@@ -690,7 +692,7 @@ function wildAI(w, dt) {
     w.cds[id] = mv.cd * 1.3;
     const dur = { melee: 0.7, proj: 0.6, area: 1.2, dash: 0.75, guard: 0.2, heal: 0.3 }[mv.kind];
     const fast = (w.enraged ? 0.85 : 1) * (w.phase2 ? 0.8 : 1);
-    w.wind = { mv, t: dur * fast, dur: dur * fast };
+    w.wind = { mv, t: dur * fast, dur: dur * fast, atPlayer: (mv.kind === 'melee' || mv.kind === 'proj' || mv.kind === 'dash') && flat(w.pos, player.pos) < 9 && Math.random() < 0.3 };
     if (w.boss && id === 'rootSnare') w.wind.center = comp.pos.clone();       // roots burst under your Kin
     if (mv.kind === 'area' || mv.kind === 'melee' || mv.kind === 'dash') {
       const r = mv.kind === 'area' ? mv.range : 1.4;

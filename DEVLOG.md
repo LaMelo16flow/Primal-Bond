@@ -295,3 +295,6 @@ First playable build.
 
 ## v0.18 (2026-12-20)
 - models.js upperOnly gesture clips, layered gesture action. main.js: w.down knockout, hurtPlayer/faintPlayer, inv/addItem/useItem, PICKS, wells, VAULTS/guards, Odo shop, ROUTES walkers. world/thornwood/ashveil put(): default colliders. girl3 re-made (Tripo).
+
+## v0.18.1 (2026-12-20)
+- wild wind.atPlayer targeting; dash hits hero. monkey.py random test: 0 errors.
