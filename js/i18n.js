@@ -1,6 +1,8 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    skipScene: 'Skip', finisher_forge: 'FINISHER: Furnace Eruption!', finisher_tide: 'FINISHER: Tidal Crash!', finisher_storm: 'FINISHER: Thunder Lance!',
+    finisher_bloom: 'FINISHER: Thornstorm!', finisher_dawn: 'FINISHER: Sunburst!', finisher_grief: 'FINISHER: Eclipse!',
     radiantName: 'Radiant {kin}', featDone: 'Achievement: {what}! +{n} Primal Shards',
     feat_bond: 'Bond with {n} Kin', feat_knockout: 'Win {n} fights', feat_chest: 'Open {n} chests', feat_radiant: 'Bond with {n} Radiant Kin',
     feat_pick: 'Gather {n} times', feat_lore: 'Read {n} lore stones',
@@ -216,6 +218,8 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    skipScene: 'Passer', finisher_forge: 'COUP FINAL : Éruption de Forge !', finisher_tide: 'COUP FINAL : Raz-de-marée !', finisher_storm: 'COUP FINAL : Lance de Foudre !',
+    finisher_bloom: 'COUP FINAL : Tempête d’Épines !', finisher_dawn: 'COUP FINAL : Éclat Solaire !', finisher_grief: 'COUP FINAL : Éclipse !',
     radiantName: '{kin} Radieux', featDone: 'Succès : {what} ! +{n} Éclats primordiaux',
     feat_bond: 'Lier {n} Kin', feat_knockout: 'Gagner {n} combats', feat_chest: 'Ouvrir {n} coffres', feat_radiant: 'Lier {n} Kin Radieux',
     feat_pick: 'Récolter {n} fois', feat_lore: 'Lire {n} pierres de savoir',
@@ -444,7 +448,7 @@ export function setLang(l) {
 }
 import { icon, esc } from './icons.js';
 // drawn pictures in front of buttons people act on (added to the page, not to the words, so read-aloud is unchanged)
-const DOM_ICON = { newGame: 'play', continue: 'next', settings: 'gear', save: 'save', close: 'close', begin: 'play', dodgeBtn: 'dodge', tetherBtn: 'tether', echoBtn: 'echo', backBtn: 'back' };
+const DOM_ICON = { skipScene: 'next', newGame: 'play', continue: 'next', settings: 'gear', save: 'save', close: 'close', begin: 'play', dodgeBtn: 'dodge', tetherBtn: 'tether', echoBtn: 'echo', backBtn: 'back' };
 export function t(key, vars = {}) {
   let s = STR[lang][key] ?? STR.en[key] ?? key;
   if (typeof s === 'string') return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');

@@ -316,3 +316,6 @@ First playable build.
 
 ## v0.19 (2026-12-20)
 - makeRadiant, FEATS/feat(), updateEvents shower; sky depthTest off, renderOrder -1000, background blue.
+
+## v0.20 (2026-12-21)
+- skipCutscene/cutSkip + UI.setSkip; player.rollT roll; finisher(); comp.mood/moodFx.

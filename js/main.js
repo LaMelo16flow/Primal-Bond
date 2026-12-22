@@ -281,7 +281,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'aggro' && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
   if (w.hp <= 0) {
     if (w.story) { w.hp = 1; w.state = 'calm'; return; }
-    feat('knockout');
+    feat('knockout'); if (comp) setTimeout(() => { if (comp && !engaged) { comp.mood = { k: 'cheer', t: 1.3 }; SFX.play('quest'); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ffe08a'); } }, 1600);
     w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - comp.pos.x, 0, w.pos.z - comp.pos.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
     slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam');
     burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), TYPES[SPECIES[w.species].type]?.color || '#ffffff', 22, 0.14);
@@ -415,7 +415,7 @@ function useMove(i) {
   repeatMult = lastIds.length === 3 && lastIds.every(x => x === id) ? 0.6 : 1;      // spamming one move: the wild Kin reads it
   if (repeatMult < 1 && target) { const [px, py] = screenPos(comp.pos, 1); UI.floatText(px, py - 20, t('predictable'), false, '#c9b8a0'); }
   const now = elapsed; comboLog = comboLog.filter(c => now - c.t < 3.5); comboLog.push({ id, t: now });
-  if (new Set(comboLog.map(c => c.id)).size >= 3 && target) { comboLog = []; comboT = 2.5; tether = Math.min(100, tether + 10); UI.toast(t('combo'), 1200); SFX.play('combo'); }
+  if (new Set(comboLog.map(c => c.id)).size >= 3 && target) { comboLog = []; comboT = 2.5; tether = Math.min(100, tether + 10); SFX.play('combo'); finisher(target); }
   comp.atkAnim = 1;
   const dir = target ? V(target.pos.x - comp.pos.x, 0, target.pos.z - comp.pos.z).normalize() : V(Math.sin(comp.yaw), 0, Math.cos(comp.yaw));
   comp.yaw = Math.atan2(dir.x, dir.z);
@@ -774,6 +774,25 @@ function updateComp(dt) {
   }
   if (!walkable(comp.pos.x, comp.pos.z)) comp.pos.lerp(player.pos, 0.2);
   resolveCollisions(comp.pos, 0.45, world.colliders);
+  // personality: your partner reacts to the world when nothing else is going on
+  if (!engaged && !comp.action) {
+    comp.moodT = (comp.moodT ?? 6) - dt;
+    const strong = wilds.find(w => (w.elite || w.boss || w.level > comp.kin.level + 4) && w.state !== 'flee' && flat(w.pos, comp.pos) < 14);
+    if (strong && !comp.growled) { comp.growled = true; comp.mood = { k: 'growl', t: 1.4 }; comp.yaw = Math.atan2(strong.pos.x - comp.pos.x, strong.pos.z - comp.pos.z); SFX.play('warn'); }
+    if (!strong) comp.growled = false;
+    if (!comp.mood && comp.moodT <= 0) { comp.moodT = rand(10, 22);
+      if (world.raining) comp.mood = { k: 'shiver', t: 2 };
+      else if (player.speed < 0.3) comp.mood = { k: Math.random() < 0.5 ? 'chase' : 'look', t: 3, a: rand(0, 6.28) }; }
+  }
+  if (comp.mood) {
+    const m = comp.mood; m.t -= dt;
+    if (m.k === 'growl') comp.moodFx = { tilt: 0.18, jit: Math.sin(elapsed * 60) * 0.03 };
+    else if (m.k === 'shiver') comp.obj.rotation.z = Math.sin(elapsed * 45) * 0.06;
+    else if (m.k === 'chase' && player.speed < 0.3) { comp.pos.x += Math.cos(m.a + elapsed * 2) * dt * 2.5; comp.pos.z += Math.sin(m.a + elapsed * 2) * dt * 2.5; comp.yaw = m.a + elapsed * 2 + Math.PI / 2; comp.speed = 2.5; }
+    else if (m.k === 'cheer') comp.moodFx = { lift: Math.abs(Math.sin(m.t * 9)) * 0.6 };
+    else if (m.k === 'look') comp.yaw += Math.sin(elapsed * 1.5) * dt;
+    if (m.t <= 0 || (engaged && m.k !== 'cheer')) { comp.mood = null; comp.obj.rotation.z = 0; comp.moodFx = null; }
+  }
   // body motion that makes each kind of move read differently
   let lift = 0;
   const o = comp.obj;
@@ -795,6 +814,7 @@ function updateComp(dt) {
   }
   if (comp.shield) { comp.shield.visible = comp.guardT > 0; if (comp.shield.visible) { comp.shield.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z); comp.shield.scale.setScalar(1.3 + Math.sin(elapsed * 6) * 0.05); } }
   place(comp, dt, lift);
+  if (comp.moodFx) { const f = comp.moodFx; if (f.tilt) comp.obj.rotation.x = f.tilt; if (f.jit) comp.obj.position.x += f.jit; if (f.lift) comp.obj.position.y += f.lift; if (!comp.mood) comp.moodFx = null; }
   comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
 }
 
@@ -1707,13 +1727,33 @@ initSettings({
 let camShot = null;
 const at = (x, yOff, z) => V(x, height(x, z) + yOff, z);
 const ease = k => k * k * (3 - 2 * k);
+// three different moves in a row: a big Lineage finisher with its own camera moment
+function finisher(target) {
+  const type = SPECIES[comp.kin.species].type, col = TYPES[type].color, c = target.pos.clone();
+  UI.toast(t('finisher_' + type), 1600); speak(t('finisher_' + type), 'narrator');
+  slowMo = 0.9; shake = 0.8; hitStop = 0.12; finisherCam = 1.2;
+  setTimeout(() => {
+    const g = V(c.x, height(c.x, c.z), c.z);
+    FX.area(type, g, 5.5); ringFx(c, 5.5, col, 0.7); burstFx(g.clone().setY(g.y + 1), col, 40, 0.2);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; burstFx(V(g.x + Math.cos(a) * 3, g.y + 0.5, g.z + Math.sin(a) * 3), col, 10, 0.15); }
+    SFX.play('slam'); UI.flash(col, 0.35);
+    for (const w of wilds) if (flat(w.pos, c) <= 6 && w.state === 'aggro') hitWild(w, 75, type);
+  }, 350);
+}
+let finisherCam = 0;
+let cutSkip = false;   // Esc, Enter or the Skip button jumps to the end of a cutscene
 function shot(fromPos, fromLook, toPos, toLook, dur) {
+  if (cutSkip) return Promise.resolve();
   return new Promise(res => { camShot = { fp: fromPos, fl: fromLook, tp: toPos, tl: toLook, dur, t: 0, res }; });
 }
+function skipCutscene() { if (document.getElementById('skipcut').classList.contains('hidden') || cutSkip) return; cutSkip = true; UI.setSkip(true); if (camShot) { const r = camShot.res; camShot = null; r && r(); } }
+addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'Enter') skipCutscene(); });
+$('skipcut').addEventListener('click', e => { e.stopPropagation(); skipCutscene(); });
 async function cutscene(fn) {
   const prev = phase === 'cutscene' ? 'play' : phase;
-  phase = 'cutscene'; $('bars').classList.add('on'); $('hud').classList.add('dim');
+  phase = 'cutscene'; $('bars').classList.add('on'); $('hud').classList.add('dim'); cutSkip = false; $('skipcut').classList.remove('hidden');
   try { await fn(); } finally {
+    cutSkip = false; UI.setSkip(false); $('skipcut').classList.add('hidden');
     camShot = null; $('bars').classList.remove('on'); $('hud').classList.remove('dim');
     camTarget.set(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
     phase = prev === 'menu' ? 'play' : prev;
@@ -1749,7 +1789,8 @@ function updateCamera(dt) {
   camPitch = THREE.MathUtils.clamp(camPitch + input.camDY * 0.004 * SETTINGS.sens * (SETTINGS.invertY ? -1 : 1), 0.12, 1.1);
   camDist = THREE.MathUtils.clamp(camDist + input.zoom * 0.8, 4, 13);
   input.camManual += dt;
-  const fight = engaged && engaged.state !== 'flee' ? (engaged.boss ? 5 : 1.5) + Math.min(4, flat(engaged.pos, player.pos) * 0.25) : 0;
+  if (finisherCam > 0) finisherCam -= dt;
+  const fight = (engaged && engaged.state !== 'flee' ? (engaged.boss ? 5 : 1.5) + Math.min(4, flat(engaged.pos, player.pos) * 0.25) : 0) + (finisherCam > 0 ? 4 * Math.sin(Math.min(1, finisherCam / 1.2) * Math.PI) : 0);
   const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
   if (engaged) goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.4);
   // follow: quick sideways, slower up and down so small bumps don't shake the view
@@ -1887,7 +1928,11 @@ function handleActions() {
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
   if (P.has('berry')) useItem('berry');
   if (P.has('potion')) useItem('potion');
-  if (P.has('dodge')) player.invT = Math.max(player.invT || 0, 0.45);   // your dodge keeps you safe too
+  if (P.has('dodge') && (player.rollT || 0) <= -0.35) {   // the hero rolls too: quick, safe, in the way you're moving
+    player.invT = Math.max(player.invT || 0, 0.45); player.rollT = 0.32;
+    const mv = moveVector(); const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+    player.rollDir = (mv.x || mv.y) ? V(rx * mv.x - fx * mv.y, 0, rz * mv.x - fz * mv.y).normalize() : V(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(-1);
+  }
   if (P.has('dodge') && comp && comp.dodgeCd <= 0 && !comp.action) {
     let dir;
     const threat = engaged && engaged.state === 'aggro' ? engaged : null;
@@ -1954,7 +1999,10 @@ function frame() {
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
     updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
-    player.invT = (player.invT || 0) - dt;
+    player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
+    if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 11 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
+      player.obj.rotation.x = (1 - player.rollT / 0.32) * Math.PI * 2; player.yaw = Math.atan2(player.rollDir.x, player.rollDir.z); }
+    else if (player.obj.rotation.x) player.obj.rotation.x = 0;
     if ((mapT -= dt) <= 0) { mapT = 0.1;   // minimap: camps (orange), the goal (gold), Kin fighting you (red), chests not yet opened (light)
       const g = trailTarget(), marks = CAMPS.map(c => ({ x: c.x, z: c.z, color: '#ff9a3a' }));
       SPOTS.forEach(sp => { if (sp.kind === 'chest' && !found()[sp.id]) marks.push({ x: sp.x, z: sp.z, color: '#ffe9b0', r: 2.5 }); });

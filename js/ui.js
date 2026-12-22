@@ -12,7 +12,11 @@ export const isBusy = () => busy;
 import { speak, stop as stopVoice } from './voice.js';
 let sayWho = 'narrator';
 export function setSpeakerId(id) { sayWho = id || 'narrator'; }
+let skipping = false;
+export function setSkip(v) { skipping = v; if (v && sayFinish) sayFinish(); }
+let sayFinish = null;
 export function say(speaker, lines, choices = null) {
+  if (skipping && !choices) return Promise.resolve(-1);   // skipped cutscene: lines without a choice pass straight by
   return new Promise(resolve => {
     busy = true;
     const box = $('dialogue'), sp = box.querySelector('.speaker'), tx = box.querySelector('.text'), ch = box.querySelector('.choices'), nx = box.querySelector('.next');
@@ -48,13 +52,14 @@ export function say(speaker, lines, choices = null) {
     };
     const onClick = () => advance();
     function finish(k) {
-      stopVoice(); sayWho = 'narrator';
+      sayFinish = null; stopVoice(); sayWho = 'narrator';
       clearInterval(typing);
       removeEventListener('keydown', onKey, true); box.removeEventListener('click', onClick);
       box.classList.add('hidden');
       setTimeout(() => { busy = false; resolve(k); }, 120);
     }
     addEventListener('keydown', onKey, true); box.addEventListener('click', onClick);
+    if (!choices) sayFinish = () => finish(-1);
     showLine();
   });
 }
