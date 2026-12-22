@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PADS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
 import * as SFX from './audio.js';
@@ -58,29 +59,32 @@ composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.82);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
-// ---------- quality: Low / Medium / High ----------
+const smaa = new SMAAPass(innerWidth, innerHeight); smaa.enabled = false; composer.addPass(smaa);   // Ultra: smooth edges after colour grading
+// ---------- quality: Minimum / Low / Medium / High / Ultra ----------
 let quality = 'high';
 // 'auto' (default): the game picks Low/Medium/High and the render resolution by itself from the measured frame rate
 let autoMode = true;
 try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (SOFT_GPU ? 'min' : 'low'); } catch (e) { quality = 'medium'; }
 let resScale = 1;
-if (!autoMode && !['min', 'low', 'medium', 'high'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
+if (!autoMode && !['min', 'low', 'medium', 'high', 'ultra'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {
   setOutlines(quality !== 'min');
   setGroundDetail(scene, quality !== 'min');
-  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
+  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5), ultra: Math.min(devicePixelRatio, 2) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
   $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
-  VIS_D = { min: 24, low: 40, medium: 70, high: 70 }[quality];
-  camera.far = { min: 62, low: 125, medium: 170, high: 210 }[quality]; camera.updateProjectionMatrix();
+  VIS_D = { min: 24, low: 40, medium: 70, high: 70, ultra: 110 }[quality];
+  camera.far = { min: 62, low: 125, medium: 170, high: 210, ultra: 290 }[quality]; camera.updateProjectionMatrix();
   world.setSkyRadius(camera.far * 0.92);
-  bloom.enabled = quality === 'medium' || quality === 'high'; bloom.strength = quality === 'high' ? 0.45 : 0.35;
+  const hiQ = quality === 'high' || quality === 'ultra';
+  bloom.enabled = quality === 'medium' || hiQ; bloom.strength = quality === 'ultra' ? 0.5 : hiQ ? 0.45 : 0.35; smaa.enabled = quality === 'ultra';
+  renderer.toneMappingExposure = quality === 'ultra' ? 1.05 : 1;
   if (world) world.setQuality(quality);
   resize();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 await loadEnv();
-setPainterly(quality === 'medium' || quality === 'high');
+setPainterly(quality !== 'min' && quality !== 'low');
 const world = buildWorld(scene);
 // where the story lets you go: the north gate opens the road to the Thornwood; the road to the Ashveil opens after Sylvara
 // open world: you can go anywhere from the start; only the road valleys keep you on the path
@@ -2291,8 +2295,8 @@ let elapsed = 0;
 // Auto quality: every 2 s it measures the frame rate. Too slow → lower the resolution a little, then drop a level.
 // Smooth for a while (55+ fps) → raise the resolution back, then try the next level up. A level that proved too slow
 // is not tried again for a minute, so it never flips back and forth.
-let perfT = 0, perfN = 0, goodT = 0, blockUp = { low: 0, medium: 0, high: 0 };
-const LEVELS = ['min', 'low', 'medium', 'high'];
+let perfT = 0, perfN = 0, goodT = 0, blockUp = { low: 0, medium: 0, high: 0, ultra: 0 };
+const LEVELS = ['min', 'low', 'medium', 'high', 'ultra'];
 function qualityLabel() { return autoMode ? t('quality_auto', { q: t('quality_' + quality).split(/: ?/).pop() }) : t('quality_' + quality); }
 function setLevel(q, msg) { quality = q; resScale = 1; applyQuality(); if (msg) UI.toast(t('qualityAuto', { q: t('quality_' + q).split(/: ?/).pop() }), 2200); }
 function autoQuality(raw) {
@@ -2309,7 +2313,7 @@ function autoQuality(raw) {
   } else if (fps > 55) {
     goodT += 2;
     if (goodT >= 6 && resScale < 1) { resScale = Math.min(1, resScale + 0.15); applyQuality(); goodT = 0; }
-    else if (goodT >= 10 && i < 3 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
+    else if (goodT >= 10 && i < LEVELS.length - 1 && now > blockUp[LEVELS[i + 1]]) { setLevel(LEVELS[i + 1], false); goodT = 0; }
   } else goodT = 0;
 }
 let fpsT = 0, fpsN = 0;

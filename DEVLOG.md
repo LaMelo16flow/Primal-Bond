@@ -338,3 +338,7 @@ First playable build.
 - models/tripo/people boy1-3, girl1-3 re-exported from Tripo with 10 clips: idle, walk, run, wave, cheer + sit, hit_to_body_01, fall, cast_a_spell, pitch_baseball (presets retargeted on the rigged models).
 - models.js tripoHuman: userData.act(clip, dur) full-body one-shots (clamped), userData.pose held pose ('sit'), userData.has(clip).
 - main.js heroAct(): hurt, faint (fall, then fade), riding pose (seat offset 0.62), Tether Burst / Strike / finisher / brazier cast, fishing throw, cheer on catch and cave chest.
+
+## v0.24 (2026-12-21)
+- 'ultra' quality: pixel ratio min(dpr, 2), VIS_D 110, camera.far 290, bloom 0.5, SMAAPass (vendored SMAAPass.js + shaders/SMAAShader.js), exposure 1.05; world.setQuality: grass 100%, shadow map 4096 over 110 m, fog 270/120.
+- LEVELS now ends with 'ultra'; auto quality can step up to it. Settings: Ultra choice; EN/FR labels.

@@ -33,7 +33,7 @@ function render() {
   const g = hooks.getGraphics(), V = SFX.getVolumes(), pct = v => Math.round(v * 100) + '%';
   let body = '';
   if (tab === 'graphics') {
-    body = choice('s-q', t('set_quality'), [['auto', t('q_auto')], ['min', t('q_min')], ['low', t('q_low')], ['medium', t('q_med')], ['high', t('q_high')]], g.mode) +
+    body = choice('s-q', t('set_quality'), [['auto', t('q_auto')], ['min', t('q_min')], ['low', t('q_low')], ['medium', t('q_med')], ['high', t('q_high')], ['ultra', t('q_ultra')]], g.mode) +
       `<p class="snote">${g.mode === 'auto' ? t('set_autoNote', { q: t('q_' + ({ medium: 'med' }[g.level] || g.level)) }) : ''}</p>` +
       slider('s-res', t('set_res'), SETTINGS.renderScale, 0.5, 1, 0.05, pct) +
       toggle('s-fps', t('set_fps'), SETTINGS.showFps) +

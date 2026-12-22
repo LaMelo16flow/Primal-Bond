@@ -567,13 +567,13 @@ export function buildWorld(scene) {
   return {
     colliders, sun, tw,
     setQuality(q) {
-      const k = { min: 0, low: 0.15, medium: 0.45, high: 0.85 }[q] ?? 1;
+      const k = { min: 0, low: 0.15, medium: 0.45, high: 0.85, ultra: 1 }[q] ?? 1;
       GRASS.forEach(g => (g.im.count = Math.floor(g.full * k)));
       sun.castShadow = q !== 'low' && q !== 'min';
-      const size = q === 'high' ? 2048 : 1024;
-      sun.shadow.camera.left = sun.shadow.camera.bottom = q === 'high' ? -40 : -28; sun.shadow.camera.right = sun.shadow.camera.top = q === 'high' ? 40 : 28; sun.shadow.camera.updateProjectionMatrix();
+      const big = q === 'high' || q === 'ultra', size = q === 'ultra' ? 4096 : big ? 2048 : 1024;
+      const sr = q === 'ultra' ? 55 : big ? 40 : 28; sun.shadow.camera.left = sun.shadow.camera.bottom = -sr; sun.shadow.camera.right = sun.shadow.camera.top = sr; sun.shadow.camera.updateProjectionMatrix();
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-      coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : 90;
+      coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : q === 'ultra' ? 270 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : q === 'ultra' ? 120 : 90;
     },
     // the sky dome must sit inside the camera's view distance (on Minimum it is short), or it disappears
     setSkyRadius(r) { sky.scale.setScalar(Math.min(1, r / 300)); },
