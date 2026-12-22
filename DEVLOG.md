@@ -333,3 +333,8 @@ First playable build.
 - Night: isNight(), NIGHT_ONLY species, nightKin() pool, loreN_* lines, night lore glow and +1 shard.
 - Kin Dex Lineage sets: setOf/checkSets, sets row in the Dex.
 - Test d911.py: cave entry, stone puzzle, guardian spawn; monkey 0 errors.
+
+## v0.23 (2026-12-21)
+- models/tripo/people boy1-3, girl1-3 re-exported from Tripo with 10 clips: idle, walk, run, wave, cheer + sit, hit_to_body_01, fall, cast_a_spell, pitch_baseball (presets retargeted on the rigged models).
+- models.js tripoHuman: userData.act(clip, dur) full-body one-shots (clamped), userData.pose held pose ('sit'), userData.has(clip).
+- main.js heroAct(): hurt, faint (fall, then fade), riding pose (seat offset 0.62), Tether Burst / Strike / finisher / brazier cast, fishing throw, cheer on catch and cave chest.

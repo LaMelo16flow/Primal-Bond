@@ -339,6 +339,7 @@ const FISH_SPOTS = [{ x: 12, z: 45 }, { x: 280, z: -374 }];
 let fishing = null;
 async function startFishing(sp) {
   if (fishing) return; fishing = { sp, biteAt: elapsed + rand(1.6, 4.5), done: false };
+  player.yaw = Math.atan2(sp.x - player.pos.x, sp.z - player.pos.z) || player.yaw; heroAct('pitch_baseball', 1.1);
   UI.toast(t('fishCast'), 1400); SFX.play('tap');
 }
 function updateFishing() {
@@ -351,7 +352,7 @@ function updateFishing() {
 function reelIn() {
   if (!fishing) return false;
   if (!fishing.bit) { fishing = null; UI.toast(t('fishEarly'), 1400); return true; }
-  fishing = null; const rare = Math.random() < 0.15;
+  fishing = null; const rare = Math.random() < 0.15; if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.6);
   addItem('fish', 1); if (rare) { addShards(2); UI.toast(t('fishRare'), 2200); } feat('pick'); return true;
 }
 // ---------- cooking at camp fires ----------
@@ -457,19 +458,21 @@ function updateRace(dt) {
   if (Math.floor(race.t) !== Math.floor(race.t + dt)) UI.prompt(t('raceTime', { s: Math.ceil(race.t), i: race.i, n: race.rings.length }), 'dodge');
 }   // Kin Treat: partner hits 20% harder for 3 minutes
 // ---------- the player's own health: wild Kin can hit you too; dodge with Space, rest at camps ----------
+const heroAct = (k, d) => player.obj && player.obj.userData.act && player.obj.userData.act(k, d);
 function hurtPlayer(power, w) {
   if (phase !== 'play' || (player.invT || 0) > 0) return;
   const dmg = Math.max(2, Math.round(power * (w ? 0.18 + w.level * 0.012 : 0.2)));
   state.php = Math.max(0, (state.php ?? 100) - dmg); player.invT = 0.6; player.hurtT = 0.3;
-  SFX.play('hurt'); UI.flash('#ff2a2a', 0.45); shake = Math.max(shake, 0.3);
+  SFX.play('hurt'); UI.flash('#ff2a2a', 0.45); shake = Math.max(shake, 0.3); if (!riding) heroAct('hit_to_body', 0.55);
   const [x, y] = screenPos(player.pos, 1.6); UI.floatText(x, y, dmg, false, '#ff5a5a');
   if (player.obj.userData.express) player.obj.userData.express('surprised', 1);
   UI.playerHp(state.php);
   if (state.php <= 0) faintPlayer();
 }
 async function faintPlayer() {
-  arenaRun = null; rivalRun = null; if (dgn) leaveCave();
-  phase = 'cutscene'; engaged = null; await UI.fade(true);
+  arenaRun = null; rivalRun = null; riding = false; player.obj.userData.pose = null; player.obj.position.y = 0;
+  phase = 'cutscene'; engaged = null; heroAct('fall', 2.4); await new Promise(r => setTimeout(r, 1300)); await UI.fade(true);
+  if (dgn) leaveCave();
   const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
   player.pos.set(home.x + 2, 0, home.z + 2); if (comp) comp.pos.set(home.x + 3, 0, home.z + 2);
   wilds.filter(w => w.state === 'aggro').forEach(w => { w.state = 'wander'; });
@@ -592,13 +595,13 @@ function tetherBurst() {
   if (!engaged || !comp || burstCd > 0 || burstNext) return;
   const cyc = BURST_LEN + 1.6, ph = burstT % cyc;
   if (ph < BURST_LEN && ph > BURST_LEN - BURST_WIN - 0.05) {
-    burstNext = true; SFX.play('goal'); UI.flash('#fff3c8'); ringFx(comp.pos, 3, '#ffd36e', 0.5);
+    burstNext = true; heroAct('cast_a_spell', 0.9); SFX.play('goal'); UI.flash('#fff3c8'); ringFx(comp.pos, 3, '#ffd36e', 0.5);
     const [x, y] = screenPos(comp.pos, 2.4); UI.floatText(x, y, t('burstReady'), true, '#ffd36e');
   } else { burstCd = 1.2; SFX.play('fail'); const [x, y] = screenPos(comp.pos, 2.4); UI.floatText(x, y, t('burstMiss'), false, '#aab'); }
 }
 function tetherStrike() {
   if (!comp || tether < 100) return;
-  tether = 0; comp.kin.trust = Math.min(100, comp.kin.trust + 1);
+  tether = 0; comp.kin.trust = Math.min(100, comp.kin.trust + 1); heroAct('cast_a_spell', 1);
   UI.toast(t('tetherStrike'));
   const type = kinTypes(comp.kin)[0], c = TYPES[type].color;
   ringFx(comp.pos, 6, '#ffd36e', 0.7); ringFx(comp.pos, 4.5, c, 0.6); FX.burst(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z), c, 1); UI.flash('#fff3c8');
@@ -889,18 +892,18 @@ function rideCanCross(x, z) {
 }
 function toggleRide() {
   if (!comp || phase !== 'play') return;
-  if (riding) { riding = false; player.obj.position.y = 0; UI.toast(t('rideOff'), 1200); return; }
+  if (riding) { riding = false; player.obj.userData.pose = null; player.obj.position.y = 0; UI.toast(t('rideOff'), 1200); return; }
   if (engaged) return UI.toast(t('rideFight'), 1600);
   if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
-  riding = true; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
+  riding = true; player.obj.userData.pose = 'sit'; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
 }
 function updateComp(dt) {
   if (!comp) return;
   if (riding) {   // the Kin walks right under the hero
-    if (engaged) { riding = false; } else {
+    if (engaged) { riding = false; player.obj.userData.pose = null; } else {
       comp.pos.copy(player.pos); comp.yaw = player.yaw; comp.speed = player.speed;
       place(comp, dt); comp.obj.userData.anim && comp.obj.userData.anim(dt, player.speed, 0);
-      const b = new THREE.Box3().setFromObject(comp.obj); player.obj.position.y = Math.max(player.obj.position.y, b.max.y - 0.35);
+      const b = new THREE.Box3().setFromObject(comp.obj); player.obj.position.y = Math.max(player.obj.position.y, b.max.y - (player.obj.userData.has && player.obj.userData.has('sit') ? 0.62 : 0.35));
       return;
     }
   }
@@ -1060,13 +1063,13 @@ async function dgnYields(w) {
   D.chest.visible = true; burstFx(V(D.x, DG_Y + 1, D.z - 5), '#ffd36e', 20, 0.12); SFX.play('quest'); UI.toast(t('caveChest'), 2600); save();
 }
 function openCaveChest(D) {
-  dgSt(D).chest = 1; D.chest.visible = false; feat('chest'); burstFx(V(D.x, DG_Y + 1, D.z - 5), '#ffd36e', 26, 0.14);
+  dgSt(D).chest = 1; D.chest.visible = false; if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.6); feat('chest'); burstFx(V(D.x, DG_Y + 1, D.z - 5), '#ffd36e', 26, 0.14);
   addShards(6); addItem('ore', 2); addItem('potion', 2); gainXP(60); UI.toast(t('caveLoot'), 3000); save();
 }
 function lightBrazier(D, f) {
   const ok = [comp && comp.kin, ...state.party].some(k => k && k.hp > 0 && kinTypes(k).includes('forge'));
   if (!ok) { SFX.play('fail'); return UI.toast(t('needFire'), 2600); }
-  const st = dgSt(D); (st.lit || (st.lit = {}))[f.i] = 1; f.fl.visible = true; SFX.play('bond'); burstFx(V(f.x, DG_Y + 1.6, f.z), '#ffb04a', 14, 0.1);
+  const st = dgSt(D); heroAct('cast_a_spell', 0.9); (st.lit || (st.lit = {}))[f.i] = 1; f.fl.visible = true; SFX.play('bond'); burstFx(V(f.x, DG_Y + 1.6, f.z), '#ffb04a', 14, 0.1);
   if (comp) { comp.atkAnim = 1; }
   if (Object.keys(st.lit).length >= 3) { UI.toast(t('firesLit'), 2200); setTimeout(() => dgnBoss(D), 1600); } save();
 }
@@ -2039,6 +2042,7 @@ const at = (x, yOff, z) => V(x, height(x, z) + yOff, z);
 const ease = k => k * k * (3 - 2 * k);
 // three different moves in a row: a big Lineage finisher with its own camera moment
 function finisher(target) {
+  heroAct('cast_a_spell', 1.1);
   const type = SPECIES[comp.kin.species].type, col = TYPES[type].color, c = target.pos.clone();
   UI.toast(t('finisher_' + type), 1600); speak(t('finisher_' + type), 'narrator');
   slowMo = 0.9; shake = 0.8; hitStop = 0.12; finisherCam = 1.2;

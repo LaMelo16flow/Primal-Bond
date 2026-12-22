@@ -461,6 +461,12 @@ function tripoHuman(id, scale = 1) {
   const mixer = new THREE.AnimationMixer(g), acts = {};
   for (const c of R.clips) { let k = c.name.split(':').pop().replace(/_0\d$/, ''); if (k === 'wave_goodbye') k = 'wave'; if (k === 'victory_celebration') k = 'cheer'; acts[k] = mixer.clipAction(c); }
   ['wave', 'cheer'].forEach(k => { if (acts[k]) acts[k].setLoop(THREE.LoopOnce, 1); });
+  // full-body one-shots (hurt, fall, cast, throw) and held poses (sit) replace walking while they last
+  ['hit_to_body', 'fall', 'cast_a_spell', 'pitch_baseball', 'sit', 'dive'].forEach(k => { if (acts[k]) { acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = true; } });
+  let oneShot = null, oneT = 0;
+  root.userData.has = k => !!acts[k];
+  root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; oneShot = k; oneT = dur ?? a.getClip().duration; a.reset(); if (cur === a) cur = null; play(k, 0.12); return true; };
+  root.userData.pose = null;
   let cur = null, gT = 0;
   const play = (k, f = 0.25) => { const a = acts[k] || acts.idle; if (!a || a === cur) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
   play('idle', 0);
@@ -472,7 +478,11 @@ function tripoHuman(id, scale = 1) {
     gT = Math.min(dur, a.getClip().duration); };
   root.userData.anim = (dt, speed) => {
     if (gT > 0) { gT -= dt; if (gT <= 0 && gAct) { gAct.fadeOut(0.25); gAct = null; } }
-    if (speed > 6.5 && acts.run) play('run');
+    if (oneT > 0) { oneT -= dt; if (oneT <= 0) oneShot = null; }
+    const pose = root.userData.pose;
+    if (oneShot) play(oneShot, 0.12);
+    else if (pose && acts[pose]) { if (cur !== acts[pose]) { acts[pose].reset(); play(pose, 0.2); } }
+    else if (speed > 6.5 && acts.run) play('run');
     else if (speed > 0.3) play('walk');
     else play('idle');
     // play the steps as fast as the body moves, so feet don't slide
