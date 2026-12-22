@@ -462,10 +462,12 @@ function tripoHuman(id, scale = 1) {
   for (const c of R.clips) { let k = c.name.split(':').pop().replace(/_0\d$/, ''); if (k === 'wave_goodbye') k = 'wave'; if (k === 'victory_celebration') k = 'cheer'; acts[k] = mixer.clipAction(c); }
   ['wave', 'cheer'].forEach(k => { if (acts[k]) acts[k].setLoop(THREE.LoopOnce, 1); });
   // full-body one-shots (hurt, fall, cast, throw) and held poses (sit) replace walking while they last
-  ['hit_to_body', 'fall', 'cast_a_spell', 'pitch_baseball', 'sit', 'dive'].forEach(k => { if (acts[k]) { acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = true; } });
+  ['hit_to_body', 'fall', 'cast_a_spell', 'pitch_baseball', 'sit', 'dive', 'look_around'].forEach(k => { if (acts[k]) { acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = true; } });
   let oneShot = null, oneT = 0;
   root.userData.has = k => !!acts[k];
-  root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; oneShot = k; oneT = dur ?? a.getClip().duration; a.reset(); if (cur === a) cur = null; play(k, 0.12); return true; };
+  root.userData.animState = () => ({ one: oneShot, pose: root.userData.pose, w: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.05).map(([k, v]) => [k, +v.toFixed(2)])) });
+  const W = {}, TW = {}; let stillT = 0, lookAt = 8 + Math.random() * 8, lookT = 0;
+  root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; if (oneShot === k && oneT > 0.25) return true; oneShot = k; oneT = Math.min(dur ?? 9, a.getClip().duration); a.reset(); a.play(); return true; };
   root.userData.pose = null;
   const B = n => g.getObjectByName(n), spine = [B('Spine01'), B('Spine02')], head = B('Head'), hands = [B('L_Hand'), B('R_Hand')], arms = [B('L_Upperarm'), B('R_Upperarm')], calves = [B('L_Calf'), B('R_Calf')];
   // the sit clip ends on a gesture: find once the frame where the body is fully seated with the hands lowest, and hold that
@@ -478,13 +480,31 @@ function tripoHuman(id, scale = 1) {
     for (const [t, py, hy] of samples) if (py < low + 0.04) { const sc = hy; if (sc < bestScore) { bestScore = sc; best = t; } }
     s2.stop(); m2.uncacheRoot(g); return (R.sitT = best);
   };
-  let life = Math.random() * 10;
+  let life = Math.random() * 10, seatW = 0, legSign = null, dropY = null;
+  const gY0 = g.position.y, _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _rt = new THREE.Vector3(), _fw = new THREE.Vector3();
+  const rotW = (bone, axis, ang) => { bone.parent.getWorldQuaternion(_sp); _sq.setFromAxisAngle(axis, ang); bone.quaternion.premultiply(_sp.clone().invert().multiply(_sq).multiply(_sp)); bone.updateMatrixWorld(true); };
+  const seatBody = w => {
+    const th = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), ca = calves; if (!th[0] || !ca[0] || !pelvis) return;
+    root.updateMatrixWorld(true); root.getWorldQuaternion(_sq); _fw.set(0, 0, 1).applyQuaternion(_sq); _rt.set(1, 0, 0).applyQuaternion(_sq);
+    if (legSign === null) {   // find once which way turns the thigh forward and the shin down for this rig
+      const knee = ca[0]; th[0].getWorldPosition(_sv); const q0 = th[0].quaternion.clone();
+      rotW(th[0], _rt, 1.4); knee.getWorldPosition(_sv2); legSign = _sv2.sub(_sv).dot(_fw) > 0 ? 1 : -1; th[0].quaternion.copy(q0); th[0].updateMatrixWorld(true);
+      pelvis.getWorldPosition(_sv); const standY = _sv.y - root.position.y; dropY = Math.max(0, standY - 0.58);
+    }
+    const ang = 1.45 * w * legSign;
+    th.forEach(b => rotW(b, _rt, ang)); ca.forEach(b => b && rotW(b, _rt, -ang * 1.02));
+    g.position.y = gY0 - dropY * w;
+    if (w > 0.3 && !root.userData.rideHold) {   // hands rest on the thighs, near the knees
+      const t = {}; ['L', 'R'].forEach((sd, i) => { if (!ca[i]) return; ca[i].getWorldPosition(_sv); th[i].getWorldPosition(_sv2); t[sd] = _sv.clone().lerp(_sv2, 0.3).addScaledVector(_rt, i ? 0.03 : -0.03); t[sd].y += 0.07; });
+      reachArms(root, t, 0.75 * w);
+    }
+  };
   const thighs = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), pelvis = g.getObjectByName('Pelvis');
   root.userData.pelvisY = () => { if (!pelvis) return 0.5; root.updateMatrixWorld(true); return pelvis.getWorldPosition(new THREE.Vector3()).y - root.position.y; };
   const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _f = new THREE.Vector3();
   let cur = null, gT = 0;
-  const play = (k, f = 0.35) => { const a = acts[k] || acts.idle; if (!a || a === cur) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
-  play('idle', 0);
+  const play = (k) => { const a = acts[k] || acts.idle; if (!a) return; a.play(); cur = a; };
+  play(acts.standing_relax ? 'standing_relax' : 'idle'); 
   root.userData.tripo = true;
   root.userData.express = () => {};
   let gAct = null;
@@ -496,22 +516,45 @@ function tripoHuman(id, scale = 1) {
     if (oneT > 0) { oneT -= dt; if (oneT <= 0) oneShot = null; }
     const pose = root.userData.pose;
     if (!pose && acts.sit && acts.sit.paused) acts.sit.paused = false;
-    if (oneShot) play(oneShot, 0.12);
+    // every clip has a weight that eases toward where it should be: idle, walk and run blend by speed, so starts, stops
+    // and the walk-to-run change flow instead of snapping; actions and poses take over the whole body while they last
+    const idleK = acts.standing_relax ? 'standing_relax' : 'idle';
+    for (const k in TW) TW[k] = 0;
+    if (oneShot) TW[oneShot] = 1;
+    else if (pose === 'sit' && acts.standing_relax) { TW.standing_relax = 1; }   // seated is built from the relaxed stand: see below
     else if (pose && acts[pose]) {
-      if (cur !== acts[pose]) { acts[pose].reset(); play(pose, 0.25); }
-      const ht = pose === 'sit' ? sitHold() : null, a = acts[pose];   // ease into the best seated frame, then rest there
+      TW[pose] = 1; const a = acts[pose];
+      if (!(W[pose] > 0.02) && !a.paused) { a.reset(); a.play(); }
+      const ht = pose === 'sit' ? sitHold() : null;   // ease into the best seated frame, then rest there
       if (ht !== null && a.time >= ht) { a.time = ht; a.paused = true; }
+    } else {
+      const sm = (a0, b0, x) => { const t = Math.min(1, Math.max(0, (x - a0) / (b0 - a0))); return t * t * (3 - 2 * t); };
+      const wi = 1 - sm(0.15, 1.6, speed), wr = acts.run ? sm(5.6, 7.6, speed) : 0;
+      TW[idleK] = wi; TW.walk = Math.max(0, 1 - wi - wr); TW.run = wr;
+      if (lookT > 0 && acts.look_around && speed < 0.2) { TW.look_around = TW[idleK]; TW[idleK] = 0; }
     }
-    else if (speed > 6.5 && acts.run) play('run');
-    else if (speed > 0.3) play('walk');
-    else play('idle');
-    // play the steps as fast as the body moves, so feet don't slide
-    if (acts.walk) acts.walk.timeScale = Math.min(1.5, Math.max(0.7, speed / 3.6));
-    if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.8, speed / 7.5));
+    // idle life: now and then look around when standing still a while
+    if (speed < 0.2 && !oneShot && !pose) { stillT += dt; if (acts.look_around && stillT > lookAt) { stillT = 0; lookAt = 9 + Math.random() * 10; lookT = acts.look_around.getClip().duration; acts.look_around.reset().play(); } } else { stillT = 0; lookT = 0; }
+    if (lookT > 0) lookT -= dt;
+    const rate = oneShot ? 14 : pose ? 7 : 10;
+    for (const k in acts) {
+      if (k === 'wave' || k === 'cheer') continue;   // gestures are their own upper-body layer
+      const tw = TW[k] || 0, a = acts[k]; let w = W[k] || 0;
+      w += (tw - w) * Math.min(1, dt * rate); if (w < 0.002 && tw === 0) w = 0; W[k] = w;
+      if (w > 0 && !a.isScheduled()) { if (k === 'idle' || k === 'standing_relax' || k === 'walk' || k === 'run') a.play(); }
+      a.setEffectiveWeight(w);
+    }
+    // play the steps as fast as the body moves, so feet don't slide, and keep walk and run in step
+    if (acts.walk) acts.walk.timeScale = Math.min(1.45, Math.max(0.6, speed / 3.8));
+    if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.75, speed / 7.8));
+    if (acts.walk && acts.run && W.walk > 0.05 && W.run > 0.05) acts.run.time = acts.walk.time / acts.walk.getClip().duration * acts.run.getClip().duration;
     mixer.update(dt);
     life += dt;
+    // seated: bend hips and knees from the relaxed stand, lower the body onto the seat, rest the hands on the thighs
+    seatW += ((pose === 'sit' && acts.standing_relax && !oneShot ? 1 : 0) - seatW) * Math.min(1, dt * 8);
+    if (seatW > 0.002) seatBody(seatW); else if (g.position.y !== gY0) g.position.y = gY0;
     // a held body is never fully still: breathing, a slow look around, small weight shifts of the arms and legs
-    if (pose && acts[pose] && acts[pose].paused && !oneShot) {
+    if (((pose && acts[pose] && acts[pose].paused) || seatW > 0.9) && !oneShot) {
       const br = Math.sin(life * 1.7) * 0.025;
       spine.forEach((b, i) => { if (b) b.rotation.x += br * (i ? 0.6 : 1); });
       if (head) { head.rotation.y += Math.sin(life * 0.37) * 0.32 + Math.sin(life * 1.1) * 0.04; head.rotation.x += Math.sin(life * 0.53 + 1) * 0.07; }

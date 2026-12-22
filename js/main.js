@@ -139,7 +139,7 @@ function place(e, dt = 0, lift = 0) {
   d = Math.atan2(Math.sin(d), Math.cos(d));
   e.obj.rotation.y = cur + d * Math.min(1, dt * 9);
   // lean into turns a little while moving, like a body shifting its weight
-  if (dt > 0 && !(e === player && (player.rollT || 0) > 0)) { const lean = THREE.MathUtils.clamp(-d * 0.35, -0.14, 0.14) * Math.min(1, (e.speed || 0) / 5); e.obj.rotation.z += (lean - e.obj.rotation.z) * Math.min(1, dt * 6); }
+  if (dt > 0 && !e.down && !(e.fadeT > 0) && !(e === player && (player.rollT || 0) > 0)) { const lean = THREE.MathUtils.clamp(-d * 0.35, -0.14, 0.14) * Math.min(1, (e.speed || 0) / 5); e.obj.rotation.z += (lean - e.obj.rotation.z) * Math.min(1, dt * 6); }
 }
 
 const npcs = [];
@@ -294,6 +294,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   const { dmg, mult } = calcDamage(power, moveType, atk, w.def * (w.guardT > 0 ? 2 : 1), w.type);
   SFX.play(mult > 1 ? 'crit' : 'hit');
   w.flashT = 0.12; w.obj.userData.recoil = 0.22;
+  if (comp && !w.boss) { const dx = w.pos.x - comp.pos.x, dz = w.pos.z - comp.pos.z, d = Math.hypot(dx, dz) || 1; w.kb = { x: dx / d * 0.45, z: dz / d * 0.45, t: 0.25 }; }
   const wasFighting = w.state !== 'calm';
   w.hp -= dmg;
   if (wasFighting && w.hp <= 0) w.hp = 1; // a fighting Kin always gets a chance to calm down first
@@ -840,14 +841,14 @@ function wildAI(w, dt) {
   }
   if (w.wind) {
     w.wind.t -= dt;
-    w.obj.scale.setScalar(1 + Math.sin(w.wind.t * 40) * 0.04);
+    { const k = Math.min(1, 1 - w.wind.t / w.wind.dur); w.obj.scale.set(1 + k * 0.07, 1 - k * 0.1, 1 + k * 0.07); w.leanX = -0.18 * k; }   // gather: crouch and pull back
     if (w.telegraph) { const k = 1 - w.wind.t / w.wind.dur; w.telegraph.material.opacity = 0.18 + k * 0.2; if (w.telegraph.userData.fill) w.telegraph.userData.fill.scale.setScalar(Math.max(0.01, k)); }
     if (!w.warn) { w.warn = new THREE.Sprite(WARN_MAT.clone()); w.warn.scale.set(0.55, 0.55, 1); scene.add(w.warn); }
     w.warn.visible = true; w.warn.position.set(w.pos.x, height(w.pos.x, w.pos.z) + 2.1 * (w.boss ? 2 : 1) + Math.sin(elapsed * 20) * 0.05, w.pos.z);
     w.warn.material.color.set(w.wind.t < 0.25 ? 0xff3030 : 0xffd040);
     if (w.wind.mv.kind !== 'area') w.yaw = Math.atan2(toC.x, toC.z);
     if (w.wind.t <= 0) {
-      const mv = w.wind.mv; w.obj.scale.setScalar(1);
+      const mv = w.wind.mv; w.obj.scale.setScalar(1); w.leanX = 0; w.lunge = { t: 0, dur: mv.kind === 'area' ? 0.35 : 0.28, kind: mv.kind };
       if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (w.wind.atPlayer) { if (flat(w.pos, player.pos) <= mv.range + 0.6) hurtPlayer(mv.power, w); } else if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); else if (flat(w.pos, player.pos) <= mv.range + 0.5) hurtPlayer(mv.power, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
       else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (flat(c, player.pos) <= mv.range + 0.3) hurtPlayer(mv.power, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
@@ -1067,7 +1068,7 @@ function updateComp(dt) {
   }
   if (comp.flair) {
     const f = comp.flair; f.t += dt; const k = Math.min(1, f.t / f.dur), b = comp.baseScale;
-    if (f.kind === 'melee') o.rotation.x = Math.sin(k * Math.PI) * 0.35;                                  // lunge lean
+    if (f.kind === 'melee') { o.rotation.x = Math.sin(k * Math.PI) * 0.3; comp.lungeOff = Math.sin(k * Math.PI) * 0.8; }   // lunge in
     else if (f.kind === 'dash') { o.scale.set(b * 0.85, b * 0.9, b * 1.35); if (Math.random() < 0.7) FX.streak(f.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.4, comp.pos.z)); }
     else if (f.kind === 'proj') o.rotation.x = -Math.sin(k * Math.PI) * 0.3;                              // rear back
     else if (f.kind === 'heal') o.rotation.y += Math.sin(k * Math.PI) * dt * 14;                          // spin
@@ -1076,6 +1077,7 @@ function updateComp(dt) {
   }
   if (comp.shield) { comp.shield.visible = comp.guardT > 0; if (comp.shield.visible) { comp.shield.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z); comp.shield.scale.setScalar(1.3 + Math.sin(elapsed * 6) * 0.05); } }
   place(comp, dt, lift);
+  if (comp.lungeOff) { o.position.x += Math.sin(comp.yaw) * comp.lungeOff; o.position.z += Math.cos(comp.yaw) * comp.lungeOff; if (!comp.flair) comp.lungeOff = 0; }
   if (comp.moodFx) { const f = comp.moodFx; if (f.tilt) comp.obj.rotation.x = f.tilt; if (f.jit) comp.obj.position.x += f.jit; if (f.lift) comp.obj.position.y += f.lift; if (!comp.mood) comp.moodFx = null; }
   comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
 }
@@ -1236,11 +1238,24 @@ function separate(a, b, ra, rb, wa = 0.5) {   // wa: how much of the push goes t
   if (d >= min) return; const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, push = min - d;
   a.pos.x += nx * push * wa; a.pos.z += nz * push * wa; b.pos.x -= nx * push * (1 - wa); b.pos.z -= nz * push * (1 - wa);
 }
+// attack bodies: lean into the gather, lunge on the strike, slam down for area hits, fall back after a ranged shot
+function attackMotion(e, dt) {
+  const o = e.obj; let lx = e.leanX || 0;
+  if (e.lunge) {
+    const L = e.lunge; L.t += dt; const k = Math.min(1, L.t / L.dur), s = Math.sin(k * Math.PI), fx = Math.sin(e.yaw || 0), fz = Math.cos(e.yaw || 0);
+    if (L.kind === 'melee' || L.kind === 'dash') { o.position.x += fx * s * 0.75; o.position.z += fz * s * 0.75; lx = 0.28 * s; }
+    else if (L.kind === 'area') { o.position.y += Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.5; lx = 0.2 * s; if (k > 0.6) o.scale.set(1 + (1 - k) * 0.3, 1 - (1 - k) * 0.35, 1 + (1 - k) * 0.3); }
+    else { o.position.x -= fx * s * 0.25; o.position.z -= fz * s * 0.25; lx = -0.22 * s; }
+    if (k >= 1) e.lunge = null;
+  }
+  if (e.kb) { const K = e.kb; K.t -= dt; const s = Math.max(0, K.t / 0.25); o.position.x += K.x * s; o.position.z += K.z * s; lx -= 0.15 * s; if (K.t <= 0) e.kb = null; }   // knocked back by a hit
+  o.rotation.x = lx;
+}
 function updateBodies() {
   const live = wilds.filter(w => w.state !== 'flee' && !(w.fadeT > 0) && w.obj.visible !== false);
   if (!player.sitOn) {
     for (const w of live) separate(player, w, 0.38, bodyR(w), 1);
-    if (comp && !riding) separate(player, comp, 0.38, bodyR(comp), 0.5);
+    if (comp && !riding) separate(player, comp, 0.38 + 0.6, bodyR(comp), 0.15);   // the partner keeps a step of space instead of standing in the hero
   }
   if (comp && !riding) for (const w of live) separate(comp, w, bodyR(comp), bodyR(w), 0.6);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) separate(live[i], live[j], bodyR(live[i]), bodyR(live[j]), 0.5);
@@ -2528,7 +2543,7 @@ function frame() {
     // a fight you walked (or were carried) far away from ends: the far Kin calms down and the camera lets go
     if (engaged && flat(engaged.pos, player.pos) > 28 && !engaged.boss) { const w = engaged; engaged = null; if (w.state === 'aggro') { w.state = 'wander'; w.hp = w.maxHp; w.wind = null; clearTelegraph(w); } }
     if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }
-    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
+    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) return; wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); attackMotion(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(1 + Math.max(0, w.flashT) * 0.9); } } });
     updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);

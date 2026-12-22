@@ -366,3 +366,8 @@ First playable build.
 
 ## v0.27.1 (2026-12-22)
 - startRace snaps rings to roadCenter / xroadCenter. __pb exposes engage for trailer scripts.
+
+## v0.28 (2026-12-22)
+- Heroes boy1-3, girl1-3 re-exported with standing_relax and look_around (Tripo task ids: tasks.txt hanim4), textures 1024 + meshopt.
+- models.js tripoHuman: weight-driven mixing (W/TW), locomotion blend by speed, walk/run phase sync, act() blends one-shots and ignores repeats, look-around idle, seatBody() procedural sitting (thigh/calf rotation in world space, body drop to a 0.58 m pelvis, hands to thighs via reachArms).
+- main.js: attackMotion() for wild Kin (gather, lunge/slam/recoil, knockback), partner lunge offset, partner spacing in updateBodies, turn lean skipped for downed Kin.
