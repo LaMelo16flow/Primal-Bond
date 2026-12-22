@@ -319,3 +319,10 @@ First playable build.
 
 ## v0.20 (2026-12-21)
 - skipCutscene/cutSkip + UI.setSkip; player.rollT roll; finisher(); comp.mood/moodFx.
+
+## v0.21 (2026-12-21)
+- Arena (ARENA, BRACKETS, arenaTalk/arenaNext/arenaYields, trainer 'arena:'), weekly reset via week().
+- Riding: riding flag, toggleRide (V / item bar button), rideCanCross for tide water and forge lava, speed x1.75, Kin follows under the hero.
+- Fishing (FISH_SPOTS, startFishing/updateFishing/reelIn), cooking menu at camps (cookMenu), new items fish (J) and treat (K), treatT buff.
+- Kin races (RACES, startRace/updateRace, gold rings). Rival Kael (RIVAL, rivalCheck within 12 m, rivalMeet/rivalNext/rivalYields, trainer 'rival:').
+- All new texts EN/FR. Test f58.py: ride, fishing, arena menu checked; no page errors.

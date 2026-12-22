@@ -207,7 +207,7 @@ export function playerHp(v) {
 // items you carry: tap/click one to use it (or press its key)
 export function renderItems(inv, onUse) {
   const el = $('items'); if (!el) return;
-  const DEF = [['berry', 'heal', '#ff6a8a', 'H'], ['potion', 'bond', '#8affc0', 'G'], ['ore', 'gear', '#ffcf6a', '']];
-  el.innerHTML = DEF.map(([k, ic, col, key]) => `<button class="item" data-k="${k}" ${inv[k] ? '' : 'disabled'}>${icon(ic, col, '1.4em')}<b>${inv[k] || 0}</b>${key ? `<small>${key}</small>` : ''}</button>`).join('');
+  const DEF = [['berry', 'heal', '#ff6a8a', 'H'], ['potion', 'bond', '#8affc0', 'G'], ['ore', 'gear', '#ffcf6a', ''], ['fish', 'heal', '#7ad0ff', 'J'], ['treat', 'forge', '#ffb04a', 'K']];
+  el.innerHTML = DEF.map(([k, ic, col, key]) => `<button class="item" data-k="${k}" ${inv[k] ? '' : 'disabled'}>${icon(ic, col, '1.4em')}<b>${inv[k] || 0}</b>${key ? `<small>${key}</small>` : ''}</button>`).join('') + `<button class="item" data-k="ride">${icon('dodge', '#ffd24a', '1.4em')}<small>V</small></button>`;
   el.querySelectorAll('button').forEach(b => (b.onclick = e => { e.stopPropagation(); onUse(b.dataset.k); }));
 }

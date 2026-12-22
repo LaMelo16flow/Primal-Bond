@@ -140,7 +140,7 @@ const npcs = [];
 function addNpc(id, look, p, yaw = 0, cond = () => true) {
   const tid = look.tid || { scout: 'soldier' }[id] || id.replace('duel_', '');
   const obj = buildHuman({ ...look, tripo: tid, scale: { pip: 0.62, tavi: 0.66 }[tid] || 1 }); scene.add(obj);
-  const n = { id, obj, pos: V(p.x, 0, p.z), home: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond, stroll: !/scout|soldier|duel_|voss/.test(id) };
+  const n = { id, obj, pos: V(p.x, 0, p.z), home: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond, stroll: !/scout|soldier|duel_|voss|rival_|arena/.test(id) };
   place(n, 1); obj.rotation.y = yaw; npcs.push(n);
 }
 addNpc('maren', { gender: 'girl', skin: SKINS[2], hair: 'bun', hairColor: '#d8d4cc', outfit: '#4f6aa8', elder: true, scarf: '#c98a2a' }, PLACES.maren, 0.6);
@@ -257,7 +257,7 @@ function compStats() { return { ...kinStats(comp.kin), types: kinTypes(comp.kin)
 
 function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'flee' || w.fadeT > 0) return;
-  const atk = atkOverride || compStats().atk * (1 + 0.05 * (comp.kin.forge || 0));   // each ore used at a camp: +5%
+  const atk = atkOverride || compStats().atk * (1 + 0.05 * (comp.kin.forge || 0)) * (treatT > 0 ? 1.2 : 1);   // each ore used at a camp: +5%
   if (comboT > 0) power *= 1.3;
   if (!atkOverride) power *= repeatMult;
   if (perfectT > 0) { power *= 1.6; perfectT = 0; }
@@ -296,9 +296,12 @@ function hitWild(w, power, moveType, atkOverride = null) {
 const inv = () => state.inv || (state.inv = { berry: 2, potion: 1, ore: 0 });
 function addItem(k, n = 1) { inv()[k] = (inv()[k] || 0) + n; UI.renderItems(inv(), useItem); SFX.play('shard'); UI.toast(t('got_' + k, { n }), 1600); }
 function useItem(k) {
+  if (k === 'ride') return toggleRide();
   const I = inv(); if (!I[k]) { SFX.play('fail'); return; }
   if (k === 'berry') { if (!comp) return; const m = maxHp(comp.kin); if (comp.kin.hp >= m) return UI.toast(t('fullHp'), 1200);
     comp.kin.hp = Math.min(m, comp.kin.hp + Math.round(m * 0.35)); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ff8aa8'); }
+  else if (k === 'treat') { if (!comp) return; treatT = 180; UI.toast(t('treatOn'), 2200); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ffb04a'); }
+  else if (k === 'fish') { if (!comp) return; comp.kin.hp = Math.min(maxHp(comp.kin), comp.kin.hp + Math.round(maxHp(comp.kin) * 0.2)); }
   else if (k === 'potion') { healAll(); state.php = 100; UI.playerHp(100); FX.rise(V(player.pos.x, height(player.pos.x, player.pos.z), player.pos.z)); }
   else if (k === 'ore') {   // ore makes your partner stronger, at a camp's fire
     if (!CAMPS.some(c => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 4)) return UI.toast(t('oreNeedsCamp'), 2400);
@@ -329,6 +332,128 @@ function usePick(o) {
   o.g.children.forEach((c, i) => { if (i > 0 || o.p.kind === 'ore') c.visible = o.p.kind === 'ore' ? i === 0 : false; });
   setTimeout(() => o.g.children.forEach(c => (c.visible = true)), (o.readyAt - elapsed) * 1000);
 }
+// ---------- fishing at the docks: wait for the bite, then press E fast ----------
+const FISH_SPOTS = [{ x: 12, z: 45 }, { x: 280, z: -374 }];
+let fishing = null;
+async function startFishing(sp) {
+  if (fishing) return; fishing = { sp, biteAt: elapsed + rand(1.6, 4.5), done: false };
+  UI.toast(t('fishCast'), 1400); SFX.play('tap');
+}
+function updateFishing() {
+  if (!fishing) return;
+  const f = fishing;
+  if (player.speed > 0.5 || engaged) { fishing = null; return UI.toast(t('fishLost'), 1200); }
+  if (!f.bit && elapsed >= f.biteAt) { f.bit = true; f.until = elapsed + 0.75; SFX.play('warn'); const [x, y] = screenPos(player.pos, 2.2); UI.floatText(x, y, '!', true, '#ffd24a'); speak('!', 'narrator'); }
+  if (f.bit && elapsed > f.until) { fishing = null; UI.toast(t('fishLost'), 1400); }
+}
+function reelIn() {
+  if (!fishing) return false;
+  if (!fishing.bit) { fishing = null; UI.toast(t('fishEarly'), 1400); return true; }
+  fishing = null; const rare = Math.random() < 0.15;
+  addItem('fish', 1); if (rare) { addShards(2); UI.toast(t('fishRare'), 2200); } feat('pick'); return true;
+}
+// ---------- cooking at camp fires ----------
+async function cookMenu() {
+  const I = inv(), c = await UI.say(t('campfire'), [t('cookQ')], [t('rest'), t('cookTreat'), t('cookTart'), t('close')]);
+  if (c === 0) { healAll(); state.php = 100; UI.playerHp(100); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); }
+  else if (c === 1) { if ((I.berry || 0) < 1 || (I.fish || 0) < 1) return UI.toast(t('cookNeed1'), 2200); I.berry--; I.fish--; addItem('treat', 1); }
+  else if (c === 2) { if ((I.berry || 0) < 3) return UI.toast(t('cookNeed2'), 2200); I.berry -= 3; addItem('potion', 1); }
+  UI.renderItems(I, useItem);
+}
+let treatT = 0;
+// ---------- Kin races: run (or ride) through the glowing rings before time runs out ----------
+const RACES = [
+  { id: 'r1', start: { x: 4, z: -52 }, time: 48, pts: [[2, -90], [6, -140], [-4, -190], [6, -240], [0, -290]] },
+  { id: 'r2', start: { x: 70, z: -398 }, time: 40, pts: [[110, -404], [150, -394], [190, -406], [230, -398]] },
+];
+let race = null;
+// ---------- the village arena: win three battles in a row; the cup resets every week ----------
+const ARENA = { x: -14, z: -16 };
+const BRACKETS = [
+  { id: 'bronze', lv: 8, kin: [['fawnroot', 8], ['thalossk', 9], ['kharnling', 10]] },
+  { id: 'silver', lv: 13, kin: [['gloamkit', 13], ['mossgrim', 14], ['vaelynx', 15]] },
+  { id: 'gold', lv: 18, kin: [['quartzback', 18], ['solflare', 19], ['umbrisk', 21]] },
+];
+const week = () => Math.floor(Date.now() / (7 * 864e5));
+let arenaRun = null;
+// ---------- Kael, the rival: waits in each region with a team that grows as you do ----------
+const RIVAL = [
+  { id: 'c', x: 18, z: -36, flag: 'license', team: [['kharnling', 9]] },
+  { id: 't', x: -18, z: -366, flag: 'twOpen', team: [['vaelynx', 12], ['kharnling', 13]] },
+  { id: 'h', x: -262, z: -400, flag: null, team: [['quartzback', 16], ['vaelynx', 16], ['kharnling', 17]] },
+  { id: 'a', x: -12, z: -700, flag: 'avOpen', team: [['solflare', 19], ['quartzback', 20], ['kharnling', 21]] },
+];
+let rivalRun = null, rivalT = 0;
+setTimeout(() => {   // the arena master and Kael stand in the world as people you can see
+  addNpc('arena', { tid: 'boy2', gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: '#2a2a2a', outfit: '#a83a3a', cape: '#f2b632' }, ARENA, 0.4);
+  for (const r of RIVAL) addNpc('rival_' + r.id, { tid: 'boy3', gender: 'boy', skin: SKINS[0], hair: 'spiky', hairColor: '#c8c8d8', outfit: '#2a2a3a', scarf: '#c43b3b' }, r, 3.1, () => (!r.flag || !!state.flags[r.flag]) && !(state.rival || {})[r.id]);
+}, 0);
+function rivalCheck() {
+  if (rivalRun || engaged || phase !== 'play' || !comp) return;
+  const done = state.rival || (state.rival = {});
+  for (const r of RIVAL) {
+    if (done[r.id] || (r.flag && !state.flags[r.flag])) continue;
+    if (Math.hypot(r.x - player.pos.x, r.z - player.pos.z) < 12) { rivalMeet(r); return; }
+  }
+}
+async function rivalMeet(r) {
+  rivalRun = { r, i: 0 }; phase = 'cutscene';
+  await UI.say(t('rivalName'), t('rival_' + r.id, { name: state.name, kin: SPECIES[comp.kin.species].name }));
+  phase = 'play'; rivalNext();
+}
+function rivalNext() {
+  const [sp, lv] = rivalRun.r.team[rivalRun.i], r = rivalRun.r;
+  const w = spawnWild(sp, lv, r.x + 3, r.z + 2, { trainer: 'rival:' + rivalRun.i, story: true, aggroRange: 16, displayName: `${SPECIES[sp].name} (Kael)` });
+  w.zone = { x: r.x + 3, z: r.z + 2, r: 8 }; engage(w); SFX.play('warn');
+}
+async function rivalYields(w) {
+  ringFx(w.pos, 2, '#ffd36e', 0.6); removeWild(w); rivalRun.i++;
+  if (rivalRun.i < rivalRun.r.team.length) { UI.toast(t('rivalNext'), 1600); setTimeout(rivalNext, 1800); return; }
+  const r = rivalRun.r; rivalRun = null; state.rival[r.id] = 1;
+  phase = 'cutscene'; await UI.say(t('rivalName'), t('rival_' + r.id + '_lose', { name: state.name })); phase = 'play';
+  addShards(2 + r.team.length); gainXP(50 + r.team.length * 20); SFX.play('quest'); save();
+}
+async function arenaTalk() {
+  const won = state.arena && state.arena.week === week() ? state.arena.won : {};
+  const open = BRACKETS.filter(b => comp && comp.kin.level >= b.lv - 2);
+  if (!open.length) return UI.say(t('arenaMaster'), [t('arenaTooWeak')]);
+  const names = open.map(b => t('cup_' + b.id) + (won[b.id] ? ' ' + t('cupWon') : ''));
+  const c = await UI.say(t('arenaMaster'), [t('arenaHello')], [...names, t('close')]);
+  const b = open[c]; if (!b) return;
+  if (won[b.id]) return UI.say(t('arenaMaster'), [t('arenaAgain')]);
+  arenaRun = { b, i: 0 }; arenaNext();
+}
+function arenaNext() {
+  const [sp, lv] = arenaRun.b.kin[arenaRun.i];
+  const w = spawnWild(sp, lv, ARENA.x + 4, ARENA.z - 3, { trainer: 'arena:' + arenaRun.i, story: true, aggroRange: 15, displayName: `${SPECIES[sp].name} (${t('arenaRound', { n: arenaRun.i + 1 })})` });
+  w.zone = { x: ARENA.x + 4, z: ARENA.z - 3, r: 7 }; engage(w); UI.toast(t('arenaRound', { n: arenaRun.i + 1 }) + ' / 3', 1800); SFX.play('warn');
+}
+async function arenaYields(w) {
+  ringFx(w.pos, 2, '#ffd36e', 0.6); removeWild(w); healAll();
+  arenaRun.i++;
+  if (arenaRun.i < 3) { UI.toast(t('arenaNext'), 1600); setTimeout(arenaNext, 1800); return; }
+  const b = arenaRun.b; arenaRun = null;
+  if (!state.arena || state.arena.week !== week()) state.arena = { week: week(), won: {} };
+  state.arena.won[b.id] = 1; (state.trophies || (state.trophies = {}))[b.id] = ((state.trophies || {})[b.id] || 0) + 1;
+  const n = { bronze: 3, silver: 5, gold: 8 }[b.id];
+  await UI.say(t('arenaMaster'), [t('arenaChamp', { cup: t('cup_' + b.id), name: state.name })]);
+  addShards(n); addItem('potion', 2); addItem('ore', b.id === 'gold' ? 3 : 1); gainXP(60); SFX.play('quest'); save();
+}
+const ringGeo = new THREE.TorusGeometry(2.2, 0.18, 8, 24), ringMat = new THREE.MeshBasicMaterial({ color: '#ffd24a' });
+function startRace(r) {
+  if (race) return;
+  const rings = r.pts.map(([x, z]) => { const m = new THREE.Mesh(ringGeo, ringMat); m.position.set(x, height(x, z) + 2.3, z); scene.add(m); return m; });
+  race = { r, i: 0, t: r.time, rings }; UI.toast(t('raceGo', { n: r.pts.length, s: r.time }), 2400); SFX.play('goal');
+}
+function updateRace(dt) {
+  if (!race) return;
+  race.t -= dt; const m = race.rings[race.i]; m.rotation.y += dt * 2;
+  if (Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 2.6) { scene.remove(m); race.i++; SFX.play('shard');
+    if (race.i >= race.rings.length) { const best = (state.races || (state.races = {}))[race.r.id]; const left = Math.round(race.t);
+      UI.toast(t('raceWin', { s: left }), 3000); SFX.play('quest'); addShards(best ? 1 : 3); addItem('berry', 2); state.races[race.r.id] = Math.max(best || 0, left); race = null; save(); return; } }
+  if (race.t <= 0) { race.rings.forEach(r => scene.remove(r)); race = null; UI.toast(t('raceLost'), 2400); SFX.play('fail'); return; }
+  if (Math.floor(race.t) !== Math.floor(race.t + dt)) UI.prompt(t('raceTime', { s: Math.ceil(race.t), i: race.i, n: race.rings.length }), 'dodge');
+}   // Kin Treat: partner hits 20% harder for 3 minutes
 // ---------- the player's own health: wild Kin can hit you too; dodge with Space, rest at camps ----------
 function hurtPlayer(power, w) {
   if (phase !== 'play' || (player.invT || 0) > 0) return;
@@ -341,6 +466,7 @@ function hurtPlayer(power, w) {
   if (state.php <= 0) faintPlayer();
 }
 async function faintPlayer() {
+  arenaRun = null; rivalRun = null;
   phase = 'cutscene'; engaged = null; await UI.fade(true);
   const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
   player.pos.set(home.x + 2, 0, home.z + 2); if (comp) comp.pos.set(home.x + 3, 0, home.z + 2);
@@ -732,8 +858,29 @@ function updateProjectiles(dt) {
 }
 
 // ---------- companion ----------
+// ---------- riding: a strong partner (level 12+) carries you; fire Kin cross lava, tide Kin swim ----------
+let riding = false;
+function rideCanCross(x, z) {
+  if (!riding || !comp) return false; const ty = SPECIES[comp.kin.species].type, h = height(x, z);
+  return (ty === 'tide' && h > WATER_Y - 6) || (ty === 'forge' && inAshveil(z) && h > WATER_Y + 0.15);
+}
+function toggleRide() {
+  if (!comp || phase !== 'play') return;
+  if (riding) { riding = false; player.obj.position.y = 0; UI.toast(t('rideOff'), 1200); return; }
+  if (engaged) return UI.toast(t('rideFight'), 1600);
+  if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
+  riding = true; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
+}
 function updateComp(dt) {
   if (!comp) return;
+  if (riding) {   // the Kin walks right under the hero
+    if (engaged) { riding = false; } else {
+      comp.pos.copy(player.pos); comp.yaw = player.yaw; comp.speed = player.speed;
+      place(comp, dt); comp.obj.userData.anim && comp.obj.userData.anim(dt, player.speed, 0);
+      const b = new THREE.Box3().setFromObject(comp.obj); player.obj.position.y = Math.max(player.obj.position.y, b.max.y - 0.35);
+      return;
+    }
+  }
   for (const k in comp.cds) comp.cds[k] -= dt;
   comp.guardT -= dt; comp.invT -= dt; comp.backT -= dt; comp.dodgeCd -= dt; comp.atkAnim = Math.max(0, comp.atkAnim - dt * 4);
   comp.speed = 0;
@@ -958,6 +1105,8 @@ async function talk(n) {
   if (n.id === 'maren') return talkMaren();
   if (n.id.startsWith('folk')) return UI.say(t('villager'), [t('chat' + (1 + Math.floor(Math.random() * 8)))]);
   if (n.id.startsWith('duel_')) return talkDuelist(n.id);
+  if (n.id === 'arena') return arenaTalk();
+  if (n.id.startsWith('rival_')) { const r = RIVAL.find(q => 'rival_' + q.id === n.id); if (r && !rivalRun && !engaged) return rivalMeet(r); return; }
   if (['voss', 'wren', 'bram'].includes(n.id)) return talkAshveil(n.id);
   if (n.id === 'teo') return UI.say(speaker('teo'), t(state.flags.kharnoxDone ? 'd_teo2' : 'd_teo'));
   if (n.id === 'lune') { if (!state.flags.license) return UI.say(speaker('lune'), [t('d_luneBusy')]); return questTalk('lune'); }
@@ -1860,12 +2009,12 @@ function updatePlayer(dt) {
   if (tapMark.visible) tapMark.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
-  const sp = (mv.run ? 8.5 : 4.8) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for
+  const sp = (mv.run ? 8.5 : 4.8) * (riding ? 1.75 : 1) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
   player.speed = 0;
   if (dir.lengthSq() > 0.01) {
     dir.normalize();
     const next = player.pos.clone().addScaledVector(dir, sp * dt);
-    if (walkable(next.x, next.z) && canWalkZ(next.x, next.z)) player.pos.copy(next);
+    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next);
     player.yaw = Math.atan2(dir.x, dir.z); player.speed = sp;
   }
   resolveCollisions(player.pos, 0.4, world.colliders);
@@ -1902,7 +2051,7 @@ function updateNpcs(dt) {
   }
 }
 
-const promptIcon = it => it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+const promptIcon = it => it.type === 'fish' ? 'pin' : it.type === 'race' ? 'dodge' : it.type === 'arena' ? 'chest' : it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
   : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
 const calmLabel = w => t(w.boss ? 'answer' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
@@ -1912,6 +2061,8 @@ function findInteract() {
   for (const c of CAMPS) if (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 3) return { type: 'camp', c, label: t('rest') };
   for (const o of pickObjs) if (pickReady(o) && Math.hypot(o.p.x - player.pos.x, o.p.z - player.pos.z) < 2) return { type: 'pick', o, label: t(o.p.kind === 'berry' ? 'pickBerry' : 'mineOre') };
   if (Math.hypot(player.pos.x, player.pos.z) < 2.4 && elapsed > wellT) return { type: 'well', label: t('drinkWell') };
+  for (const sp of FISH_SPOTS) if (Math.hypot(sp.x - player.pos.x, sp.z - player.pos.z) < 3) return { type: 'fish', sp, label: t(fishing ? (fishing.bit ? 'fishReel' : 'fishWait') : 'fishStart') };
+  for (const r of RACES) if (!race && Math.hypot(r.start.x - player.pos.x, r.start.z - player.pos.z) < 2.5) return { type: 'race', r, label: t('raceStart') };
   for (const o of spotObjs) if (flat(o.sp, player.pos) < 2 && !(o.sp.kind === 'chest' && found()[o.sp.id])) return { type: 'spot', o, label: t(o.sp.kind === 'chest' ? 'openChest' : 'readStone') };
   for (const n of npcs) if (n.cond() && flat(n.pos, player.pos) < 2.8) {
     const label = n.id === 'maren' && state.flags.license ? t('rest') : t('talk');
@@ -1926,6 +2077,9 @@ function handleActions() {
   if (P.has('menu')) { if (settingsOpen()) closeSettings(); else toggleMenu(); return; }
   if (phase !== 'play' || UI.isBusy()) return;
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
+  if (P.has('ride')) toggleRide();
+  if (P.has('fish')) useItem('fish');
+  if (P.has('treat')) useItem('treat');
   if (P.has('berry')) useItem('berry');
   if (P.has('potion')) useItem('potion');
   if (P.has('dodge') && (player.rollT || 0) <= -0.35) {   // the hero rolls too: quick, safe, in the way you're moving
@@ -1948,11 +2102,13 @@ function handleActions() {
     if (it) {
       interactCd = 0.5;
       if (it.type === 'pick') { usePick(it.o); interactCd = 0.6; }
+      else if (it.type === 'race') { startRace(it.r); interactCd = 1; }
       else if (it.type === 'well') { wellT = elapsed + 60; state.php = 100; UI.playerHp(100); healAll(); SFX.play('calm'); UI.toast(t('wellDrink'), 2200); interactCd = 1; }
-      else if (it.type === 'camp') { healAll(); state.php = 100; UI.playerHp(100); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); interactCd = 1; }
+      else if (it.type === 'camp') { interactCd = 1; cookMenu().then(() => (interactCd = 0.4)); }
+      else if (it.type === 'fish') { if (!reelIn()) startFishing(it.sp); interactCd = 0.3; }
       else if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
       else if (it.type === 'spot') useSpot(it.o).then(() => (interactCd = 0.4));
-      else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
+      else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : String(it.w.trainer).startsWith('arena:') ? arenaYields(it.w) : String(it.w.trainer).startsWith('rival:') ? rivalYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
     }
   }
 }
@@ -1998,7 +2154,7 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
     if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 11 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
       player.obj.rotation.x = (1 - player.rollT / 0.32) * Math.PI * 2; player.yaw = Math.atan2(player.rollDir.x, player.rollDir.z); }
@@ -2068,4 +2224,4 @@ frame();
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { camera, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { camera, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

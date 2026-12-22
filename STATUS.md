@@ -1,10 +1,10 @@
 # Status
 
-Read this first. Last updated: 2026-12-19.
+Read this first. Last updated: 2026-12-21.
 
 ## Now
 
-- Version 0.10 (2026-12-20) on `main`
+- Version 0.21 (2026-12-21) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
@@ -29,7 +29,7 @@ Read this first. Last updated: 2026-12-19.
 
 ## Next
 
-- Still Blender: world pieces (trees, rocks, houses)
+- Ideas left from the fun list: Tether Burst (rest of idea 2), ideas 9-11
 - Not yet run on the owner's Windows PC (it has no separate graphics card: Auto should settle on Minimum or Low)
 - Four-legged and six-legged Kin only have a walk clip from Tripo (no attack/idle presets for them yet)
 - Owner wants many more creatures later: agree the designs with him first
@@ -80,3 +80,4 @@ Read this first. Last updated: 2026-12-19.
 - 2026-12-20: v0.18.6 — Mirrormere and the highlands get the coast's living sea (shallow/deep colour, moving foam at the shore) instead of a flat blue sheet; hero damage checked in a test (hits take ~10-12 health).
 - 2026-12-20: v0.19 — more fun: Radiant Kin (rare golden glow, shown on the minimap, +3 shards when bonded); Shard Showers (random event: shards fall nearby for a minute, blue dot on the map); achievements in tiers (bonds, wins, chests, Radiant, gathering, lore) paying shards; sky always drawn behind everything (a peach patch could cover part of the sky).
 - 2026-12-21: v0.20 — ideas 1-4 built: every cutscene skippable (Skip button, Esc or Enter; lines with a choice still ask); hero dodge-roll on Space (rolls the way you move, safe while rolling); three different moves in a row = a Lineage finisher (big blast, slow-mo, camera pulls back, EN/FR name); partner personality: growls at strong Kin, shivers in rain, plays/chases when you stand still, looks around, jumps for joy after a win. Trailer made (43 s, PrimalBond-Trailer.mp4, sent to Melo). Next ideas list (5-11) waiting for Melo's pick.
+- 2026-12-21: v0.21 — ideas 5-8 built: weekly arena at the village (Tobin; Bronze/Silver/Gold cups, 3 battles in a row, open by Kin level, prizes, resets each week); ride your partner at level 12+ (V or the new button, 75% faster; tide Kin swim, forge Kin cross lava); fishing at the coast pier and Mirrormere jetty (E when it bites; fish heals Kin, rare glowing fish); camp fire cooking (Kin Treat = berry + fish, +20% hits for 3 min; 3 berries = potion); two Kin races (rings + timer); rival Kael in coast, Thornwood, highlands and Ashveil with a team of 1 to 3 that grows. Next: Melo's pick from ideas 9-11.
