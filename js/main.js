@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
+import { PADS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
@@ -109,7 +109,7 @@ function freshState() {
 function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
 function save(show = false) {
   if (phase !== 'play' && phase !== 'menu') return;
-  state.pos = { x: player.pos.x, z: player.pos.z };
+  state.pos = dgn ? { x: dgn.ex, z: dgn.ez + 3 } : { x: player.pos.x, z: player.pos.z };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); if (show) UI.toast(t('saved')); } catch (e) {}
 }
 function load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
@@ -261,6 +261,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (comboT > 0) power *= 1.3;
   if (!atkOverride) power *= repeatMult;
   if (perfectT > 0) { power *= 1.6; perfectT = 0; }
+  if (burstNext && !atkOverride) { power *= 1.7; burstNext = false; shake = Math.max(shake, 0.3); ringFx(w.pos, 3.5, '#ffd36e', 0.5); burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), '#ffd36e', 16, 0.12); }
   const { dmg, mult } = calcDamage(power, moveType, atk, w.def * (w.guardT > 0 ? 2 : 1), w.type);
   SFX.play(mult > 1 ? 'crit' : 'hit');
   w.flashT = 0.12; w.obj.userData.recoil = 0.22;
@@ -297,6 +298,7 @@ const inv = () => state.inv || (state.inv = { berry: 2, potion: 1, ore: 0 });
 function addItem(k, n = 1) { inv()[k] = (inv()[k] || 0) + n; UI.renderItems(inv(), useItem); SFX.play('shard'); UI.toast(t('got_' + k, { n }), 1600); }
 function useItem(k) {
   if (k === 'ride') return toggleRide();
+  if (k === 'burst') return tetherBurst();
   const I = inv(); if (!I[k]) { SFX.play('fail'); return; }
   if (k === 'berry') { if (!comp) return; const m = maxHp(comp.kin); if (comp.kin.hp >= m) return UI.toast(t('fullHp'), 1200);
     comp.kin.hp = Math.min(m, comp.kin.hp + Math.round(m * 0.35)); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ff8aa8'); }
@@ -466,7 +468,7 @@ function hurtPlayer(power, w) {
   if (state.php <= 0) faintPlayer();
 }
 async function faintPlayer() {
-  arenaRun = null; rivalRun = null;
+  arenaRun = null; rivalRun = null; if (dgn) leaveCave();
   phase = 'cutscene'; engaged = null; await UI.fade(true);
   const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
   player.pos.set(home.x + 2, 0, home.z + 2); if (comp) comp.pos.set(home.x + 3, 0, home.z + 2);
@@ -573,6 +575,27 @@ function useMove(i) {
   }
 }
 
+// ---------- Tether Burst: press B (or the button) when the shrinking ring meets your Kin: its next hit is much stronger ----------
+let burstRing = null, burstT = 0, burstNext = false, burstCd = 0;
+const BURST_LEN = 1.3, BURST_WIN = 0.28;
+function updateBurst(dt) {
+  burstCd -= dt;
+  if (!engaged || !comp || phase !== 'play') { if (burstRing) burstRing.visible = false; burstT = 0; return; }
+  if (!burstRing) { burstRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffd36e', transparent: true, depthWrite: false, side: THREE.DoubleSide })); burstRing.rotation.x = -Math.PI / 2; burstRing.renderOrder = 3; scene.add(burstRing); }
+  burstT += dt; const cyc = BURST_LEN + 1.6, ph = burstT % cyc;
+  const on = ph < BURST_LEN && !burstNext; burstRing.visible = on; if (!on) return;
+  const k = 1 - ph / BURST_LEN, s = 0.9 + k * 3.2, ready = ph > BURST_LEN - BURST_WIN;
+  burstRing.scale.setScalar(s); burstRing.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.08, comp.pos.z);
+  burstRing.material.color.set(ready ? '#ffffff' : '#ffd36e'); burstRing.material.opacity = ready ? 1 : 0.55;
+}
+function tetherBurst() {
+  if (!engaged || !comp || burstCd > 0 || burstNext) return;
+  const cyc = BURST_LEN + 1.6, ph = burstT % cyc;
+  if (ph < BURST_LEN && ph > BURST_LEN - BURST_WIN - 0.05) {
+    burstNext = true; SFX.play('goal'); UI.flash('#fff3c8'); ringFx(comp.pos, 3, '#ffd36e', 0.5);
+    const [x, y] = screenPos(comp.pos, 2.4); UI.floatText(x, y, t('burstReady'), true, '#ffd36e');
+  } else { burstCd = 1.2; SFX.play('fail'); const [x, y] = screenPos(comp.pos, 2.4); UI.floatText(x, y, t('burstMiss'), false, '#aab'); }
+}
 function tetherStrike() {
   if (!comp || tether < 100) return;
   tether = 0; comp.kin.trust = Math.min(100, comp.kin.trust + 1);
@@ -965,6 +988,127 @@ function updateComp(dt) {
   comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
 }
 
+// ---------- dungeons: short caves under the highlands and the Ashveil Wastes ----------
+// each cave is a closed room on a flat floor far off the map; walking through the cave mouth takes you there
+const DUNGEONS = [
+  { id: 'hcave', ex: -318, ez: -430, x: 1200, z: -400, puzzle: 'stone', boss: ['quartzback', 18] },
+  { id: 'acave', ex: 28, ez: -800, x: 1300, z: -400, puzzle: 'fire', boss: ['magmaw', 22] },
+];
+const DG_R = 13, DG_Y = 0.6;
+let dgn = null, caveLight = null;
+for (const D of DUNGEONS) PADS.push({ x: D.x, z: D.z, r: DG_R + 3, y: DG_Y });
+const rockMat = () => new THREE.MeshToonMaterial({ color: '#5b4c42' });
+function buildCaveMouth(D) {
+  if (D.mouth) return; const a = envObj('arch', D.ex, height(D.ex, D.ez), D.ez, 0, 1.3); if (!a) return;
+  scene.add(a); const g = new THREE.Group();
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshBasicMaterial({ color: '#120e0c' })); hole.position.set(0, 1.6, -0.3); g.add(hole);
+  for (let i = 0; i < 7; i++) { const r = envObj('rock' + (i % 2), Math.cos(i) * 3.4, 0, -1 - Math.abs(Math.sin(i)) * 1.5, i, 1.1 + (i % 3) * 0.3); if (r) g.add(r); }
+  g.position.set(D.ex, height(D.ex, D.ez), D.ez); scene.add(g); D.mouth = g;
+  world.colliders.push({ x: D.ex - 3.2, z: D.ez - 1.6, r: 1.3 }, { x: D.ex + 3.2, z: D.ez - 1.6, r: 1.3 });
+}
+function buildCave(D) {
+  if (D.room) return; const g = new THREE.Group(), y = DG_Y;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(DG_R + 1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), rockMat()); dome.material.side = THREE.BackSide; dome.scale.y = 0.62; dome.position.y = y - 0.2; g.add(dome);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(DG_R + 1, 32), new THREE.MeshToonMaterial({ color: D.puzzle === 'fire' ? '#4a3430' : '#6a6258' })); floor.rotation.x = -Math.PI / 2; floor.position.y = y + 0.01; g.add(floor);
+  for (let i = 0; i < 14; i++) { const an = i / 14 * Math.PI * 2; if (Math.abs(an - Math.PI / 2) < 0.35) continue; const r = envObj(D.puzzle === 'fire' ? 'obsidian0' : 'rock' + (i % 2), Math.cos(an) * (DG_R - 0.5), y, Math.sin(an) * (DG_R - 0.5), an, 1.3 + (i % 3) * 0.35); if (r) g.add(r); }
+  const exit = envObj('arch', 0, y, DG_R - 1.2, 0, 1.2); if (exit) g.add(exit);
+  g.position.set(D.x, 0, D.z); scene.add(g); D.room = g;
+  const st = (state.dungeons || {})[D.id] || {};
+  if (D.puzzle === 'stone') {
+    D.stone = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshToonMaterial({ color: '#9a9488' }));
+    D.plate = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.12, 24), new THREE.MeshBasicMaterial({ color: '#7ad0ff' }));
+    D.sx = st.solved ? 3 : -4; D.sz = st.solved ? -3 : 2; D.plate.position.set(D.x + 3, y + 0.06, D.z - 3);
+    scene.add(D.stone, D.plate);
+  } else {
+    D.fires = [[-7, -1], [7, -1], [0, -9]].map(([fx, fz], i) => {
+      const b = envObj('brazier', D.x + fx, y, D.z + fz, 0, 1.1) || new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 1, 10), rockMat());
+      if (!b.parent) { b.position.set(D.x + fx, y + 0.5, D.z + fz); }
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.1, 10), new THREE.MeshBasicMaterial({ color: '#ffb04a' })); fl.position.set(D.x + fx, y + 1.6, D.z + fz);
+      fl.visible = !!(st.lit || {})[i]; scene.add(b, fl); return { x: D.x + fx, z: D.z + fz, fl, i };
+    });
+  }
+  const ch = new THREE.Group(); const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.9), new THREE.MeshToonMaterial({ color: '#8a5a2a' })); box.position.y = 0.45; ch.add(box);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 0.95), new THREE.MeshToonMaterial({ color: '#ffcf6a' })); lid.position.y = 1; ch.add(lid);
+  ch.position.set(D.x, y, D.z - 5); ch.visible = !!st.bossDone && !st.chest; scene.add(ch); D.chest = ch;
+}
+function enterCave(D) {
+  buildCave(D); dgn = D;
+  if (!caveLight) caveLight = new THREE.HemisphereLight('#fff0dc', '#5a4a40', 2.6); caveLight.color.set(D.puzzle === 'fire' ? '#ffd2b0' : '#eaf2ff'); scene.add(caveLight); riding = false; player.obj.position.y = 0;
+  player.pos.set(D.x, 0, D.z + DG_R - 5.2); player.yaw = Math.PI; camYaw = 0; camK = 1;
+  if (comp) comp.pos.set(D.x + 1.5, 0, D.z + DG_R - 6.2);
+  SFX.play('slam'); UI.flash('#000000'); UI.toast(t('caveIn_' + D.id), 2800);
+  const st = (state.dungeons || {})[D.id] || {};
+  if (st.chest) UI.toast(t('caveDone'), 2400);
+  else if ((D.puzzle === 'stone' && st.solved) || (D.puzzle === 'fire' && Object.keys(st.lit || {}).length >= 3)) { if (!st.bossDone) setTimeout(() => dgnBoss(D), 1200); }
+  else UI.toast(t(D.puzzle === 'stone' ? 'caveHintStone' : 'caveHintFire'), 4000);
+}
+function leaveCave() {
+  const D = dgn; dgn = null; if (caveLight) scene.remove(caveLight); player.pos.set(D.ex, 0, D.ez + 3.5); player.yaw = 0; if (comp) comp.pos.set(D.ex + 1.2, 0, D.ez + 4.5);
+  for (const w of wilds.slice()) if (Math.hypot(w.pos.x - D.x, w.pos.z - D.z) < DG_R + 4) removeWild(w);
+  engaged = null; UI.flash('#000000'); SFX.play('slam'); camK = 1;
+}
+const dgSt = D => ((state.dungeons || (state.dungeons = {}))[D.id] || (state.dungeons[D.id] = {}));
+function dgnBoss(D) {
+  if (dgn !== D || wilds.some(w => w.trainer === 'dgn:' + D.id)) return;
+  const [sp, lv] = D.boss;
+  const w = spawnWild(sp, lv, D.x, D.z - 4, { trainer: 'dgn:' + D.id, story: true, aggroRange: 30, scale: 1.5, displayName: `${SPECIES[sp].name} (${t('miniBoss')})` });
+  w.zone = { x: D.x, z: D.z, r: DG_R - 2 }; makeElite(w); engage(w); SFX.play('warn'); shake = 0.4; UI.toast(t('bossAwakes'), 2200);
+}
+async function dgnYields(w) {
+  const D = DUNGEONS.find(q => 'dgn:' + q.id === w.trainer);
+  ringFx(w.pos, 2.5, '#ffd36e', 0.6); removeWild(w); dgSt(D).bossDone = 1; gainXP(90); healAll();
+  D.chest.visible = true; burstFx(V(D.x, DG_Y + 1, D.z - 5), '#ffd36e', 20, 0.12); SFX.play('quest'); UI.toast(t('caveChest'), 2600); save();
+}
+function openCaveChest(D) {
+  dgSt(D).chest = 1; D.chest.visible = false; feat('chest'); burstFx(V(D.x, DG_Y + 1, D.z - 5), '#ffd36e', 26, 0.14);
+  addShards(6); addItem('ore', 2); addItem('potion', 2); gainXP(60); UI.toast(t('caveLoot'), 3000); save();
+}
+function lightBrazier(D, f) {
+  const ok = [comp && comp.kin, ...state.party].some(k => k && k.hp > 0 && kinTypes(k).includes('forge'));
+  if (!ok) { SFX.play('fail'); return UI.toast(t('needFire'), 2600); }
+  const st = dgSt(D); (st.lit || (st.lit = {}))[f.i] = 1; f.fl.visible = true; SFX.play('bond'); burstFx(V(f.x, DG_Y + 1.6, f.z), '#ffb04a', 14, 0.1);
+  if (comp) { comp.atkAnim = 1; }
+  if (Object.keys(st.lit).length >= 3) { UI.toast(t('firesLit'), 2200); setTimeout(() => dgnBoss(D), 1600); } save();
+}
+function updateDungeons(dt) {
+  for (const D of DUNGEONS) if (!D.mouth && Math.hypot(D.ex - player.pos.x, D.ez - player.pos.z) < 140) buildCaveMouth(D);
+  if (!dgn) return;
+  const D = dgn, keep = (p, m) => { const dx = p.x - D.x, dz = p.z - D.z, L = Math.hypot(dx, dz), R = DG_R - m; if (L > R) { p.x = D.x + dx / L * R; p.z = D.z + dz / L * R; } };
+  keep(player.pos, 1.2); if (comp) keep(comp.pos, 1.4); for (const w of wilds) if (Math.hypot(w.pos.x - D.x, w.pos.z - D.z) < DG_R + 6) keep(w.pos, 1.6);
+  if (D.stone) {
+    const st = dgSt(D), sx = D.x + D.sx, sz = D.z + D.sz;
+    if (!st.solved && player.speed > 0.5) {
+      const dx = sx - player.pos.x, dz = sz - player.pos.z;
+      if (Math.hypot(dx, dz) < 1.45) {   // push along the main direction you walk into it
+        const ax = Math.abs(dx) > Math.abs(dz), step = Math.min(dt * 2.2, 0.2);
+        if (ax) D.sx = THREE.MathUtils.clamp(D.sx + Math.sign(dx) * step, -8, 8); else D.sz = THREE.MathUtils.clamp(D.sz + Math.sign(dz) * step, -8, 8);
+        if (Math.random() < dt * 4) SFX.play('step');
+      }
+    }
+    D.stone.position.set(D.x + D.sx, DG_Y + 0.75, D.z + D.sz);
+    resolveCollisions(player.pos, 0.4, [{ x: D.x + D.sx, z: D.z + D.sz, r: 1.05 }]);
+    if (!st.solved && Math.hypot(D.sx - 3, D.sz + 3) < 0.7) { st.solved = 1; D.sx = 3; D.sz = -3; D.plate.material.color.set('#ffd36e'); SFX.play('quest'); UI.toast(t('stoneDone'), 2200); setTimeout(() => dgnBoss(D), 1600); save(); }
+    if (st.solved) D.plate.material.color.set('#ffd36e');
+  }
+  if (D.fires) for (const f of D.fires) if (f.fl.visible) f.fl.scale.set(1 + Math.sin(elapsed * 13 + f.i) * 0.12, 1 + Math.sin(elapsed * 9 + f.i * 2) * 0.2, 1);
+}
+function caveInteract() {
+  const p = player.pos;
+  if (!dgn) { for (const D of DUNGEONS) if (Math.hypot(D.ex - p.x, D.ez - p.z) < 3.2) return { type: 'cave', D, label: t('caveEnter') }; return null; }
+  const D = dgn;
+  if (Math.hypot(D.x - p.x, D.z + DG_R - 1.8 - p.z) < 2.4) return { type: 'caveOut', label: t('caveLeave') };
+  if (D.chest && D.chest.visible && Math.hypot(D.x - p.x, D.z - 5 - p.z) < 2.2) return { type: 'caveChest', D, label: t('openChest') };
+  if (D.fires) for (const f of D.fires) if (!f.fl.visible && Math.hypot(f.x - p.x, f.z - p.z) < 2.4) return { type: 'brazier', D, f, label: t('lightFire') };
+  return null;
+}
+// ---------- night: some rare Kin only come out after dark ----------
+const isNight = () => { const h = state.time ?? 16; return h >= 20 || h < 5.5; };
+const NIGHT_ONLY = ['umbrisk', 'ashwisp'];
+function nightKin(z) {   // what may wander into a zone at night instead of its usual Kin
+  const ash = z.z < -590, far = Math.abs(z.x) > 150 || z.z < -200;
+  const pool = ash ? ['ashwisp', 'kharnling'] : far ? ['umbrisk', 'solvyrm', 'kharnling'] : ['umbrisk', 'solvyrm'];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 // ---------- spawns ----------
 let spawnT = 0;
 function updateSpawns(dt) {
@@ -978,7 +1122,10 @@ function updateSpawns(dt) {
     const a = rand(0, 6.28), r = rand(0, z.r * 0.8);
     const x = z.x + Math.cos(a) * r, zz = z.z + Math.sin(a) * r;
     if (Math.hypot(x - player.pos.x, zz - player.pos.z) < 12 || !walkable(x, zz)) continue;
-    const nw = spawnWild(z.species, Math.round(rand(z.levels[0], z.levels[1])), x, zz, { zone: z });
+    if (NIGHT_ONLY.includes(z.species) && !isNight()) continue;   // these only come out after dark
+    const night = isNight() && !NIGHT_ONLY.includes(z.species) && Math.random() < 0.18;
+    const nw = spawnWild(night ? nightKin(z) : z.species, Math.round(rand(z.levels[0], z.levels[1])) + (night ? 1 : 0), x, zz, { zone: z });
+    if (night) nw.night = true;
     if (Math.random() < 0.08) makeElite(nw);
     else if (Math.random() < 0.03) makeRadiant(nw);   // rare golden Kin
   }
@@ -1173,7 +1320,7 @@ async function tryBond(w) {
 // ---------- travel between the coast and the Thornwood ----------
 let traveling = false;
 function checkTravel() {
-  if (traveling) return;
+  if (traveling || dgn) return;
   const p = player.pos;
   // regions are joined by roads: walking from one into the next just changes the music and shows its name
   const g2 = region2At(p.x, p.z) || (xroadAt(p.x, p.z) && Math.abs(p.x) > 150 ? region2At(Math.sign(p.x) * 300, -400) : null);
@@ -1462,7 +1609,9 @@ function updateVaults() {
 }
 const vaultLocked = sp => { const g = guards[sp.id]; return VAULTS[sp.id] && g && wilds.includes(g) && g.state !== 'flee'; };
 function updateSpots() {
-  for (const { sp, g } of spotObjs) { g.userData.spark.visible = !found()[sp.id]; if (g.userData.rune) g.userData.rune.material.opacity = found()[sp.id] ? 0.25 : 0.6 + Math.sin(elapsed * 3) * 0.3; if (g.userData.lid) g.userData.lid.rotation.x = found()[sp.id] ? -1.1 : 0; }
+  const nt = isNight();
+  for (const { sp, g } of spotObjs) {
+    if (sp.kind === 'lore' && g.userData.rune && nt && !(state.nightLore || {})[sp.id]) { g.userData.spark.visible = true; g.userData.rune.material.opacity = 0.75 + Math.sin(elapsed * 4) * 0.25; continue; } g.userData.spark.visible = !found()[sp.id]; if (g.userData.rune) g.userData.rune.material.opacity = found()[sp.id] ? 0.25 : 0.6 + Math.sin(elapsed * 3) * 0.3; if (g.userData.lid) g.userData.lid.rotation.x = found()[sp.id] ? -1.1 : 0; }
 }
 async function useSpot(o) {
   const { sp } = o; if (found()[sp.id] && sp.kind === 'chest') return;
@@ -1474,7 +1623,8 @@ async function useSpot(o) {
     addItem('potion', 1); if (VAULTS[sp.id]) addItem('ore', 2); else addItem('berry', 2);
   } else {
     const first = !found()[sp.id]; found()[sp.id] = true;
-    await UI.say(t('loreStone'), t('lore_' + sp.id));
+    await UI.say(t('loreStone'), isNight() ? [...t('lore_' + sp.id), ...t('loreN_' + sp.id)] : t('lore_' + sp.id));
+    if (isNight() && !(state.nightLore || (state.nightLore = {}))[sp.id]) { state.nightLore[sp.id] = 1; addShards(1); UI.toast(t('nightLore'), 2200); }
     if (first) { feat('lore'); gainXP(15); const n = SPOTS.filter(s => s.kind === 'lore' && found()[s.id]).length; UI.toast(t('loreCount', { n, all: SPOTS.filter(s => s.kind === 'lore').length }), 2200); }
   }
   save();
@@ -1682,7 +1832,17 @@ function kinPortrait(sp) {
 function dexMark(sp, bonded) {
   const d = state.dex || (state.dex = { seen: {}, bonded: {} });
   if (!d.seen[sp]) d.seen[sp] = 1;
-  if (bonded && !d.bonded[sp]) { d.bonded[sp] = 1; UI.toast(t('dexNew', { kin: SPECIES[sp].name }), 2000); }
+  if (bonded && !d.bonded[sp]) { d.bonded[sp] = 1; UI.toast(t('dexNew', { kin: SPECIES[sp].name }), 2000); setTimeout(checkSets, 2200); }
+}
+// Kin Dex sets: bond every Kin of one Lineage for a reward
+const setOf = ty => Object.keys(SPECIES).filter(s => !SPECIES[s].boss && SPECIES[s].type === ty);
+function checkSets() {
+  const d = state.dex || { bonded: {} }, got = state.sets || (state.sets = {});
+  for (const ty of Object.keys(TYPES)) {
+    const all = setOf(ty); if (got[ty] || !all.length || !all.every(s => d.bonded[s])) continue;
+    got[ty] = 1; const name = TYPES[ty][getLang()] || TYPES[ty].en;
+    UI.toast(t('setDone', { set: name }), 3200); SFX.play('quest'); addShards(4); addItem('ore', 2); addItem('potion', 1); gainXP(80); feat('lore'); save();
+  }
 }
 let menuTab = 'party';
 function renderDex() {
@@ -1690,7 +1850,8 @@ function renderDex() {
   const list = Object.keys(SPECIES).filter(sp => !SPECIES[sp].boss || d.seen[sp]);
   const nB = Object.keys(d.bonded).length, nAll = Object.keys(SPECIES).filter(s => !SPECIES[s].boss).length;
   const hab = { coast: t('areaCoast'), thornwood: t('areaThornwood'), ashveil: t('areaAshveil') };
-  return `<div class="mrow">${icon('stone')} ${t('dexCount', { n: nB, all: nAll })}</div>` + list.map((sp, i) => {
+  const sets = Object.keys(TYPES).map(ty => { const all = setOf(ty), n = all.filter(s => d.bonded[s]).length; return `<span style="color:${TYPES[ty].color}">${TYPES[ty][L] || TYPES[ty].en} ${n}/${all.length}${(state.sets || {})[ty] ? ' ' + t('setTick') : ''}</span>`; }).join(' · ');
+  return `<div class="mrow">${icon('stone')} ${t('dexCount', { n: nB, all: nAll })}</div><div class="mrow"><small>${t('setsTitle')}: ${sets}</small></div>` + list.map((sp, i) => {
     const S = SPECIES[sp], seen = d.seen[sp], bonded = d.bonded[sp], an = AWAKEN_NAMES[sp];
     if (!seen) return `<div class="mrow dex"><div class="dexpic unk">?</div><b>#${String(i + 1).padStart(2, '0')} ???</b></div>`;
     const forms = an && bonded ? `<br><small>☾ ${an.calm.join(' → ')} · ✹ ${an.fury.join(' → ')}</small>` : '';
@@ -1973,6 +2134,7 @@ function updateCamera(dt) {
   if (camK < 0.999) camera.position.set(camTarget.x + cdx * camK, camTarget.y + cy0 * Math.max(camK, 0.35) + (1 - camK) * 0.6, camTarget.z + cdz * camK);
   const gy = height(camera.position.x, camera.position.z) + 0.6;
   if (camera.position.y < gy) camera.position.y = gy;
+  if (dgn) { const dx = camera.position.x - dgn.x, dz = camera.position.z - dgn.z, L = Math.hypot(dx, dz), R = DG_R - 1.6; if (L > R) { camera.position.x = dgn.x + dx / L * R; camera.position.z = dgn.z + dz / L * R; } camera.position.y = Math.min(camera.position.y, DG_Y + 6.2); }
   if (shake > 0 && !SETTINGS.shake) shake = 0;
   if (shake > 0) { shake -= dt; camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; }
   camera.lookAt(camTarget);
@@ -2051,9 +2213,9 @@ function updateNpcs(dt) {
   }
 }
 
-const promptIcon = it => it.type === 'fish' ? 'pin' : it.type === 'race' ? 'dodge' : it.type === 'arena' ? 'chest' : it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+const promptIcon = it => it.type === 'cave' || it.type === 'caveOut' ? 'next' : it.type === 'caveChest' ? 'chest' : it.type === 'brazier' ? 'forge' : it.type === 'fish' ? 'pin' : it.type === 'race' ? 'dodge' : it.type === 'arena' ? 'chest' : it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
   : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
-const calmLabel = w => t(w.boss ? 'answer' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
+const calmLabel = w => t(w.boss ? 'answer' : String(w.trainer).startsWith('dgn:') ? 'calmIt' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
   const reach = w => (w.boss ? 7 : 4.5);
   if (engaged && engaged.state === 'calm' && flat(engaged.pos, player.pos) < reach(engaged)) return { type: 'bond', w: engaged, label: calmLabel(engaged) };
@@ -2061,6 +2223,7 @@ function findInteract() {
   for (const c of CAMPS) if (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 3) return { type: 'camp', c, label: t('rest') };
   for (const o of pickObjs) if (pickReady(o) && Math.hypot(o.p.x - player.pos.x, o.p.z - player.pos.z) < 2) return { type: 'pick', o, label: t(o.p.kind === 'berry' ? 'pickBerry' : 'mineOre') };
   if (Math.hypot(player.pos.x, player.pos.z) < 2.4 && elapsed > wellT) return { type: 'well', label: t('drinkWell') };
+  { const c = caveInteract(); if (c) return c; }
   for (const sp of FISH_SPOTS) if (Math.hypot(sp.x - player.pos.x, sp.z - player.pos.z) < 3) return { type: 'fish', sp, label: t(fishing ? (fishing.bit ? 'fishReel' : 'fishWait') : 'fishStart') };
   for (const r of RACES) if (!race && Math.hypot(r.start.x - player.pos.x, r.start.z - player.pos.z) < 2.5) return { type: 'race', r, label: t('raceStart') };
   for (const o of spotObjs) if (flat(o.sp, player.pos) < 2 && !(o.sp.kind === 'chest' && found()[o.sp.id])) return { type: 'spot', o, label: t(o.sp.kind === 'chest' ? 'openChest' : 'readStone') };
@@ -2078,6 +2241,7 @@ function handleActions() {
   if (phase !== 'play' || UI.isBusy()) return;
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
   if (P.has('ride')) toggleRide();
+  if (P.has('burst')) tetherBurst();
   if (P.has('fish')) useItem('fish');
   if (P.has('treat')) useItem('treat');
   if (P.has('berry')) useItem('berry');
@@ -2103,12 +2267,16 @@ function handleActions() {
       interactCd = 0.5;
       if (it.type === 'pick') { usePick(it.o); interactCd = 0.6; }
       else if (it.type === 'race') { startRace(it.r); interactCd = 1; }
+      else if (it.type === 'cave') { if (!engaged) enterCave(it.D); interactCd = 1; }
+      else if (it.type === 'caveOut') { if (!wilds.some(w => String(w.trainer).startsWith('dgn:') && w.state !== 'flee')) leaveCave(); else UI.toast(t('caveBlocked'), 1800); interactCd = 1; }
+      else if (it.type === 'caveChest') { openCaveChest(it.D); interactCd = 1; }
+      else if (it.type === 'brazier') { lightBrazier(it.D, it.f); interactCd = 0.6; }
       else if (it.type === 'well') { wellT = elapsed + 60; state.php = 100; UI.playerHp(100); healAll(); SFX.play('calm'); UI.toast(t('wellDrink'), 2200); interactCd = 1; }
       else if (it.type === 'camp') { interactCd = 1; cookMenu().then(() => (interactCd = 0.4)); }
       else if (it.type === 'fish') { if (!reelIn()) startFishing(it.sp); interactCd = 0.3; }
       else if (it.type === 'talk') talk(it.n).then(() => (interactCd = 0.4));
       else if (it.type === 'spot') useSpot(it.o).then(() => (interactCd = 0.4));
-      else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : String(it.w.trainer).startsWith('arena:') ? arenaYields(it.w) : String(it.w.trainer).startsWith('rival:') ? rivalYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
+      else (it.w.boss ? (it.w.species === 'kharnox' ? answerKharnox(it.w) : answerSylvara(it.w)) : it.w.trainer === 'voss' ? vossYields(it.w) : String(it.w.trainer).startsWith('duel:') ? duelYields(it.w) : String(it.w.trainer).startsWith('arena:') ? arenaYields(it.w) : String(it.w.trainer).startsWith('dgn:') ? dgnYields(it.w) : String(it.w.trainer).startsWith('rival:') ? rivalYields(it.w) : it.w.trainer ? corinYields(it.w) : tryBond(it.w)).then(() => (interactCd = 0.4));
     }
   }
 }
@@ -2154,7 +2322,7 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); updateBurst(dt); updateDungeons(dt); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
     if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 11 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
       player.obj.rotation.x = (1 - player.rollT / 0.32) * Math.PI * 2; player.yaw = Math.atan2(player.rollDir.x, player.rollDir.z); }
@@ -2224,4 +2392,4 @@ frame();
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { camera, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { walkable, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

@@ -184,7 +184,9 @@ function buildRoads(scene) {
     m.receiveShadow = true; scene.add(m);
   }
 }
+export const PADS = [];   // flat floors for cave rooms, far from the map
 export function height(x, z) {
+  for (const p of PADS) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.y;
   gridsReady();
   for (const g of GRIDS) {
     const lx = x - g.cx + g.sx / 2, lz = z - g.cz + g.sz / 2;

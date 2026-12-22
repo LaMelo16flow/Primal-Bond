@@ -326,3 +326,10 @@ First playable build.
 - Fishing (FISH_SPOTS, startFishing/updateFishing/reelIn), cooking menu at camps (cookMenu), new items fish (J) and treat (K), treatT buff.
 - Kin races (RACES, startRace/updateRace, gold rings). Rival Kael (RIVAL, rivalCheck within 12 m, rivalMeet/rivalNext/rivalYields, trainer 'rival:').
 - All new texts EN/FR. Test f58.py: ride, fishing, arena menu checked; no page errors.
+
+## v0.22 (2026-12-21)
+- Tether Burst: updateBurst/tetherBurst, burstNext x1.7 on the next hitWild (key B, item bar button).
+- Dungeons: world.js PADS (flat floors at x 1200/1300, z -400); DUNGEONS, buildCaveMouth/buildCave, enterCave/leaveCave, puzzles (push stone, braziers need a Forge Kin), dgnBoss (trainer 'dgn:', elite, scale 1.5), dgnYields, openCaveChest; camera kept inside the dome; hemisphere light while inside; save stores the cave mouth position.
+- Night: isNight(), NIGHT_ONLY species, nightKin() pool, loreN_* lines, night lore glow and +1 shard.
+- Kin Dex Lineage sets: setOf/checkSets, sets row in the Dex.
+- Test d911.py: cave entry, stone puzzle, guardian spawn; monkey 0 errors.
