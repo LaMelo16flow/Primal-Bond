@@ -342,3 +342,6 @@ First playable build.
 ## v0.24 (2026-12-21)
 - 'ultra' quality: pixel ratio min(dpr, 2), VIS_D 110, camera.far 290, bloom 0.5, SMAAPass (vendored SMAAPass.js + shaders/SMAAShader.js), exposure 1.05; world.setQuality: grass 100%, shadow map 4096 over 110 m, fog 270/120.
 - LEVELS now ends with 'ultra'; auto quality can step up to it. Settings: Ultra choice; EN/FR labels.
+
+## v0.24.1 (2026-12-21)
+- dgnBoss scale 1.5 -> 2.3. New 1080p Ultra trailer (not in the repo).

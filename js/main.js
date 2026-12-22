@@ -1058,7 +1058,7 @@ const dgSt = D => ((state.dungeons || (state.dungeons = {}))[D.id] || (state.dun
 function dgnBoss(D) {
   if (dgn !== D || wilds.some(w => w.trainer === 'dgn:' + D.id)) return;
   const [sp, lv] = D.boss;
-  const w = spawnWild(sp, lv, D.x, D.z - 4, { trainer: 'dgn:' + D.id, story: true, aggroRange: 30, scale: 1.5, displayName: `${SPECIES[sp].name} (${t('miniBoss')})` });
+  const w = spawnWild(sp, lv, D.x, D.z - 4, { trainer: 'dgn:' + D.id, story: true, aggroRange: 30, scale: 2.3, displayName: `${SPECIES[sp].name} (${t('miniBoss')})` });
   w.zone = { x: D.x, z: D.z, r: DG_R - 2 }; makeElite(w); engage(w); SFX.play('warn'); shake = 0.4; UI.toast(t('bossAwakes'), 2200);
 }
 async function dgnYields(w) {
