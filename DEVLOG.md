@@ -363,3 +363,6 @@ First playable build.
 - models.js reachArms()/hasArms(): two-bone aim of Upperarm then Forearm at a world point.
 - main.js rideHolds(): hero rideHold (grip ray ahead of the seat), mount rideHold (rider's shins); both run at the end of the riding update after updateMatrixWorld.
 - Shoulder seat from side probes (±0.28 of body width); shoulder fit 1.95 m; fawnroot -> shoulders. __pb exposes THREE and reachArms for tests.
+
+## v0.27.1 (2026-12-22)
+- startRace snaps rings to roadCenter / xroadCenter. __pb exposes engage for trailer scripts.
