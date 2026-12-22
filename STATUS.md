@@ -4,7 +4,7 @@ Read this first. Last updated: 2026-12-21.
 
 ## Now
 
-- Version 0.24 (2026-12-21) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.25 (2026-12-21) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
@@ -85,3 +85,4 @@ Read this first. Last updated: 2026-12-21.
 - 2026-12-21: v0.23 — hero animations: all 6 hero looks got 5 new Tripo clips (sit, hit_to_body, fall, cast_a_spell, pitch_baseball). The hero now sits on the Kin when riding, flinches when hit, falls when fainting, casts on Tether Burst / Tether Strike / finishers / lighting cave fires, throws the line when fishing and cheers on a catch or vault chest. Tripo task ids in /home/claude/tripo/tasks.txt (hanim3). Next: 1080p trailer at best quality.
 - 2026-12-21: v0.24 — new Ultra graphics level for PCs with a real graphics card (sharper image up to 2x pixels, SMAA edge smoothing, 4096 shadows over a wider area, full grass, longer view and fog distance, stronger glow); Auto climbs to it only when the game stays above 55 FPS, so PCs without a GPU keep Minimum/Low (no-GPU test still 42-56 FPS). Settings menu has Ultra. Next: 1080p trailer recorded at Ultra.
 - 2026-12-21: v0.24.1 — cave guardians are bigger (scale 2.3). 1080p trailer recorded at Ultra (57 s, PrimalBond-Trailer-1080p.mp4, sent to Melo): ride, fishing, night, cave and fight scenes.
+- 2026-12-21: v0.25 — caves rebuilt (rocky bumpy floor you walk on, lumpy layered walls, stalactites, stalagmites, glowing crystals, water or lava pools, dark coloured fog, cold iron braziers, all solid); collision fixes (long props like fences, walls, boats and houses block along their whole length; docks are walkable so the coast pier and lake jetty fishing spots can be reached); more natural motion (hero speeds up and slows down, softer turns, leans into turns, eased walk/run blends for people and Kin); riding: Kin grows 1.4x and the hero sits astride; benches in the village and log seats at camps: E to sit, villagers sit on some. Next: trailer with all features.

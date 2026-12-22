@@ -345,3 +345,10 @@ First playable build.
 
 ## v0.24.1 (2026-12-21)
 - dgnBoss scale 1.5 -> 2.3. New 1080p Ultra trailer (not in the repo).
+
+## v0.25 (2026-12-21)
+- Caves: caveFloor() height (PADS.fn), vertex-coloured floor grid and displaced dome, stalactites/stalagmites/crystals/pools, D.cols colliders, cave fog and dimmed sun/hemi (world.sun/world.hemi getters), custom brazier bowls.
+- Collisions: models.js propShape/propColliders (rows of circles for long props) used by world, thornwood, ashveil; docks -> DECKS (walkable, height = deck top).
+- Motion: player.vel acceleration, place() turn rate 9 + lean, easeMotion() wraps buildHuman/buildKin anim speed, people blends 0.35 s.
+- Riding: straddle (thighs rotated outward in world space), seat height from pelvis, Kin scale x1.4 while ridden.
+- BENCHES/addBench, sitting villagers folksit1-3, 'sit' interaction (sitDown EN/FR).

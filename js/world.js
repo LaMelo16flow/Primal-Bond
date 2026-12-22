@@ -1,6 +1,6 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius, groundTexture } from './models.js';
+import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius, groundTexture, propColliders, propShape } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
 export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
@@ -184,9 +184,11 @@ function buildRoads(scene) {
     m.receiveShadow = true; scene.add(m);
   }
 }
-export const PADS = [];   // flat floors for cave rooms, far from the map
+export const PADS = [], DECKS = [];   // DECKS: walkable dock tops over water
+function addDeck(o) { const sh = propShape(o); DECKS.push({ x: o.position.x + sh.cx * Math.cos(sh.rot) + sh.cz * Math.sin(sh.rot), z: o.position.z - sh.cx * Math.sin(sh.rot) + sh.cz * Math.cos(sh.rot), rot: sh.rot, hx: sh.sx / 2 - 0.15, hz: sh.sz / 2 - 0.15, y: Math.max(sh.top - 0.35, WATER_Y + 0.35) }); }   // flat floors for cave rooms, far from the map
 export function height(x, z) {
-  for (const p of PADS) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.y;
+  for (const p of PADS) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.fn ? p.fn(x - p.x, z - p.z) : p.y;
+  for (const d of DECKS) { const dx = x - d.x, dz = z - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot), lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) < d.hx && Math.abs(lz) < d.hz) return d.y; }
   gridsReady();
   for (const g of GRIDS) {
     const lx = x - g.cx + g.sx / 2, lz = z - g.cz + g.sz / 2;
@@ -367,9 +369,10 @@ export function buildWorld(scene) {
   const put = (name, x, z, rot = 0, scale = 1, colR = 0, yOff = 0) => {
     const o = envObj(name, x, height(x, z) + yOff, z, rot, scale); if (!o) return null; seat(o, height, yOff);
     o.userData.static = true; scene.add(o); const cr = colR || (/bush|grass|flower/.test(name) ? 0 : 0.45);   // every solid prop blocks you, not just the big ones
-    if (cr) { const c = { x, z, r: solidRadius(name, o, cr * scale) };
+    if (name === 'dock') { addDeck(o); return o; }   // you walk on docks, they don't block you
+    if (cr) { const cs = propColliders(name, o, solidRadius(name, o, cr * scale)), c = cs[0];
       if (/giant|oak|pine|palm|deadtree/.test(name)) { _cb.setFromObject(o); c.camR = 0.32 * Math.min(_cb.max.x - _cb.min.x, _cb.max.z - _cb.min.z); }   // the camera keeps out of the crown and roots
-      colliders.push(c); } return o;
+      colliders.push(...cs); } return o;
   };
 
   scene.background = new THREE.Color('#9fd2ff');
@@ -576,6 +579,7 @@ export function buildWorld(scene) {
       coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : q === 'ultra' ? 270 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : q === 'ultra' ? 120 : 90;
     },
     // the sky dome must sit inside the camera's view distance (on Minimum it is short), or it disappears
+    get sun() { return sun; }, get hemi() { return hemi; },
     setSkyRadius(r) { sky.scale.setScalar(Math.min(1, r / 300)); },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },

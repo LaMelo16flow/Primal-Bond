@@ -467,8 +467,11 @@ function tripoHuman(id, scale = 1) {
   root.userData.has = k => !!acts[k];
   root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; oneShot = k; oneT = dur ?? a.getClip().duration; a.reset(); if (cur === a) cur = null; play(k, 0.12); return true; };
   root.userData.pose = null;
+  const thighs = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), pelvis = g.getObjectByName('Pelvis');
+  root.userData.pelvisY = () => { if (!pelvis) return 0.5; root.updateMatrixWorld(true); return pelvis.getWorldPosition(new THREE.Vector3()).y - root.position.y; };
+  const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _f = new THREE.Vector3();
   let cur = null, gT = 0;
-  const play = (k, f = 0.25) => { const a = acts[k] || acts.idle; if (!a || a === cur) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
+  const play = (k, f = 0.35) => { const a = acts[k] || acts.idle; if (!a || a === cur) return; a.reset().fadeIn(f).play(); if (cur) cur.fadeOut(f); cur = a; };
   play('idle', 0);
   root.userData.tripo = true;
   root.userData.express = () => {};
@@ -489,10 +492,16 @@ function tripoHuman(id, scale = 1) {
     if (acts.walk) acts.walk.timeScale = Math.min(1.5, Math.max(0.7, speed / 3.6));
     if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.8, speed / 7.5));
     mixer.update(dt);
+    // riding: open the legs to the sides so the hero sits astride the Kin instead of on an invisible chair
+    const st = root.userData.straddle || 0;
+    if (st && thighs[0] && thighs[1]) {
+      root.updateMatrixWorld(true); _f.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_q)).normalize();
+      thighs.forEach((b, i) => { b.parent.getWorldQuaternion(_pq); _q.setFromAxisAngle(_f, (i ? -1 : 1) * st); b.quaternion.premultiply(_pq.clone().invert().multiply(_q).multiply(_pq)); });
+    }
   };
   return root;
 }
-export function buildHuman(look = {}) {
+function buildHuman0(look = {}) {
   if (look.tripo) { const h = tripoHuman(look.tripo, look.scale || 1); if (h) return h; }
   { const L0 = Object.assign({ gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0], elder: false, helmet: false, scale: 1 }, look);
     const b = blendedHuman(L0); if (b) return b; }
@@ -757,7 +766,7 @@ function hollowify(group) {
   return aura;
 }
 
-export function buildKin(species, { hollow = false, scale = 1, stage = 0, path = null, echo = false } = {}) {
+function buildKin0(species, { hollow = false, scale = 1, stage = 0, path = null, echo = false } = {}) {
   const root = new THREE.Group();
   const g = fromGlb(species) || (BUILDERS[species] || BUILDERS.fawnroot)();
   addAwakening(g, species, stage, path);
@@ -850,6 +859,22 @@ export function slopeTint(geo, hex) {
 
 // Collider size for a placed piece: the old Blender sizes were smaller than some Tripo models (the well, houses),
 // so solid things get at least most of their real footprint. Trees and lamps keep their trunk-sized collider.
+// the shape of a placed prop in its own (unrotated) frame
+export function propShape(o) {
+  const ry = o.rotation.y; o.rotation.y = 0; o.updateMatrixWorld(true); _bx.setFromObject(o); o.rotation.y = ry; o.updateMatrixWorld(true);
+  return { cx: (_bx.min.x + _bx.max.x) / 2 - o.position.x, cz: (_bx.min.z + _bx.max.z) / 2 - o.position.z, sx: _bx.max.x - _bx.min.x, sz: _bx.max.z - _bx.min.z, top: _bx.max.y, rot: ry };
+}
+// long props (fences, walls, boats, houses) get a row of circles along their length, so their ends block you too
+export function propColliders(name, o, r) {
+  const X = o.position.x, Z = o.position.z;
+  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp/.test(name)) return [{ x: X, z: Z, r }];
+  const s = propShape(o), c = Math.cos(s.rot), sn = Math.sin(s.rot), w = (lx, lz) => ({ x: X + lx * c + lz * sn, z: Z - lx * sn + lz * c });
+  const L = Math.max(s.sx, s.sz), W = Math.min(s.sx, s.sz), alongX = s.sx >= s.sz;
+  if (L < W * 1.6) { const p = w(s.cx, s.cz); return [{ x: p.x, z: p.z, r: Math.max(r, 0.42 * W) }]; }
+  const step = Math.max(W, 0.55), n = Math.max(2, Math.ceil(L / step)), rr = Math.max(0.3, W * 0.5), out = [];
+  for (let i = 0; i < n; i++) { const t = -L / 2 + rr + (L - 2 * rr) * (i / (n - 1)); const p = alongX ? w(s.cx + t, s.cz) : w(s.cx, s.cz + t); out.push({ x: p.x, z: p.z, r: rr }); }
+  return out;
+}
 export function solidRadius(name, o, r) {
   if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp|fence/.test(name)) return r;
   _bx.setFromObject(o); return Math.max(r, 0.42 * Math.min(_bx.max.x - _bx.min.x, _bx.max.z - _bx.min.z));
@@ -913,3 +938,16 @@ export function setGroundDetail(scene, on) {
     const want = on ? m.userData.groundMap || null : (m.userData.groundMap ? null : m.map);
     if (m.userData.groundMap && m.map !== want) { m.map = want; m.needsUpdate = true; } });
 }
+
+// natural motion: the speed the clips see eases in and out, so walk, run and stop blend instead of snapping
+function easeMotion(o) {
+  if (!o || !o.userData.anim) return o;
+  const raw = o.userData.anim; let s = 0;
+  o.userData.anim = (dt, speed, ...a) => {
+    s += (speed - s) * Math.min(1, dt * (speed > s ? 7 : 9)); if (speed === 0 && s < 0.2) s = 0;
+    return raw(dt, s, ...a);
+  };
+  return o;
+}
+export function buildHuman(look = {}) { return easeMotion(buildHuman0(look)); }
+export function buildKin(species, opts = {}) { return easeMotion(buildKin0(species, opts)); }

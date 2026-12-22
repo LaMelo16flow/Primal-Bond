@@ -137,14 +137,16 @@ function place(e, dt = 0, lift = 0) {
   if (e.blob.visible) { e.blob.position.set(e.pos.x, gy + 0.05, e.pos.z); e.blob.scale.setScalar(e.blobS); }
   const cur = e.obj.rotation.y; let d = e.yaw - cur;
   d = Math.atan2(Math.sin(d), Math.cos(d));
-  e.obj.rotation.y = cur + d * Math.min(1, dt * 12);
+  e.obj.rotation.y = cur + d * Math.min(1, dt * 9);
+  // lean into turns a little while moving, like a body shifting its weight
+  if (dt > 0 && !(e === player && (player.rollT || 0) > 0)) { const lean = THREE.MathUtils.clamp(-d * 0.35, -0.14, 0.14) * Math.min(1, (e.speed || 0) / 5); e.obj.rotation.z += (lean - e.obj.rotation.z) * Math.min(1, dt * 6); }
 }
 
 const npcs = [];
 function addNpc(id, look, p, yaw = 0, cond = () => true) {
   const tid = look.tid || { scout: 'soldier' }[id] || id.replace('duel_', '');
   const obj = buildHuman({ ...look, tripo: tid, scale: { pip: 0.62, tavi: 0.66 }[tid] || 1 }); scene.add(obj);
-  const n = { id, obj, pos: V(p.x, 0, p.z), home: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond, stroll: !/scout|soldier|duel_|voss|rival_|arena/.test(id) };
+  const n = { id, obj, pos: V(p.x, 0, p.z), home: V(p.x, 0, p.z), yaw, baseYaw: yaw, cond, stroll: !/scout|soldier|duel_|voss|rival_|arena|sit/.test(id) };
   place(n, 1); obj.rotation.y = yaw; npcs.push(n);
 }
 addNpc('maren', { gender: 'girl', skin: SKINS[2], hair: 'bun', hairColor: '#d8d4cc', outfit: '#4f6aa8', elder: true, scarf: '#c98a2a' }, PLACES.maren, 0.6);
@@ -158,6 +160,29 @@ const TOWN_ROUTE = [{ x: -10, z: -5 }, { x: -3, z: 3 }, { x: 10, z: -6 }, { x: 1
 [['folk1', 'boy1', 0], ['folk2', 'girl1', 2], ['folk3', 'boy2', 4], ['folk4', 'girl2', 6], ['folk5', 'girl3', 1]].forEach(([id, tid, k]) => {
   addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[k % SKINS.length], outfit: '#8a6a4a' }, TOWN_ROUTE[k], 0);
   const n = npcs[npcs.length - 1]; n.route = k; n.stroll = false; n.walker = true;
+});
+// ---------- benches: real seats for the hero and the villagers (no more sitting on air) ----------
+const BENCHES = [];
+function addBench(x, z, yaw, log = false) {
+  const g = new THREE.Group(), wood = new THREE.MeshToonMaterial({ color: log ? '#6a4a30' : '#9a6a3a' }), dark = new THREE.MeshToonMaterial({ color: '#5a3c24' });
+  if (log) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 1.8, 10), wood); l.rotation.z = Math.PI / 2; l.position.y = 0.26; g.add(l);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.36), dark); top.position.y = 0.48; g.add(top); }
+  else { const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.5), wood); seat.position.y = 0.46; g.add(seat);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.08), wood); back.position.set(0, 0.8, -0.24); back.rotation.x = -0.12; g.add(back);
+    for (const sx of [-0.75, 0.75]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.44), dark); leg.position.set(sx, 0.21, 0); g.add(leg); } }
+  g.position.set(x, height(x, z), z); g.rotation.y = yaw; scene.add(g);
+  const fx = Math.sin(yaw), fz = Math.cos(yaw), b = { x, z, yaw, seats: [-0.42, 0.42].map(o => ({ x: x + Math.cos(yaw) * o, z: z - Math.sin(yaw) * o, who: null })) };
+  BENCHES.push(b); world.colliders.push({ x: x - fx * 0.1, z: z - fz * 0.1, r: 0.55, bench: b });
+  return b;
+}
+const faceTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
+[[3.8, 1.6], [-3.8, 1.6], [1.4, 4.4]].forEach(([x, z]) => addBench(x, z, faceTo(x, z, 0, 0)));
+for (const c of CAMPS) { const x = c.x + 2.6, z = c.z - 1.6; addBench(x, z, faceTo(x, z, c.x, c.z), true); }
+// villagers who sit and chat on the benches
+[['folksit1', 'boy3', 0, 0], ['folksit2', 'girl1', 1, 1], ['folksit3', 'girl2', 3, 0]].forEach(([id, tid, bi, si], k) => {
+  const b = BENCHES[bi], st = b.seats[si];
+  addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[(k + 2) % SKINS.length], outfit: '#6a7a5a' }, st, b.yaw);
+  const n = npcs[npcs.length - 1]; n.obj.userData.pose = 'sit'; st.who = id;
 });
 // travellers who walk the roads and the far lands, so the wild doesn't feel empty
 const ROUTES = {
@@ -474,7 +499,7 @@ function hurtPlayer(power, w) {
   if (state.php <= 0) faintPlayer();
 }
 async function faintPlayer() {
-  arenaRun = null; rivalRun = null; riding = false; player.obj.userData.pose = null; player.obj.position.y = 0;
+  arenaRun = null; rivalRun = null; riding = false; if (comp && comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; } player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0;
   phase = 'cutscene'; engaged = null; heroAct('fall', 2.4); await new Promise(r => setTimeout(r, 1300)); await UI.fade(true);
   if (dgn) leaveCave();
   const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
@@ -896,18 +921,21 @@ function rideCanCross(x, z) {
 }
 function toggleRide() {
   if (!comp || phase !== 'play') return;
-  if (riding) { riding = false; player.obj.userData.pose = null; player.obj.position.y = 0; UI.toast(t('rideOff'), 1200); return; }
+  if (riding) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; } UI.toast(t('rideOff'), 1200); return; }
   if (engaged) return UI.toast(t('rideFight'), 1600);
   if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
-  riding = true; player.obj.userData.pose = 'sit'; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
+  riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = 0; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
 }
 function updateComp(dt) {
   if (!comp) return;
   if (riding) {   // the Kin walks right under the hero
-    if (engaged) { riding = false; player.obj.userData.pose = null; } else {
+    if (engaged) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; } } else {
       comp.pos.copy(player.pos); comp.yaw = player.yaw; comp.speed = player.speed;
+      if (!comp.rideS) comp.rideS = comp.obj.scale.x; const want = comp.rideS * 1.4; comp.obj.scale.setScalar(comp.obj.scale.x + (want - comp.obj.scale.x) * Math.min(1, dt * 4));   // a mount grows to carry you
       place(comp, dt); comp.obj.userData.anim && comp.obj.userData.anim(dt, player.speed, 0);
-      const b = new THREE.Box3().setFromObject(comp.obj); player.obj.position.y = Math.max(player.obj.position.y, b.max.y - (player.obj.userData.has && player.obj.userData.has('sit') ? 0.62 : 0.35));
+      const b = new THREE.Box3().setFromObject(comp.obj), back = b.min.y + (b.max.y - b.min.y) * 0.7;   // the Kin's back, under its spikes and head
+      player.seatY = player.seatY || 0; player.seatY += ((back - (player.obj.userData.has && player.obj.userData.has('sit') ? Math.max(0.3, (player.obj.userData.pelvisY ? player.obj.userData.pelvisY() : 0.5) - 0.12) : 0.35)) - player.seatY) * Math.min(1, dt * 8);
+      player.obj.position.y = player.seatY;
       return;
     }
   }
@@ -1003,7 +1031,12 @@ const DUNGEONS = [
 ];
 const DG_R = 13, DG_Y = 0.6;
 let dgn = null, caveLight = null;
-for (const D of DUNGEONS) PADS.push({ x: D.x, z: D.z, r: DG_R + 3, y: DG_Y });
+function caveFloor(x, z) {   // local cave coords: flat middle for the puzzles, bumps further out, rising into the walls
+  const r = Math.hypot(x, z), n = Math.sin(x * 0.7 + 1.3) * Math.cos(z * 0.6) * 0.5 + Math.sin(x * 1.7 + z * 1.3) * 0.25;
+  const out = THREE.MathUtils.smoothstep(r, 6, 9);
+  return DG_Y + n * 0.45 * out + Math.max(0, r - (DG_R - 2.2)) ** 2 * 0.55;
+}
+for (const D of DUNGEONS) PADS.push({ x: D.x, z: D.z, r: DG_R + 3, y: DG_Y, fn: caveFloor });
 const rockMat = () => new THREE.MeshToonMaterial({ color: '#5b4c42' });
 function buildCaveMouth(D) {
   if (D.mouth) return; const a = envObj('arch', D.ex, height(D.ex, D.ez), D.ez, 0, 1.3); if (!a) return;
@@ -1014,11 +1047,65 @@ function buildCaveMouth(D) {
   world.colliders.push({ x: D.ex - 3.2, z: D.ez - 1.6, r: 1.3 }, { x: D.ex + 3.2, z: D.ez - 1.6, r: 1.3 });
 }
 function buildCave(D) {
-  if (D.room) return; const g = new THREE.Group(), y = DG_Y;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(DG_R + 1, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), rockMat()); dome.material.side = THREE.BackSide; dome.scale.y = 0.62; dome.position.y = y - 0.2; g.add(dome);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(DG_R + 1, 32), new THREE.MeshToonMaterial({ color: D.puzzle === 'fire' ? '#4a3430' : '#6a6258' })); floor.rotation.x = -Math.PI / 2; floor.position.y = y + 0.01; g.add(floor);
-  for (let i = 0; i < 14; i++) { const an = i / 14 * Math.PI * 2; if (Math.abs(an - Math.PI / 2) < 0.35) continue; const r = envObj(D.puzzle === 'fire' ? 'obsidian0' : 'rock' + (i % 2), Math.cos(an) * (DG_R - 0.5), y, Math.sin(an) * (DG_R - 0.5), an, 1.3 + (i % 3) * 0.35); if (r) g.add(r); }
-  const exit = envObj('arch', 0, y, DG_R - 1.2, 0, 1.2); if (exit) g.add(exit);
+  if (D.room) return; const g = new THREE.Group(), y = DG_Y, fire = D.puzzle === 'fire', R = DG_R;
+  const P = fire ? { base: [0.12, 0.07, 0.08], mid: [0.27, 0.15, 0.13], top: [0.42, 0.24, 0.17], vein: [1, 0.42, 0.1], glow: '#ff7a2a', glow2: '#ffb04a' }
+                 : { base: [0.1, 0.13, 0.17], mid: [0.26, 0.3, 0.33], top: [0.42, 0.44, 0.4], vein: [0.2, 0.55, 0.32], glow: '#58e0ff', glow2: '#9a7aff' };
+  const col = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  const nz = (x, z) => Math.sin(x * 0.7 + 1.3) * Math.cos(z * 0.6) * 0.5 + Math.sin(x * 1.7 + z * 1.3) * 0.25 + Math.sin(z * 2.3 - x * 0.4) * 0.15;
+  // floor: a grid shaped by the same height the game walks on, with rock colours and veins
+  const fg = new THREE.PlaneGeometry(2 * R + 6, 2 * R + 6, 64, 64); fg.rotateX(-Math.PI / 2);
+  const fp = fg.attributes.position, fc = [];
+  for (let k = 0; k < fp.count; k++) {
+    const x = fp.getX(k), z = fp.getZ(k); fp.setY(k, caveFloor(x, z));
+    const n = nz(x * 1.9, z * 1.9), r = Math.hypot(x, z);
+    let c = col(P.base, P.mid, 0.5 + n * 0.5); if (r > R - 2) c = col(c, P.top, Math.min(1, (r - R + 2) / 4));
+    if (Math.abs(nz(x * 0.9 + 3, z * 0.9)) < 0.03) c = col(c, P.vein, 0.65);   // thin veins: lava cracks or moss lines
+    fc.push(...c);
+  }
+  fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.computeVertexNormals();
+  g.add(new THREE.Mesh(fg, new THREE.MeshToonMaterial({ vertexColors: true })));
+  // walls and roof: a lumpy dome with rock layers
+  const dg = new THREE.SphereGeometry(R + 2.5, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2), dp = dg.attributes.position, dc = [];
+  for (let k = 0; k < dp.count; k++) {
+    const v = new THREE.Vector3().fromBufferAttribute(dp, k), a = Math.atan2(v.z, v.x), e = v.y / (R + 2.5);
+    const bump = 1 + nz(a * 4, e * 6) * 0.09 + Math.sin(a * 11 + e * 9) * 0.03; v.x *= bump; v.z *= bump; v.y *= 0.62 * (1 + nz(a * 3 + 5, 2) * 0.05); dp.setXYZ(k, v.x, v.y, v.z);
+    const band = 0.5 + 0.5 * Math.sin(v.y * 2.2 + nz(a * 5, 1) * 1.5);
+    dc.push(...col(col(P.base, P.mid, band), P.top, Math.max(0, 0.4 - e) * 0.8));
+  }
+  dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3)); dg.computeVertexNormals();
+  const dome = new THREE.Mesh(dg, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.BackSide })); dome.position.y = y - 0.6; g.add(dome);
+  // stalactites from the roof; stalagmites, crystals and pools near the walls
+  const rnd = (() => { let s = fire ? 7 : 3; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); })();
+  const stoneM = new THREE.MeshToonMaterial({ color: new THREE.Color(...P.mid) }), tipM = new THREE.MeshToonMaterial({ color: new THREE.Color(...P.top) });
+  const glowM = new THREE.MeshBasicMaterial({ color: P.glow }), glowM2 = new THREE.MeshBasicMaterial({ color: P.glow2 });
+  D.cols = [];
+  for (let k = 0; k < 26; k++) {
+    const a = rnd() * 6.283, r = 2 + rnd() * (R - 3), x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.8 + rnd() * 2.2;
+    const top = (R + 2.5) * 0.62 * Math.sqrt(Math.max(0.05, 1 - (r / (R + 2.5)) ** 2)) + y - 0.6;
+    const c = new THREE.Mesh(new THREE.ConeGeometry(0.18 + rnd() * 0.35, h, 7), k % 3 ? stoneM : tipM); c.rotation.x = Math.PI; c.position.set(x, top - h / 2 + 0.2, z); g.add(c);
+  }
+  const spots = [];
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * 6.283 + rnd() * 0.25; if (Math.abs(a - Math.PI / 2) < 0.45) continue;   // keep the way out free
+    const r = R - 1.6 - rnd() * 1.4, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 1 + rnd() * 2.4, w = 0.35 + rnd() * 0.45;
+    if (k % 2) { const m = new THREE.Mesh(new THREE.ConeGeometry(w, h, 7), stoneM); m.position.set(x, caveFloor(x, z) + h / 2 - 0.1, z); g.add(m); D.cols.push({ x: D.x + x, z: D.z + z, r: w + 0.15 }); }
+    else spots.push([x, z]);
+  }
+  for (const [x, z] of spots) {   // crystal clusters that light the cave
+    for (let j = 0; j < 4; j++) {
+      const s = 0.25 + rnd() * 0.35, m = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), j % 2 ? glowM : glowM2);
+      m.scale.y = 2.4 + rnd() * 1.5; m.position.set(x + (rnd() - 0.5) * 0.9, caveFloor(x, z) + s * 1.6, z + (rnd() - 0.5) * 0.9); m.rotation.set((rnd() - 0.5) * 0.7, rnd() * 3, (rnd() - 0.5) * 0.7); g.add(m);
+    }
+    D.cols.push({ x: D.x + x, z: D.z + z, r: 0.75 });
+  }
+  for (let k = 0; k < (fire ? 4 : 3); k++) {   // lava pools or still water
+    const a = (fire ? 0.6 + k * 1.55 : 0.4 + k * 2.1), r = R - 3.3, x = Math.cos(a) * r, z = Math.sin(a) * r, pr = 1.1 + rnd() * 0.5;
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(pr, 20), new THREE.MeshBasicMaterial(fire ? { color: '#ff6a1a' } : { color: '#2a7a9a', transparent: true, opacity: 0.85 }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(x, caveFloor(x, z) + 0.06, z); g.add(pool); D.cols.push({ x: D.x + x, z: D.z + z, r: pr + 0.3 });
+  }
+  for (const [x, z, c] of [[-6, -6, P.glow], [6, 4, P.glow2], [0, 9, P.glow]]) { const l = new THREE.PointLight(c, 16, 22, 1.5); l.position.set(x, y + 3.5, z); g.add(l); }
+  const exit = envObj('arch', 0, caveFloor(0, R - 1.2), R - 1.2, 0, 1.2); if (exit) g.add(exit);
+  D.cols.push({ x: D.x - 1.9, z: D.z + R - 1.2, r: 0.55 }, { x: D.x + 1.9, z: D.z + R - 1.2, r: 0.55 });
   g.position.set(D.x, 0, D.z); scene.add(g); D.room = g;
   const st = (state.dungeons || {})[D.id] || {};
   if (D.puzzle === 'stone') {
@@ -1028,19 +1115,23 @@ function buildCave(D) {
     scene.add(D.stone, D.plate);
   } else {
     D.fires = [[-7, -1], [7, -1], [0, -9]].map(([fx, fz], i) => {
-      const b = envObj('brazier', D.x + fx, y, D.z + fz, 0, 1.1) || new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.4, 1, 10), rockMat());
-      if (!b.parent) { b.position.set(D.x + fx, y + 0.5, D.z + fz); }
-      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.1, 10), new THREE.MeshBasicMaterial({ color: '#ffb04a' })); fl.position.set(D.x + fx, y + 1.6, D.z + fz);
+      const fy = caveFloor(fx, fz), b = new THREE.Group(), iron = new THREE.MeshToonMaterial({ color: '#3a3236' });   // a cold iron bowl on three legs
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.32, 0.45, 12, 1, true), iron); bowl.material.side = THREE.DoubleSide; bowl.position.y = 1.05; b.add(bowl);
+      const coal = new THREE.Mesh(new THREE.CircleGeometry(0.58, 12), new THREE.MeshToonMaterial({ color: '#241c1c' })); coal.rotation.x = -Math.PI / 2; coal.position.y = 1.1; b.add(coal);
+      for (let l = 0; l < 3; l++) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1, 6), iron); const a = l * 2.09; leg.position.set(Math.cos(a) * 0.32, 0.45, Math.sin(a) * 0.32); leg.rotation.z = Math.cos(a) * 0.2; leg.rotation.x = -Math.sin(a) * 0.2; b.add(leg); }
+      b.position.set(D.x + fx, fy, D.z + fz);
+      D.cols.push({ x: D.x + fx, z: D.z + fz, r: 0.7 });
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.1, 10), new THREE.MeshBasicMaterial({ color: '#ffb04a' })); fl.position.set(D.x + fx, fy + 1.65, D.z + fz);
       fl.visible = !!(st.lit || {})[i]; scene.add(b, fl); return { x: D.x + fx, z: D.z + fz, fl, i };
     });
   }
   const ch = new THREE.Group(); const box = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 0.9), new THREE.MeshToonMaterial({ color: '#8a5a2a' })); box.position.y = 0.45; ch.add(box);
   const lid = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 0.95), new THREE.MeshToonMaterial({ color: '#ffcf6a' })); lid.position.y = 1; ch.add(lid);
-  ch.position.set(D.x, y, D.z - 5); ch.visible = !!st.bossDone && !st.chest; scene.add(ch); D.chest = ch;
+  ch.position.set(D.x, caveFloor(0, -5), D.z - 5); ch.visible = !!st.bossDone && !st.chest; scene.add(ch); D.chest = ch;
 }
 function enterCave(D) {
   buildCave(D); dgn = D;
-  if (!caveLight) caveLight = new THREE.HemisphereLight('#fff0dc', '#5a4a40', 2.6); caveLight.color.set(D.puzzle === 'fire' ? '#ffd2b0' : '#eaf2ff'); scene.add(caveLight); riding = false; player.obj.position.y = 0;
+  if (!caveLight) caveLight = new THREE.HemisphereLight('#fff0dc', '#5a4a40', 0.9); caveLight.color.set(D.puzzle === 'fire' ? '#ffd2b0' : '#eaf2ff'); scene.add(caveLight); riding = false; player.obj.position.y = 0;
   player.pos.set(D.x, 0, D.z + DG_R - 5.2); player.yaw = Math.PI; camYaw = 0; camK = 1;
   if (comp) comp.pos.set(D.x + 1.5, 0, D.z + DG_R - 6.2);
   SFX.play('slam'); UI.flash('#000000'); UI.toast(t('caveIn_' + D.id), 2800);
@@ -1081,7 +1172,8 @@ function updateDungeons(dt) {
   for (const D of DUNGEONS) if (!D.mouth && Math.hypot(D.ex - player.pos.x, D.ez - player.pos.z) < 140) buildCaveMouth(D);
   if (!dgn) return;
   const D = dgn, keep = (p, m) => { const dx = p.x - D.x, dz = p.z - D.z, L = Math.hypot(dx, dz), R = DG_R - m; if (L > R) { p.x = D.x + dx / L * R; p.z = D.z + dz / L * R; } };
-  keep(player.pos, 1.2); if (comp) keep(comp.pos, 1.4); for (const w of wilds) if (Math.hypot(w.pos.x - D.x, w.pos.z - D.z) < DG_R + 6) keep(w.pos, 1.6);
+  keep(player.pos, 1.2); if (comp) keep(comp.pos, 1.4);
+  if (D.cols) { resolveCollisions(player.pos, 0.4, D.cols); if (comp) resolveCollisions(comp.pos, 0.5, D.cols); if (D.chest && D.chest.visible) resolveCollisions(player.pos, 0.4, [{ x: D.x, z: D.z - 5, r: 0.85 }]); } for (const w of wilds) if (Math.hypot(w.pos.x - D.x, w.pos.z - D.z) < DG_R + 6) keep(w.pos, 1.6);
   if (D.stone) {
     const st = dgSt(D), sx = D.x + D.sx, sz = D.z + D.sz;
     if (!st.solved && player.speed > 0.5) {
@@ -2180,12 +2272,19 @@ function updatePlayer(dt) {
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
   const sp = (mv.run ? 8.5 : 4.8) * (riding ? 1.75 : 1) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
-  player.speed = 0;
-  if (dir.lengthSq() > 0.01) {
-    dir.normalize();
-    const next = player.pos.clone().addScaledVector(dir, sp * dt);
-    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next);
-    player.yaw = Math.atan2(dir.x, dir.z); player.speed = sp;
+  if (player.sitOn) {   // sitting: any move stands you up
+    const S = player.sitOn;
+    if (dir.lengthSq() > 0.01 || engaged) { S.st.who = null; player.sitOn = null; player.obj.userData.pose = null; player.pos.x += Math.sin(S.b.yaw) * 0.7; player.pos.z += Math.cos(S.b.yaw) * 0.7; }
+    else { player.pos.set(S.st.x, 0, S.st.z); player.yaw = S.b.yaw; player.speed = 0; place(player, dt); player.obj.userData.anim(dt, 0); return; }
+  }
+  // the hero speeds up and slows down over a moment instead of starting and stopping dead
+  const vel = player.vel || (player.vel = V(0, 0, 0)), want = dir.lengthSq() > 0.01 ? dir.clone().normalize().multiplyScalar(sp) : V(0, 0, 0);
+  vel.lerp(want, Math.min(1, dt * (want.lengthSq() > vel.lengthSq() ? 9 : 12)));
+  player.speed = vel.length(); if (player.speed < 0.15) { vel.set(0, 0, 0); player.speed = 0; }
+  if (player.speed > 0) {
+    const next = player.pos.clone().addScaledVector(vel, dt);
+    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next); else vel.multiplyScalar(0.5);
+    if (want.lengthSq() > 0) player.yaw = Math.atan2(want.x, want.z);
   }
   resolveCollisions(player.pos, 0.4, world.colliders);
   for (const n of npcs) if (n.cond()) resolveCollisions(player.pos, 0.4, [{ x: n.pos.x, z: n.pos.z, r: 0.5 }]);
@@ -2221,7 +2320,7 @@ function updateNpcs(dt) {
   }
 }
 
-const promptIcon = it => it.type === 'cave' || it.type === 'caveOut' ? 'next' : it.type === 'caveChest' ? 'chest' : it.type === 'brazier' ? 'forge' : it.type === 'fish' ? 'pin' : it.type === 'race' ? 'dodge' : it.type === 'arena' ? 'chest' : it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
+const promptIcon = it => it.type === 'sit' ? 'rest' : it.type === 'cave' || it.type === 'caveOut' ? 'next' : it.type === 'caveChest' ? 'chest' : it.type === 'brazier' ? 'forge' : it.type === 'fish' ? 'pin' : it.type === 'race' ? 'dodge' : it.type === 'arena' ? 'chest' : it.type === 'pick' ? (it.o.p.kind === 'berry' ? 'heal' : 'gear') : it.type === 'well' ? 'heal' : it.type === 'camp' ? 'rest' : it.type === 'talk' ? (it.label === t('rest') ? 'rest' : 'talk') : it.type === 'spot' ? (it.o.sp.kind === 'chest' ? 'chest' : 'stone')
   : it.type === 'bond' ? (it.w.boss ? 'answer' : it.w.chained ? 'chain' : it.w.hollow ? 'purify' : it.w.trainer ? 'talk' : 'bond') : null;
 const calmLabel = w => t(w.boss ? 'answer' : String(w.trainer).startsWith('dgn:') ? 'calmIt' : w.trainer ? 'talk' : w.chained ? 'breakChain' : w.hollow ? 'purify' : 'bond');
 function findInteract() {
@@ -2232,6 +2331,7 @@ function findInteract() {
   for (const o of pickObjs) if (pickReady(o) && Math.hypot(o.p.x - player.pos.x, o.p.z - player.pos.z) < 2) return { type: 'pick', o, label: t(o.p.kind === 'berry' ? 'pickBerry' : 'mineOre') };
   if (Math.hypot(player.pos.x, player.pos.z) < 2.4 && elapsed > wellT) return { type: 'well', label: t('drinkWell') };
   { const c = caveInteract(); if (c) return c; }
+  if (!player.sitOn && !riding) for (const b of BENCHES) for (const st of b.seats) if (!st.who && Math.hypot(st.x - player.pos.x, st.z - player.pos.z) < 1.4) return { type: 'sit', b, st, label: t('sitDown') };
   for (const sp of FISH_SPOTS) if (Math.hypot(sp.x - player.pos.x, sp.z - player.pos.z) < 3) return { type: 'fish', sp, label: t(fishing ? (fishing.bit ? 'fishReel' : 'fishWait') : 'fishStart') };
   for (const r of RACES) if (!race && Math.hypot(r.start.x - player.pos.x, r.start.z - player.pos.z) < 2.5) return { type: 'race', r, label: t('raceStart') };
   for (const o of spotObjs) if (flat(o.sp, player.pos) < 2 && !(o.sp.kind === 'chest' && found()[o.sp.id])) return { type: 'spot', o, label: t(o.sp.kind === 'chest' ? 'openChest' : 'readStone') };
@@ -2275,6 +2375,7 @@ function handleActions() {
       interactCd = 0.5;
       if (it.type === 'pick') { usePick(it.o); interactCd = 0.6; }
       else if (it.type === 'race') { startRace(it.r); interactCd = 1; }
+      else if (it.type === 'sit') { player.sitOn = it; it.st.who = 'hero'; player.obj.userData.pose = 'sit'; player.vel && player.vel.set(0, 0, 0); interactCd = 0.6; }
       else if (it.type === 'cave') { if (!engaged) enterCave(it.D); interactCd = 1; }
       else if (it.type === 'caveOut') { if (!wilds.some(w => String(w.trainer).startsWith('dgn:') && w.state !== 'flee')) leaveCave(); else UI.toast(t('caveBlocked'), 1800); interactCd = 1; }
       else if (it.type === 'caveChest') { openCaveChest(it.D); interactCd = 1; }
@@ -2373,6 +2474,7 @@ function frame() {
   // time of day: a full day lasts 20 minutes
   if (phase === 'play') state.time = ((state.time ?? 16) + dt * 24 / 1200) % 24;
   world.update(dt, elapsed, player.pos, state.time ?? 16);
+  if (dgn) { const F = scene.fog, fire = dgn.puzzle === 'fire'; F.color.set(fire ? '#2a1410' : '#121a22'); F.near = 9; F.far = 34; world.sun.intensity = 0.35; world.hemi.intensity = 0.1; }   // caves: dark, close fog
   renderer.toneMappingExposure = 1.05;
   updateCamera(dt);
   cullBaked(camera.position, camera.far * 0.85);
