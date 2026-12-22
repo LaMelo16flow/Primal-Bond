@@ -9,7 +9,7 @@ import { PADS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES,
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
-import { setGroundDetail, envObj } from './models.js';
+import { setGroundDetail, envObj, reachArms, hasArms } from './models.js';
 import { initMinimap, drawMinimap } from './minimap.js';
 import { speak } from './voice.js';
 import { icon } from './icons.js';
@@ -499,7 +499,7 @@ function hurtPlayer(power, w) {
   if (state.php <= 0) faintPlayer();
 }
 async function faintPlayer() {
-  arenaRun = null; rivalRun = null; riding = false; if (comp && comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0;
+  arenaRun = null; rivalRun = null; riding = false; if (comp && comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; holdW = 0; player.obj.userData.rideHold = null; if (comp && comp.obj) comp.obj.userData.rideHold = null; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0;
   phase = 'cutscene'; engaged = null; heroAct('fall', 2.4); await new Promise(r => setTimeout(r, 1300)); await UI.fade(true);
   if (dgn) leaveCave();
   const home = CAMPS.concat([PLACES.start]).reduce((b, c) => (Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? c : b));
@@ -921,20 +921,41 @@ function rideCanCross(x, z) {
 }
 function toggleRide() {
   if (!comp || phase !== 'play') return;
-  if (riding) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; UI.toast(t('rideOff'), 1200); return; }
+  if (riding) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; holdW = 0; player.obj.userData.rideHold = null; if (comp && comp.obj) comp.obj.userData.rideHold = null; UI.toast(t('rideOff'), 1200); return; }
   if (engaged) return UI.toast(t('rideFight'), 1600);
   if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
   riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = 0; player.rideT = 0; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
 }
 const _ray = new THREE.Raycaster();
 // how each creature carries you: tall two-legged Kin on their shoulders, four-legged ones on the back, serpents behind the head, winged ones in the air
-const RIDE_STYLE = { kharnling: 'shoulders', fawnroot: 'shoulders', mossgrim: 'shoulders', thornling: 'shoulders', solvyrm: 'serpent', umbrisk: 'fly', ashwisp: 'fly',
+const RIDE_STYLE = { kharnling: 'shoulders', kharnox: 'shoulders', fawnroot: 'shoulders', mossgrim: 'shoulders', thornling: 'shoulders', solvyrm: 'serpent', umbrisk: 'fly', ashwisp: 'fly',
   vaelynx: 'back', gloamkit: 'back', magmaw: 'back', thalossk: 'back', quartzback: 'back', geyserpup: 'back' };
+// hands: the hero holds the mount; a two-legged mount holds the rider's legs
+let holdW = 0;
+const _gl = V(0, 0, 0), _gr = V(0, 0, 0), _lc = V(0, 0, 0), _lf = V(0, 0, 0);
+function rideHolds(cfg, fx, fz, dt) {
+  holdW = Math.min(1, holdW + dt * 2.5);
+  if (!player.obj.userData.rideHold) player.obj.userData.rideHold = () => {
+    if (!riding || !comp || !comp.rideCfg) return;
+    const cfg = comp.rideCfg, fx = Math.sin(player.yaw), fz = Math.cos(player.yaw), rx = fz, rz = -fx;   // forward and the rider's right
+    const y = comp.obj.position.y + (player.gripRel ?? player.backRel ?? 1), ga = player.gripA || 0.4, sp = cfg.style === 'shoulders' ? 0.16 : 0.24;
+    _gl.set(player.pos.x + fx * ga - rx * sp, y + 0.06, player.pos.z + fz * ga - rz * sp); _gr.set(player.pos.x + fx * ga + rx * sp, y + 0.06, player.pos.z + fz * ga + rz * sp);
+    reachArms(player.obj, { L: _gl, R: _gr }, holdW * 0.9);
+  };
+  if (cfg.style === 'shoulders' && hasArms(comp.obj) && !comp.obj.userData.rideHold) comp.obj.userData.rideHold = () => {
+    if (!riding) return; const out = {};
+    for (const s of ['L', 'R']) {   // grab the rider's shin, halfway between knee and foot
+      const c = player.obj.getObjectByName(s + '_Calf'), f = player.obj.getObjectByName(s + '_Foot'); if (!c || !f) continue;
+      c.getWorldPosition(_lc); f.getWorldPosition(_lf); out[s] = _lc.clone().lerp(_lf, 0.45);
+    }
+    reachArms(comp.obj, out, holdW);
+  };
+}
 function rideConfig(c) {
   const o = c.obj, ry = o.rotation.y; o.rotation.y = 0; o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); o.rotation.y = ry; o.updateMatrixWorld(true);
   const h = b.max.y - b.min.y, len = b.max.z - b.min.z, wid = b.max.x - b.min.x;   // real size before it grows
   const style = RIDE_STYLE[c.kin.species] || (h > len * 1.25 ? 'shoulders' : 'back');
-  const fit = { shoulders: Math.max(1.45 / h, 1), back: Math.max(1.05 / h, 1.7 / len, 1), serpent: Math.max(1.2 / h, 1), fly: Math.max(1.6 / Math.max(len, wid), 1) }[style];
+  const fit = { shoulders: Math.max(1.95 / h, 1), back: Math.max(1.05 / h, 1.7 / len, 1), serpent: Math.max(1.2 / h, 1), fly: Math.max(1.6 / Math.max(len, wid), 1) }[style];
   const k = THREE.MathUtils.clamp(fit, 1, 2.4);
   return { style, k, off: { shoulders: -0.12 * len, back: -0.08 * len, serpent: 0.12 * len, fly: -0.05 * len }[style],
     lean: { shoulders: -0.04, back: 0.14, serpent: 0.08, fly: 0.2 }[style], spread: { shoulders: 0.55, back: 0.85, serpent: 0.8, fly: 0.75 }[style], fly: style === 'fly' ? 1.1 : 0 };
@@ -942,7 +963,7 @@ function rideConfig(c) {
 function updateComp(dt) {
   if (!comp) return;
   if (riding) {   // the Kin walks right under the hero
-    if (engaged) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; } else {
+    if (engaged) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; holdW = 0; player.obj.userData.rideHold = null; if (comp && comp.obj) comp.obj.userData.rideHold = null; } else {
       const cfg = comp.rideCfg || (comp.rideCfg = rideConfig(comp)), fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
       // the hero sits at the creature's seat; the creature's body sits under them, forward or back as its shape needs
       comp.pos.set(player.pos.x - fx * cfg.off * cfg.k, 0, player.pos.z - fz * cfg.off * cfg.k); comp.yaw = player.yaw; comp.speed = player.speed;
@@ -951,15 +972,25 @@ function updateComp(dt) {
       if (cfg.fly) comp.obj.position.y += cfg.fly + Math.sin(elapsed * 2.2) * 0.12;   // winged Kin carry you through the air
       if (!(player.rideT > 0)) {   // a few times a second: measure the creature's real back under the hero, and how wide it is there
         player.rideT = 0.2; comp.obj.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(comp.obj), top = b.max.y + 1, hits = [];
-        for (const o of [0, -0.2, 0.2]) { _ray.set(V(player.pos.x - fx * o, top, player.pos.z - fz * o), V(0, -1, 0)); const h = _ray.intersectObject(comp.obj, true)[0]; if (h) hits.push(h.point.y); }
+        // shoulder rides sit on the shoulders, either side of the head (the head ends up between the rider's knees); other rides on the middle of the back
+        const sw = cfg.style === 'shoulders' ? Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.28 : 0, rx = fz, rz = -fx;
+        const probes = sw ? [[sw, 0], [-sw, 0], [sw, -0.15], [-sw, -0.15]] : [[0, 0], [0, -0.2], [0, 0.2]];
+        for (const [sd, o] of probes) { _ray.set(V(player.pos.x + rx * sd + fx * o, top, player.pos.z + rz * sd + fz * o), V(0, -1, 0)); const h = _ray.intersectObject(comp.obj, true)[0]; if (h) hits.push(h.point.y); }
         player.backRel = (hits.length ? Math.max(...hits) : b.min.y + (b.max.y - b.min.y) * 0.7) - comp.obj.position.y;
+        // where the hero's hands hold on: the creature's body a little ahead of the seat (its head for shoulder rides)
+        const ga = cfg.style === 'shoulders' ? 0.18 : 0.45; _ray.set(V(player.pos.x + fx * ga, top, player.pos.z + fz * ga), V(0, -1, 0));
+        const gh = _ray.intersectObject(comp.obj, true)[0]; player.gripRel = (gh ? gh.point.y : player.backRel + comp.obj.position.y + 0.1) - comp.obj.position.y; player.gripA = ga;
         const w = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.5;
         player.obj.userData.straddle = THREE.MathUtils.clamp(Math.atan2(w * cfg.spread + 0.1, 0.45), 0.3, 1.1);
       }
       player.rideT -= dt;
+      rideHolds(cfg, fx, fz, dt);
       const pel = player.obj.userData.pelvisY ? player.obj.userData.pelvisY() : 0.5, seatW = comp.obj.position.y + player.backRel - Math.max(0.3, pel - 0.1);
       player.seatY = player.seatY ? player.seatY + (seatW - player.seatY) * Math.min(1, dt * 12) : seatW;
       player.obj.position.y = player.seatY;
+      player.obj.updateMatrixWorld(true);   // now that the hero sits at the right height, the hands can hold on
+      if (player.obj.userData.rideHold) player.obj.userData.rideHold();
+      if (comp.obj.userData.rideHold) { player.obj.updateMatrixWorld(true); comp.obj.userData.rideHold(); }
       player.obj.rotation.x += (cfg.lean + Math.min(0.1, player.speed * 0.012) - player.obj.rotation.x) * Math.min(1, dt * 5);   // lean into the ride
       return;
     }
@@ -2548,4 +2579,4 @@ frame();
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { THREE, reachArms, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

@@ -358,3 +358,8 @@ First playable build.
 - updateBodies(): bodyR() measured once, separate() between hero, partner and wild Kin.
 - models.js: sitHold() picks the seated frame with the lowest hands; held poses get breathing, head look, arm and leg motion.
 - People glbs re-encoded with gltf-transform (1024 textures, meshopt). Optional frame profiler: window.__prof.
+
+## v0.27 (2026-12-22)
+- models.js reachArms()/hasArms(): two-bone aim of Upperarm then Forearm at a world point.
+- main.js rideHolds(): hero rideHold (grip ray ahead of the seat), mount rideHold (rider's shins); both run at the end of the riding update after updateMatrixWorld.
+- Shoulder seat from side probes (±0.28 of body width); shoulder fit 1.95 m; fawnroot -> shoulders. __pb exposes THREE and reachArms for tests.

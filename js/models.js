@@ -977,3 +977,23 @@ function easeMotion(o) {
 }
 export function buildHuman(look = {}) { return easeMotion(buildHuman0(look)); }
 export function buildKin(species, opts = {}) { return easeMotion(buildKin0(species, opts)); }
+
+// ---------- reaching: turn an arm (shoulder, then elbow) so the hand goes to a point; w blends it in ----------
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rw = new THREE.Vector3(), _rq = new THREE.Quaternion(), _rp = new THREE.Quaternion(), _rI = new THREE.Quaternion();
+function aimBone(bone, child, target, w) {
+  bone.getWorldPosition(_ra); child.getWorldPosition(_rb);
+  _rb.sub(_ra).normalize(); _rw.copy(target).sub(_ra).normalize();
+  _rq.setFromUnitVectors(_rb, _rw); if (w < 1) _rq.slerpQuaternions(_rI, _rq, w);
+  bone.parent.getWorldQuaternion(_rp); bone.quaternion.premultiply(_rp.clone().invert().multiply(_rq).multiply(_rp)); bone.updateMatrixWorld(true);
+}
+export function reachArms(root, targets, w) {   // targets: { L: Vector3, R: Vector3 } in world space
+  if (w <= 0.001) return;
+  root.updateMatrixWorld(true);
+  for (const side of ['L', 'R']) {
+    const T = targets[side]; if (!T) continue;
+    const up = root.getObjectByName(side + '_Upperarm'), fo = root.getObjectByName(side + '_Forearm'), ha = root.getObjectByName(side + '_Hand');
+    if (!up || !fo || !ha) continue;
+    aimBone(up, fo, T, w); aimBone(fo, ha, T, w * 0.85);
+  }
+}
+export const hasArms = root => !!root.getObjectByName('L_Upperarm');
