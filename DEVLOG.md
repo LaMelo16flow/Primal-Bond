@@ -352,3 +352,9 @@ First playable build.
 - Motion: player.vel acceleration, place() turn rate 9 + lean, easeMotion() wraps buildHuman/buildKin anim speed, people blends 0.35 s.
 - Riding: straddle (thighs rotated outward in world space), seat height from pelvis, Kin scale x1.4 while ridden.
 - BENCHES/addBench, sitting villagers folksit1-3, 'sit' interaction (sitDown EN/FR).
+
+## v0.26 (2026-12-22)
+- RIDE_STYLE + rideConfig(): style per species (shoulders/back/serpent/fly), fit scale, seat offset, lean, leg spread; seat height from raycast relative to the Kin; flying Kin hover 1.1 m.
+- updateBodies(): bodyR() measured once, separate() between hero, partner and wild Kin.
+- models.js: sitHold() picks the seated frame with the lowest hands; held poses get breathing, head look, arm and leg motion.
+- People glbs re-encoded with gltf-transform (1024 textures, meshopt). Optional frame profiler: window.__prof.

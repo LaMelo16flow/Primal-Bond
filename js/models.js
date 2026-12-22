@@ -467,6 +467,18 @@ function tripoHuman(id, scale = 1) {
   root.userData.has = k => !!acts[k];
   root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; oneShot = k; oneT = dur ?? a.getClip().duration; a.reset(); if (cur === a) cur = null; play(k, 0.12); return true; };
   root.userData.pose = null;
+  const B = n => g.getObjectByName(n), spine = [B('Spine01'), B('Spine02')], head = B('Head'), hands = [B('L_Hand'), B('R_Hand')], arms = [B('L_Upperarm'), B('R_Upperarm')], calves = [B('L_Calf'), B('R_Calf')];
+  // the sit clip ends on a gesture: find once the frame where the body is fully seated with the hands lowest, and hold that
+  const sitHold = () => {
+    if (R.sitT !== undefined) return R.sitT; const a = acts.sit; if (!a || !hands[0] || !B('Pelvis')) return (R.sitT = null);
+    const m2 = new THREE.AnimationMixer(g), s2 = m2.clipAction(a.getClip()); s2.play(); const d = a.getClip().duration, v = new THREE.Vector3(); let best = null, bestScore = 1e9, low = 1e9;
+    const samples = [];
+    for (let i = 0; i <= 40; i++) { const t = d * i / 40; s2.time = t; m2.update(0); g.updateMatrixWorld(true);
+      const py = B('Pelvis').getWorldPosition(v).y, hy = hands[0].getWorldPosition(v).y + hands[1].getWorldPosition(v).y; samples.push([t, py, hy]); low = Math.min(low, py); }
+    for (const [t, py, hy] of samples) if (py < low + 0.04) { const sc = hy; if (sc < bestScore) { bestScore = sc; best = t; } }
+    s2.stop(); m2.uncacheRoot(g); return (R.sitT = best);
+  };
+  let life = Math.random() * 10;
   const thighs = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), pelvis = g.getObjectByName('Pelvis');
   root.userData.pelvisY = () => { if (!pelvis) return 0.5; root.updateMatrixWorld(true); return pelvis.getWorldPosition(new THREE.Vector3()).y - root.position.y; };
   const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _f = new THREE.Vector3();
@@ -483,8 +495,13 @@ function tripoHuman(id, scale = 1) {
     if (gT > 0) { gT -= dt; if (gT <= 0 && gAct) { gAct.fadeOut(0.25); gAct = null; } }
     if (oneT > 0) { oneT -= dt; if (oneT <= 0) oneShot = null; }
     const pose = root.userData.pose;
+    if (!pose && acts.sit && acts.sit.paused) acts.sit.paused = false;
     if (oneShot) play(oneShot, 0.12);
-    else if (pose && acts[pose]) { if (cur !== acts[pose]) { acts[pose].reset(); play(pose, 0.2); } }
+    else if (pose && acts[pose]) {
+      if (cur !== acts[pose]) { acts[pose].reset(); play(pose, 0.25); }
+      const ht = pose === 'sit' ? sitHold() : null, a = acts[pose];   // ease into the best seated frame, then rest there
+      if (ht !== null && a.time >= ht) { a.time = ht; a.paused = true; }
+    }
     else if (speed > 6.5 && acts.run) play('run');
     else if (speed > 0.3) play('walk');
     else play('idle');
@@ -492,6 +509,15 @@ function tripoHuman(id, scale = 1) {
     if (acts.walk) acts.walk.timeScale = Math.min(1.5, Math.max(0.7, speed / 3.6));
     if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.8, speed / 7.5));
     mixer.update(dt);
+    life += dt;
+    // a held body is never fully still: breathing, a slow look around, small weight shifts of the arms and legs
+    if (pose && acts[pose] && acts[pose].paused && !oneShot) {
+      const br = Math.sin(life * 1.7) * 0.025;
+      spine.forEach((b, i) => { if (b) b.rotation.x += br * (i ? 0.6 : 1); });
+      if (head) { head.rotation.y += Math.sin(life * 0.37) * 0.32 + Math.sin(life * 1.1) * 0.04; head.rotation.x += Math.sin(life * 0.53 + 1) * 0.07; }
+      arms.forEach((b, i) => { if (b) b.rotation.z += Math.sin(life * 0.9 + i * 2) * 0.04; });
+      calves.forEach((b, i) => { if (b) b.rotation.x += Math.max(0, Math.sin(life * (root.userData.straddle ? 2.4 : 0.8) + i * 3)) * (root.userData.straddle ? 0.05 : 0.12); });
+    }
     // riding: open the legs to the sides so the hero sits astride the Kin instead of on an invisible chair
     const st = root.userData.straddle || 0;
     if (st && thighs[0] && thighs[1]) {
