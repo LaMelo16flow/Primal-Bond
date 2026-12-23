@@ -4,13 +4,14 @@ Read this first. Last updated: 2026-12-23.
 
 ## Now
 
-- Version 0.30.0 (2026-12-23) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.31.0 (2026-12-23) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
 
+- 0.31: Settings > Display with text size (3 sizes) and high contrast
 - 0.30: 3 save slots with a backup each, repair of damaged saves, old save moved to slot 1 (`js/save.js`). Development documents in `development/` (audit, feature matrix, roadmap, iteration log; start with `development/NEXT_ITERATION.md`). Tests in `tests/`
 - 0.10: all people are Tripo models, rigged and animated (`models/tripo/people/`): 6 player looks (boy1-3, girl1-3: idle, walk, run, wave, cheer) and 15 NPCs (idle, wave). Creator: gender + Look 1-3. Performance: Minimum graphics level (no outlines/shadows/grass/bloom, half resolution), auto starts on Low, far people hidden, collision grid, PC app forces the graphics chip
 
@@ -30,7 +31,7 @@ Read this first. Last updated: 2026-12-23.
 
 ## Next
 
-- Following the master directive in `development/`: next is text size and high contrast (see `development/NEXT_ITERATION.md`)
+- Following the master directive in `development/`: next is a clear screen when loading fails (see `development/NEXT_ITERATION.md`)
 - Owner to decide: keep Stonecrown Highlands and Mirrormere (not in the Story Bible) or turn one into the Shrieking Peaks
 - All 11 fun ideas are built. Melo still has to approve the 4 new creature designs and the Chapter 3 outline
 - Not yet run on the owner's Windows PC (it has no separate graphics card: Auto should settle on Minimum or Low)
@@ -42,6 +43,7 @@ Read this first. Last updated: 2026-12-23.
 
 | Date | Change |
 |---|---|
+| 2026-12-23 | 0.31: text size and high contrast settings |
 | 2026-12-23 | 0.30: save slots, backups, repair; development documents and tests folder |
 | 2026-12-20 | Free agent moved to LaMelo16flow/workspace-, which holds the key: start jobs there or from My workplace |
 | 2026-12-19 | Free agent: an issue titled "Agent: ..." by the owner starts it |

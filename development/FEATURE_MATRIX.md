@@ -145,6 +145,6 @@ Last full check: 2026-12-23 on v0.29.0.
 | Phone controls | Done | tester pass | no real phone test yet |
 | Controller | Missing | none | |
 | English and French | Done | i18n check | dynamic keys checked by prefix |
-| Text scaling | Missing | none | |
-| Colour accessibility | Missing | none | |
+| Text scaling | Done | display | 3 sizes (0.31) |
+| Colour accessibility | Partial | display | high contrast (0.31); no colour-blind palettes yet |
 | Input remapping, audio volumes, camera sensitivity | Done | ui1 | |

@@ -405,3 +405,12 @@ First playable build.
 - `tests/`: save tests and an English/French text check in Node, and the main browser tests
 
 **Checked**: save tests 19/19, slot screen test in the browser (migration, damaged save, delete) at phone and desktop size, random-input test ERRORS 0, 486 texts in both languages, coast 37.7 FPS at Minimum (software 3D)
+
+## v0.31 — 2026-12-23: text size and high contrast
+
+- Settings has a Display tab: Text size (Normal, Large, Extra large) and High contrast. Saved with the other settings and applied at once
+- Every font size in `css/style.css` follows one value (`--ts`); high contrast is the `hc` class on the page: black and white panels, yellow edges, no faded text shadows
+- Phones: joystick, action, move and item buttons keep their size; the party card widens with the text and stays on one line; in landscape the item column moves right of the card
+- Test `tests/browser/display.py` (set `PB_TOUCH=1` for phone sizes)
+
+**Checked**: 3 sizes with and without contrast on desktop, portrait phone and landscape phone, no text overflow; random-input test ERRORS 0; save tests 19/19; 492 texts in both languages

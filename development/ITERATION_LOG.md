@@ -14,3 +14,12 @@
 - Tests: `node tests/save_test.mjs` 19/19 passed. Browser `slots.py`: migration, new game in slot 2, reload, damaged slot 2 loads its backup with the message, delete slot 1; phone and desktop screenshots checked. Regression `monkey.py` ERRORS 0. Texts 486/486.
 - Screenshots: `screenshots/0.30_slots_phone.png`, `screenshots/0.30_slots_desktop.png`.
 - Known limits: saves live in the browser storage only (no cloud); the Windows app keeps its own storage.
+
+## Iteration 2 — Stage 1: text size and high contrast (2026-12-23, v0.31.0)
+
+- Problem: no way to make text bigger or easier to read; large text would also break the HUD.
+- Built: Settings has a new Display tab with Text size (Normal, Large, Extra large) and High contrast. All CSS font sizes follow one scale value. High contrast gives black and white panels with yellow edges. On phones the joystick, action and item buttons keep their size; the party card widens with the text; the landscape item column moves aside.
+- Fixed on the way: the party card name and level wrapped onto two lines at large sizes; the landscape item column covered the party card.
+- Tests: `display.py` at 1, 1.2 and 1.4 with and without contrast, desktop 1280×720 and touch phone 390×760 and 844×390: no text overflow found, screenshots checked. Regression `monkey.py` ERRORS 0, save tests 19/19, texts 492/492.
+- Screenshots: `screenshots/0.31_*`.
+- Known limits: the objective banner on a portrait phone sits between the party card and the map and wraps to two lines at Extra large; readable, not overlapping.

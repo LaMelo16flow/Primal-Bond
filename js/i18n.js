@@ -1,6 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    tab_display: 'Display', set_text: 'Text size', ts_normal: 'Normal', ts_large: 'Large', ts_xl: 'Extra large', set_contrast: 'High contrast',
     loadGame: 'Load game', slotPickNew: 'Choose a save slot', slotN: 'Slot {n}', slotEmpty: 'Empty', slotDamaged: 'This save is damaged and cannot be loaded',
     slotLv: 'Lv {n}', slotKin: '{n} Kin', slotLoad: 'Load', slotDelete: 'Delete', slotDeleteSure: 'Tap again to delete', slotUse: 'Start here', slotOverwrite: 'Tap again to erase',
     saveFail: 'Could not save: the browser storage is full or blocked', saveBackup: 'Your last save was damaged. The previous save was loaded instead.', saveFixed: 'Some damaged parts of your save were repaired.',
@@ -254,6 +255,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    tab_display: 'Affichage', set_text: 'Taille du texte', ts_normal: 'Normale', ts_large: 'Grande', ts_xl: 'Très grande', set_contrast: 'Contraste élevé',
     loadGame: 'Charger une partie', slotPickNew: 'Choisis un emplacement', slotN: 'Emplacement {n}', slotEmpty: 'Vide', slotDamaged: 'Cette sauvegarde est abîmée et ne peut pas être chargée',
     slotLv: 'Niv. {n}', slotKin: '{n} Kin', slotLoad: 'Charger', slotDelete: 'Supprimer', slotDeleteSure: 'Touche encore pour supprimer', slotUse: 'Commencer ici', slotOverwrite: 'Touche encore pour effacer',
     saveFail: 'Sauvegarde impossible : le stockage du navigateur est plein ou bloqué', saveBackup: 'Ta dernière sauvegarde était abîmée. La précédente a été chargée.', saveFixed: 'Des parties abîmées de ta sauvegarde ont été réparées.',

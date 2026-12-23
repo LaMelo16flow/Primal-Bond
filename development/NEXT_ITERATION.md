@@ -1,10 +1,10 @@
 # Next iteration
 
-**Iteration 2 — Stage 1: text size and high-contrast setting**
+**Iteration 3 — Stage 1: load failure screen**
 
-- Add a Text size option (Normal, Large, Extra large) and a High contrast option in Settings; saved like other settings.
-- Apply through CSS variables so HUD, dialogue, menus and slot list scale.
-- Acceptance: all three sizes readable on a 390 px wide phone and on desktop without text cut off (screenshots), English and French, no console errors, `monkey.py` ERRORS 0.
+- When a model, script or WebGL fails to start, show a clear screen (English and French) with the reason and a Reload button, instead of a stuck loading text.
+- Catch failed model loads per file: the game continues with the fallback model and logs which file failed.
+- Acceptance: block one model file and one script in the browser test; the game either continues with a fallback or shows the screen; no stuck loading; `monkey.py` ERRORS 0; screenshots at phone and desktop size.
 
 Questions waiting for the owner (do not build before an answer):
 - Stonecrown Highlands and Mirrormere are not in the Story Bible. Keep them as side lands, or turn one into the Shrieking Peaks?
