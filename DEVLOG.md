@@ -390,3 +390,18 @@ First playable build.
 ## v0.29 (2026-12-22)
 - buildArena(), ARENA_C/ARENA_R/ARENA_DIR; fxUpd per-frame list; raceGate(); fishGear(); burstZone; bench slats; camp pot.
 - world.js addDeck: ray-measured plank height, sunken piers raised; separate() checks walkable.
+
+## v0.30 — 2026-12-23: save slots and project audit
+
+**Saves** (`js/save.js`)
+- Three save slots. New Game asks for a slot (a used slot needs a second tap to erase); Load Game lists each slot with hero name, partner, level, team size and date, with Load and Delete (second tap to delete)
+- Every save is read back after writing. The previous good save is kept as a backup; a damaged save is never copied over the backup
+- On load, bad values are repaired (levels, trust, stage, time, position, missing parts); if the save cannot be read the backup is loaded and a message says so
+- The 0.29 save (`pb_save_v2`) moves into slot 1 once and stays untouched
+- A message appears when the browser storage is full or blocked
+
+**Project**
+- `development/`: audit, architecture, design reference (Story Bible summary), feature matrix, roadmap, iteration log, bug list, tests, performance, languages, assets, release notes, next iteration
+- `tests/`: save tests and an English/French text check in Node, and the main browser tests
+
+**Checked**: save tests 19/19, slot screen test in the browser (migration, damaged save, delete) at phone and desktop size, random-input test ERRORS 0, 486 texts in both languages, coast 37.7 FPS at Minimum (software 3D)

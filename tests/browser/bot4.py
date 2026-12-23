@@ -1,0 +1,30 @@
+await page.set_viewport_size({'width':1280,'height':720})
+await page.evaluate("localStorage.setItem('pb_quality','min'); localStorage.setItem('pb_quality_mode','manual')"); await page.reload(); await page.wait_for_timeout(5000)
+errs=[]; page.on('pageerror', lambda e: errs.append(str(e)))
+await page.click('#btn-new'); await page.click('.slot-row button'); await page.wait_for_timeout(400); await page.click('#cc-done'); await page.wait_for_timeout(500)
+await page.evaluate("""(()=>{const s=__pb.state(); s.time=12; s.party=[{species:'kharnling',level:30,xp:0,hp:700,trust:5,stage:0,path:null}]; s.flags={metMaren:true,hollowDone:true,license:true,twOpen:true,avOpen:true}; s.rival={c:1,t:1,h:1,a:1}; s.inv={berry:5,fish:2}; s.pos={x:-318,z:-426}; __pb.startPlay();})()""")
+await page.wait_for_timeout(3000)
+if (await page.evaluate('__pb.phase')) == 'menu': await page.keyboard.press('Escape')
+for i in range(4): await page.keyboard.press('Enter'); await page.wait_for_timeout(150)
+await page.wait_for_timeout(1500)
+await page.evaluate("(()=>{for(const w of __pb.wilds.slice()) __pb.removeWild(w); __pb.player.pos.set(-318,0,-429)})()"); await page.wait_for_timeout(600)
+await page.evaluate("(()=>{for(const w of __pb.wilds.slice()) __pb.removeWild(w)})()"); await page.wait_for_timeout(300); await page.keyboard.press('KeyE'); await page.wait_for_timeout(1500)
+print('> dbg', await page.evaluate("JSON.stringify([__pb.player.pos.x.toFixed(1), __pb.player.pos.z.toFixed(1), !!__pb.DUNGEONS[0].mouth, __pb.phase, !!__pb.state().engaged, __pb.wilds.filter(w=>w.state==='aggro').length, document.querySelector('#prompt') && document.querySelector('#prompt').textContent])"))
+print('> in cave', await page.evaluate("!!__pb.dgnState()"))
+await page.evaluate("(()=>{const D=__pb.DUNGEONS[0]; D.sx=2.9; D.sz=-3})()"); await page.wait_for_timeout(4000)
+print('> boss', await page.evaluate("__pb.wilds.filter(w=>String(w.trainer).startsWith('dgn')).map(w=>w.state+' '+Math.round(w.hp)).join()"))
+for r in range(40):
+  w = await page.evaluate("(()=>{const w=__pb.wilds.find(w=>String(w.trainer).startsWith('dgn')); return w? w.state : 'none'})()")
+  if w == 'none': break
+  if w == 'calm':
+    await page.evaluate("(()=>{const w=__pb.wilds.find(w=>String(w.trainer).startsWith('dgn')); __pb.player.pos.set(w.pos.x+1.3,0,w.pos.z+1.3)})()"); await page.wait_for_timeout(400); await page.keyboard.press('KeyE'); await page.wait_for_timeout(1500)
+  else:
+    for k in range(4): await page.keyboard.press(['Digit1','Digit2','Digit3','Digit4'][k]); await page.wait_for_timeout(350)
+print('> state', await page.evaluate("JSON.stringify(__pb.state().dungeons)"))
+await page.evaluate("(()=>{const D=__pb.dgnState(); __pb.player.pos.set(D.x+1.2, 0, D.z-5+1.3)})()"); await page.wait_for_timeout(600); await page.keyboard.press('KeyE'); await page.wait_for_timeout(1200)
+print('> chest', await page.evaluate("JSON.stringify([__pb.state().dungeons, __pb.state().shards])"))
+await page.evaluate("(()=>{const D=__pb.dgnState(); __pb.player.pos.set(D.x, 0, D.z+13-2.2)})()"); await page.wait_for_timeout(600); await page.keyboard.press('KeyE'); await page.wait_for_timeout(1500)
+print('> out', await page.evaluate("JSON.stringify([!!__pb.dgnState(), __pb.player.pos.x|0, __pb.player.pos.z|0])"))
+# camp cooking
+await page.evaluate("(()=>{const c=__pb.world.CAMPS ? __pb.world.CAMPS[0] : null; return c})()")
+print('> errors', errs[:5])

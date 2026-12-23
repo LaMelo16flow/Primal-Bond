@@ -273,3 +273,15 @@ body.touch #items .item small { display: none; }
 /* the item buttons take taps and clicks (the rest of the HUD lets them through to the world) */
 #items .item { pointer-events: auto; }
 @media (orientation: landscape) { body.touch #enemy-bar { width: 230px; min-width: 0; } }
+/* save slots */
+#slot-box { display: none; width: min(560px, 94vw); }
+#title.slots-open .title-box { display: none; }
+#title.slots-open #slot-box { display: block; }
+#slot-box h2 { margin: 0 0 12px; text-align: center; }
+.slot-row { display: flex; align-items: center; gap: 10px; padding: 10px; margin: 8px 0; border-radius: 12px; background: rgba(0,0,0,.08); }
+.slot-n { font-weight: bold; min-width: 92px; }
+.slot-info { flex: 1; line-height: 1.35; }
+.slot-btns { display: flex; flex-direction: column; gap: 6px; }
+.slot-btns button { padding: 8px 12px; border-radius: 10px; border: 2px solid #7a4a1e; background: #f4c66a; color: #3a1e10; font-weight: bold; min-height: 40px; }
+.slot-btns button.danger { background: #e9b3a0; }
+@media (max-width: 520px) { .slot-row { flex-wrap: wrap; } .slot-btns { flex-direction: row; width: 100%; } .slot-btns button { flex: 1; } }

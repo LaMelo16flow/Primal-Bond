@@ -19,6 +19,7 @@ import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } fro
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, AWAKEN_NAMES, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
+import { SLOTS, readSlot, writeSlot, deleteSlot, slotInfo, latestSlot, migrateOld } from './save.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
 import * as UI from './ui.js';
 
@@ -105,19 +106,30 @@ await loadPeople();
 await loadTripoPeople();
 
 // ---------- state ----------
-const SAVE_KEY = 'pb_save_v2';
 let phase = 'title';
 let state = freshState();
 function freshState() {
   return { time: 10, name: 'Ren', look: { gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: HAIRCOLORS[0], outfit: OUTFITS[0] }, party: [], active: 0, echo: -1, shards: 0, flags: {}, choices: {}, pos: { ...PLACES.start } };
 }
-function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+let slot = 0; // save slot in use (1-3), 0 before a game starts
+migrateOld(SPECIES, freshState());
+function hasSave() { return latestSlot(SPECIES, freshState()) > 0; }
+let saveWarned = false;
 function save(show = false) {
-  if (phase !== 'play' && phase !== 'menu') return;
+  if ((phase !== 'play' && phase !== 'menu') || !slot) return;
   state.pos = dgn ? { x: dgn.ex, z: dgn.ez + 3 } : { x: player.pos.x, z: player.pos.z };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); if (show) UI.toast(t('saved')); } catch (e) {}
+  const ok = writeSlot(slot, state);
+  if (ok) { saveWarned = false; if (show) UI.toast(t('saved')); }
+  else if (show || !saveWarned) { saveWarned = true; UI.toast(t('saveFail'), 3500); }
 }
-function load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
+function loadSlot(i) {
+  const r = readSlot(i, SPECIES, freshState());
+  if (!r.state) { UI.toast(t(r.corrupt ? 'slotDamaged' : 'slotEmpty'), 3000); return false; }
+  slot = i; state = r.state;
+  if (r.source === 'backup') setTimeout(() => UI.toast(t('saveBackup'), 4000), 1500);
+  else if (r.fixed) setTimeout(() => UI.toast(t('saveFixed'), 3500), 1500);
+  return true;
+}
 
 // ---------- entities ----------
 const player = { obj: null, pos: V(PLACES.start.x, 0, PLACES.start.z), yaw: 0, speed: 0 };
@@ -2167,19 +2179,49 @@ function renderQuests() {
 function showScreen(id) { ['title', 'creator', 'starter', 'menu'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
 
 function setupTitle() {
-  $('btn-continue').disabled = !hasSave();
-  let sure = 0;
-  $('btn-new').onclick = () => { SFX.start();
-    if (hasSave() && Date.now() - sure > 5000) { sure = Date.now(); $('btn-new').textContent = t('newGameSure'); setTimeout(applyDom, 5000); return; }
-    state = freshState(); openCreator(); };
-  $('btn-continue').onclick = () => { SFX.start(); const s = load(); if (!s) return; state = Object.assign(freshState(), s); startPlay(); };
+  $('btn-continue').disabled = $('btn-load').disabled = !hasSave();
+  $('btn-new').onclick = () => { SFX.start(); openSlots('new'); };
+  $('btn-load').onclick = () => { SFX.start(); openSlots('load'); };
+  $('btn-continue').onclick = () => { SFX.start(); const i = latestSlot(SPECIES, freshState()); if (i && loadSlot(i)) startPlay(); };
+  $('slot-back').onclick = closeSlots;
   document.querySelectorAll('button.lang').forEach(b => (b.onclick = () => { setLang(b.dataset.lang); refreshTexts(); }));
 }
+// Save slot list on the title screen. mode 'new': pick where a new game is saved; 'load': load or delete.
+let slotMode = null, slotSure = null;
+function openSlots(mode) { slotMode = mode; slotSure = null; $('title').classList.add('slots-open'); renderSlots(); }
+function closeSlots() { slotMode = null; $('title').classList.remove('slots-open'); $('btn-continue').disabled = $('btn-load').disabled = !hasSave(); }
+function renderSlots() {
+  $('slot-title').textContent = t(slotMode === 'new' ? 'slotPickNew' : 'loadGame');
+  const loc = getLang() === 'fr' ? 'fr-FR' : 'en-GB', rows = [];
+  for (let i = 1; i <= SLOTS; i++) {
+    const s = slotInfo(i, SPECIES, freshState()), used = !s.empty;
+    let info = s.empty ? t('slotEmpty') : s.corrupt ? t('slotDamaged')
+      : `<b>${esc(s.name)}</b> · ${kinName({ species: s.species, stage: 0 })} ${t('slotLv', { n: s.level })} · ${t('slotKin', { n: s.party })}<br><small>${new Date(s.savedAt).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' })}</small>`;
+    let btns = '';
+    if (slotMode === 'new') btns = `<button data-act="use" data-i="${i}">${slotSure === 'use' + i ? t('slotOverwrite') : t('slotUse')}</button>`;
+    else {
+      if (s.name) btns += `<button data-act="load" data-i="${i}">${t('slotLoad')}</button>`;
+      if (used) btns += `<button data-act="del" data-i="${i}" class="danger">${slotSure === 'del' + i ? t('slotDeleteSure') : t('slotDelete')}</button>`;
+    }
+    rows.push(`<div class="slot-row"><div class="slot-n">${t('slotN', { n: i })}</div><div class="slot-info">${info}</div><div class="slot-btns">${btns}</div></div>`);
+  }
+  $('slot-rows').innerHTML = rows.join('');
+  $('slot-rows').querySelectorAll('button').forEach(b => (b.onclick = () => slotAction(b.dataset.act, +b.dataset.i)));
+}
+function slotAction(act, i) {
+  const used = !slotInfo(i, SPECIES, freshState()).empty;
+  if (act === 'load') { if (loadSlot(i)) { closeSlots(); startPlay(); } return; }
+  if ((act === 'del' || (act === 'use' && used)) && slotSure !== act + i) { slotSure = act + i; renderSlots(); return; } // tap twice to erase
+  if (act === 'del') { deleteSlot(i); slotSure = null; if (!hasSave()) return closeSlots(); renderSlots(); return; }
+  if (act === 'use') { slot = i; state = freshState(); closeSlots(); openCreator(); }
+}
+const esc = x => String(x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function refreshTexts() {
   applyDom();
   if (phase === 'play' || phase === 'menu') { updateObjective(); UI.renderMoves(comp ? comp.kin : null); UI.renderParty(state); }
   if (phase === 'creator') buildCreatorOptions();
   if (phase === 'menu') renderMenu();
+  if (slotMode) renderSlots();
 }
 
 function buildCreatorOptions() {
@@ -2710,4 +2752,4 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
