@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.33.0 (2026-12-23)
+
+- Controller support: play with a standard controller (Xbox or PlayStation layout). Menus show a yellow focus ring you move with the D-pad. The full button list is in Settings > Controls.
+
 ## 0.32.0 (2026-12-23)
 
 - If the game cannot start, a clear message with a Reload button appears instead of an endless loading screen.

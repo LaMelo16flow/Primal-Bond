@@ -423,3 +423,12 @@ First playable build.
 - Test `tests/browser/failsafe.py`
 
 **Checked**: missing rigged model (game plays with the fallback), 3D context lost (screen shown, slot saved), missing script (screen shown, Reload works); random-input test ERRORS 0
+
+## v0.33 — 2026-12-23: controller support
+
+- `js/gamepad.js`, polled each frame from `main.js`. Play: left stick moves (fully pushed or L3 runs), right stick turns the camera, buttons send their keyboard keys (A Enter, B dodge, X Y LB RB moves 1-4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad H G B J)
+- Screens with buttons: yellow focus ring, D-pad or stick picks the nearest button in that direction, A presses, left and right move sliders, B presses Back or Close, Start sends Escape; a new screen starts on its first button
+- Settings > Controls lists the controller buttons (English and French)
+- Test `tests/browser/pad.py` with a simulated controller
+
+**Checked**: menus, walking, camera, buttons, pause menu open and close with the simulated controller; random-input test ERRORS 0; 493 texts in both languages

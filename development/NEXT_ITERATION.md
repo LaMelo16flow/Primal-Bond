@@ -1,11 +1,12 @@
 # Next iteration
 
-**Iteration 4 — Stage 1: controller support**
+**Iteration 5 — Stage 1: split `main.js`, first module**
 
-- Read a gamepad with the browser Gamepad API: left stick moves, right stick turns the camera, face buttons for moves 1-4, shoulders for dodge and Tether Strike, Start for the menu. Works next to keyboard and touch; menus can be navigated with the D-pad.
-- Acceptance: a simulated gamepad in the browser test moves the hero, turns the camera, uses a move and opens the menu; keyboard and touch still work; `monkey.py` ERRORS 0; controls listed in Settings > Controls in English and French.
+- Move the arena and rival code (`buildArena`, `arenaNext`, `RIVAL`, `rivalNext`, brackets) out of `js/main.js` into `js/arena.js`, passing what it needs through one `init` call. No behaviour change.
+- Acceptance: `bot3.py` arena cup still won, `monkey.py` ERRORS 0, `main.js` shorter by the moved lines.
+- Then the same for races, fishing and cooking, one per iteration.
 
-After that (Stage 1 remaining): move the feature code (arena, races, fishing, cooking) out of `main.js` into its own file, one feature at a time, with tests after each move.
+Stage 1 pass check after the split: stable start (failsafe), saves (save_test, slots), input (pad, ui1), asset loading (failsafe), scene changes (monkey).
 
 Questions waiting for the owner (do not build before an answer):
 - Stonecrown Highlands and Mirrormere are not in the Story Bible. Keep them as side lands, or turn one into the Shrieking Peaks?
