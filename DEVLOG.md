@@ -375,3 +375,7 @@ First playable build.
 ## v0.28.1 (2026-12-22)
 - Studio intro auto-starts (setTimeout go), tapstart text removed; SFX.start on first pointer/key; Electron autoplayPolicy no-user-gesture-required.
 - voice.js voiceOn() returns false; read-aloud toggle removed from settings.
+
+## v0.28.2 (2026-12-22)
+- i18n rivalNext; cave entry toast when engaged; input 'moveTap' pressed action stands up from benches; ride seat eases up from the ground.
+- New test bots: bot.py, bot3.py (arena), bot4.py (cave).

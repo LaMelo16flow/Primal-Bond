@@ -926,7 +926,7 @@ function toggleRide() {
   if (riding) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; holdW = 0; player.obj.userData.rideHold = null; if (comp && comp.obj) comp.obj.userData.rideHold = null; UI.toast(t('rideOff'), 1200); return; }
   if (engaged) return UI.toast(t('rideFight'), 1600);
   if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
-  riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = 0; player.rideT = 0; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
+  riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = player.obj.position.y || 0.001; player.rideT = 0;   // the seat eases up from the ground: a small hop on SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);
 }
 const _ray = new THREE.Raycaster();
 // how each creature carries you: tall two-legged Kin on their shoulders, four-legged ones on the back, serpents behind the head, winged ones in the air
@@ -2366,7 +2366,7 @@ function updatePlayer(dt) {
   const sp = (mv.run ? 8.5 : 4.8) * (riding ? 1.75 : 1) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
   if (player.sitOn) {   // sitting: any move stands you up
     const S = player.sitOn;
-    if (dir.lengthSq() > 0.01 || engaged) { S.st.who = null; player.sitOn = null; player.obj.userData.pose = null; player.pos.x += Math.sin(S.b.yaw) * 0.7; player.pos.z += Math.cos(S.b.yaw) * 0.7; }
+    if (dir.lengthSq() > 0.01 || engaged || input.pressed.has('moveTap')) { S.st.who = null; player.sitOn = null; player.obj.userData.pose = null; player.pos.x += Math.sin(S.b.yaw) * 0.7; player.pos.z += Math.cos(S.b.yaw) * 0.7; }
     else { player.pos.set(S.st.x, 0, S.st.z); player.yaw = S.b.yaw; player.speed = 0; place(player, dt); player.obj.userData.anim(dt, 0); return; }
   }
   // the hero speeds up and slows down over a moment instead of starting and stopping dead
@@ -2468,7 +2468,7 @@ function handleActions() {
       if (it.type === 'pick') { usePick(it.o); interactCd = 0.6; }
       else if (it.type === 'race') { startRace(it.r); interactCd = 1; }
       else if (it.type === 'sit') { player.sitOn = it; it.st.who = 'hero'; player.obj.userData.pose = 'sit'; player.vel && player.vel.set(0, 0, 0); interactCd = 0.6; }
-      else if (it.type === 'cave') { if (!engaged) enterCave(it.D); interactCd = 1; }
+      else if (it.type === 'cave') { if (!engaged) enterCave(it.D); else UI.toast(t('rideFight'), 1500); interactCd = 1; }
       else if (it.type === 'caveOut') { if (!wilds.some(w => String(w.trainer).startsWith('dgn:') && w.state !== 'flee')) leaveCave(); else UI.toast(t('caveBlocked'), 1800); interactCd = 1; }
       else if (it.type === 'caveChest') { openCaveChest(it.D); interactCd = 1; }
       else if (it.type === 'brazier') { lightBrazier(it.D, it.f); interactCd = 0.6; }

@@ -35,6 +35,7 @@ export function initInput(canvas) {
     if (captureKey) { e.preventDefault(); const f = captureKey; captureKey = null; f(e.code); return; }
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     if (!input.keys.has(e.code) && ACTIONS[e.code]) input.pressed.add(ACTIONS[e.code]);
+    if (!input.keys.has(e.code) && [BINDS.up, BINDS.down, BINDS.left, BINDS.right, 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) input.pressed.add('moveTap');   // even a quick tap counts (e.g. to stand up)
     input.keys.add(e.code);
     if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   });
