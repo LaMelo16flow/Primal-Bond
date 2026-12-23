@@ -1,10 +1,10 @@
 # Status
 
-Read this first. Last updated: 2026-12-21.
+Read this first. Last updated: 2026-12-22.
 
 ## Now
 
-- Version 0.28 (2026-12-22) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.28.3 (2026-12-22) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
@@ -92,3 +92,4 @@ Read this first. Last updated: 2026-12-21.
 - 2026-12-22: v0.28 — animation pass from the trailer review: heroes stand upright (new Tripo 'standing_relax' idle) and look around when idle a while ('look_around'); idle, walk and run now blend by speed with matched step speed (no snapping, less foot sliding); actions (cast, hurt, throw) take the body briefly and blend out instead of holding a hunched pose; the partner keeps a step of space from the hero; Kin attacks gather (crouch and pull back), then lunge in, slam for area moves or fall back after shots, and hit Kin are knocked back; knocked-out Kin stay down. Sitting is now built from the rig: hips and knees bend, the body lowers onto the seat, hands rest on the thighs, and it breathes and looks around; riding uses the same seated legs astride. Villager models still use the old idle (only the 6 hero looks were remade). Next: Melo's check of the new animations.
 - 2026-12-22: v0.28.1 — studio logo plays by itself (no 'click to start'); browsers turn sound on at the first touch or key, the desktop app plays it straight away; read-aloud voice removed (and its setting).
 - 2026-12-22: v0.28.2 — polish from bot play-tests (arena cup, cave with puzzle, guardian and chest, bench, ride into fight, fishing, faint in cave, race, items, menus all pass): missing 'Kael sends out his next Kin' text added (EN/FR); pressing E at a cave mouth during a fight now says why nothing happens; a quick tap of a move key stands you up from a bench; the hero hops smoothly onto the mount.
+- 2026-12-22: v0.28.3 — tester pass, code-only fixes: phone item buttons work (heal, ride, burst were impossible to tap), Kin Dex crash, cave and arena knock-outs, race timer, New Game confirmation, no-3D message, sky hole, ghost shadows, boss camera, night and Ashveil light, phone layout (full list in DEVLOG). Checked: Ch.1 opening, both bosses' endings, caves, arena, race, phone upright and sideways, 44 s random input: no errors. Not checked: real phone, Medium and higher graphics. Next: upload the new PrimalBond-web.zip to itch.io and correct the 'No generative AI' answer there; four-legged Kin need attack/idle clips and villagers the new idle (Tripo credits, ask first); first fight can be won in 2 s by pressing moves fast (balance, ask).

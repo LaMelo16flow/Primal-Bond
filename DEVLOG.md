@@ -379,3 +379,11 @@ First playable build.
 ## v0.28.2 (2026-12-22)
 - i18n rivalNext; cave entry toast when engaged; input 'moveTap' pressed action stands up from benches; ride seat eases up from the ground.
 - New test bots: bot.py, bot3.py (arena), bot4.py (cave).
+
+## v0.28.3 (2026-12-22): tester fixes
+- Phones: item buttons (berry, potion, ore, fish, treat, ride, burst) now take taps (`#hud` let every tap through); all stay on screen upright and sideways; prompt, tether bar and enemy bar no longer sit under other buttons
+- Kin Dex opens again (`AWAKEN_NAMES` was not imported); New Game asks before erasing a save
+- Fainting in a cave really takes you out; arena and Kael fights end when you are knocked out (`dropRuns`); late hits after your Kin faints no longer raise errors; the Chain soldier can't spawn a second Kin; wild heals never lower health
+- Race timer shows; right message when you are knocked out; missing Kael text; potions and fish are not used at full health; two actions can't share a key
+- Loading text shows above the studio intro; a message instead of a black screen when 3D is missing or the start fails
+- Visuals: sky centred on the camera (no blue hole), no shadows without a body, elites keep their size, boss camera looks higher and further, partner stands beside the hero, brighter night and Ashveil, attack bar stays centred, band behind messages

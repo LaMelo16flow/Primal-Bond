@@ -96,7 +96,7 @@ export function renderParty(state) {
   const p = state.party[state.active];
   let ei = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active);
   el.innerHTML = (p ? card(p, 'partner') : '') + (ei >= 0 ? card(state.party[ei], 'echo') : '') +
-    `<div class="pmem" style="width:auto">◆ ${t('shards')}: ${state.shards || 0}</div>`;
+    `<div class="pmem" style="width:fit-content">◆ ${t('shards')}: ${state.shards || 0}</div>`;
 }
 export function setEchoCd(frac) { const e = $('echo-cd'); if (e) e.style.width = (1 - frac) * 100 + '%'; }
 // a picture for each Lineage and each kind of move, so moves can be told apart without reading
@@ -193,9 +193,9 @@ export function flash(color, strength = 0.5) {
 
 // first fight: the attack buttons glow and a hand points at them for a few seconds
 export function showMoveHint() {
-  const m = $('moves'), tb = document.getElementById('tbuttons'); [m, tb].forEach(e => e && e.classList.add('hint'));
+  const m = $('moves'), tb = document.getElementById('tbuttons'); [m, tb].forEach(e => e && e.classList.add('glow'));
   const h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand', '#ffd24a', '56px'); document.body.appendChild(h);
-  setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('hint')); h.remove(); }, 6000);
+  setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('glow')); h.remove(); }, 6000);
 }
 
 // the hero's own health bar (under the party)

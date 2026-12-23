@@ -580,6 +580,7 @@ export function buildWorld(scene) {
     },
     // the sky dome must sit inside the camera's view distance (on Minimum it is short), or it disappears
     get sun() { return sun; }, get hemi() { return hemi; },
+    setSkyCenter(p) { sky.position.copy(p); },   // around the camera, so no side of it is ever cut off
     setSkyRadius(r) { sky.scale.setScalar(Math.min(1, r / 300)); },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },
@@ -587,7 +588,7 @@ export function buildWorld(scene) {
     // hour: 0..24. Drives the sun, sky colours, light, stars, glowing windows, fireflies and rain.
     update(dt, t, focus, hour = 16) {
       updaters.forEach(u => u(dt, t));
-      sky.position.set(focus.x, 0, focus.z); skyMat.uniforms.time.value = t;
+      skyMat.uniforms.time.value = t;
       const ang = (hour - 6) / 12 * Math.PI, sy = Math.sin(ang);                        // sun height: 0 at 6h/18h, 1 at noon
       const sunDir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(-0.4, sy), 0.45).normalize();
       const night = 1 - smooth(-0.18, 0.12, sy), dusk = smooth(0.45, 0.05, Math.abs(sy)) * (1 - night * 0.6);
@@ -608,9 +609,9 @@ export function buildWorld(scene) {
       const far = f.far * (1 - rain * 0.35); scene.fog.near += (f.near * (1 - rain * 0.4) - scene.fog.near) * k; scene.fog.far += (far - scene.fog.far) * k;
       // lights: warm sun by day, orange at dusk, pale blue moonlight at night
       sunCol.set('#ffe6c8').lerp(new THREE.Color('#ff9a50'), dusk).lerp(new THREE.Color('#8aa0d8'), night);
-      sun.color.copy(sunCol); sun.intensity = (2.6 * (1 - night) + 0.38 * night) * (1 - rain * 0.55);
-      hemi.intensity = (1.05 - night * 0.72) * (1 - rain * 0.2);
-      hemi.color.set('#ffe8d0').lerp(new THREE.Color('#5a6aa8'), night);
+      sun.color.copy(sunCol); sun.intensity = (2.6 * (1 - night) + 0.62 * night) * (1 - rain * 0.55);
+      hemi.intensity = (1.05 - night * 0.5 + (inAv ? 0.6 : 0)) * (1 - rain * 0.2);   // night and the Ashveil stay readable
+      hemi.color.set('#ffe8d0').lerp(new THREE.Color('#7088cc'), night); if (inAv) hemi.color.lerp(new THREE.Color('#ffa070'), 0.4);
       const lightDir = night > 0.5 ? sunDir.clone().multiply(new THREE.Vector3(-1, -1, 1)) : sunDir;   // the moon casts the shadows at night
       sun.position.set(focus.x + lightDir.x * 60, Math.max(8, lightDir.y * 60), focus.z + lightDir.z * 60);
       sun.target.position.set(focus.x, 0, focus.z);

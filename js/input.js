@@ -22,7 +22,8 @@ function rebuild() {
   if (BINDS.menu !== 'Escape') ACTIONS.Escape = 'menu';
 }
 rebuild();
-export function setBind(action, code) { BINDS[action] = code; try { localStorage.setItem('pb_binds', JSON.stringify(BINDS)); } catch (e) {} rebuild(); }
+export function setBind(action, code) { for (const a in BINDS) if (a !== action && BINDS[a] === code) BINDS[a] = BINDS[action];   // two actions never share a key: they swap
+  BINDS[action] = code; try { localStorage.setItem('pb_binds', JSON.stringify(BINDS)); } catch (e) {} rebuild(); }
 export function resetBinds() { Object.assign(BINDS, DEFAULT_BINDS); try { localStorage.removeItem('pb_binds'); } catch (e) {} rebuild(); }
 export let captureKey = null;   // set by the settings screen while waiting for a key
 export function setCapture(fn) { captureKey = fn; }
