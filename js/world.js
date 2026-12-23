@@ -185,7 +185,14 @@ function buildRoads(scene) {
   }
 }
 export const PADS = [], DECKS = [];   // DECKS: walkable dock tops over water
-function addDeck(o) { const sh = propShape(o); DECKS.push({ x: o.position.x + sh.cx * Math.cos(sh.rot) + sh.cz * Math.sin(sh.rot), z: o.position.z - sh.cx * Math.sin(sh.rot) + sh.cz * Math.cos(sh.rot), rot: sh.rot, hx: sh.sx / 2 - 0.15, hz: sh.sz / 2 - 0.15, y: Math.max(sh.top - 0.35, WATER_Y + 0.35) }); }   // flat floors for cave rooms, far from the map
+function addDeck(o) {   // the walkable top of a dock: measured by rays on its planks (median, so posts and rails don't count)
+  const sh = propShape(o), c = Math.cos(sh.rot), sn = Math.sin(sh.rot), cx = o.position.x + sh.cx * c + sh.cz * sn, cz = o.position.z - sh.cx * sn + sh.cz * c, hx = sh.sx / 2 - 0.15, hz = sh.sz / 2 - 0.15;
+  o.updateMatrixWorld(true); const ray = new THREE.Raycaster(), ys = [];
+  for (let i = -3; i <= 3; i++) for (let j = -1; j <= 1; j++) { const lx = i / 3 * hx * 0.9, lz = j * hz * 0.5; ray.set(new THREE.Vector3(cx + lx * c + lz * sn, sh.top + 2, cz - lx * sn + lz * c), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(o, true)[0]; if (h) ys.push(h.point.y); }
+  ys.sort((a, b) => a - b); let y = ys.length ? ys[Math.floor(ys.length / 2)] : sh.top - 0.35;
+  const minY = WATER_Y + 0.4; if (y < minY) { o.position.y += minY - y; y = minY; }   // a pier sunk under the water is raised to stand above it
+  DECKS.push({ x: cx, z: cz, rot: sh.rot, hx, hz, y, obj: o });
+}
 export function height(x, z) {
   for (const p of PADS) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return p.fn ? p.fn(x - p.x, z - p.z) : p.y;
   for (const d of DECKS) { const dx = x - d.x, dz = z - d.z, c = Math.cos(d.rot), s = Math.sin(d.rot), lx = dx * c - dz * s, lz = dx * s + dz * c; if (Math.abs(lx) < d.hx && Math.abs(lz) < d.hz) return d.y; }

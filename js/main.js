@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PADS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
+import { PADS, DECKS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
@@ -162,14 +162,16 @@ const TOWN_ROUTE = [{ x: -10, z: -5 }, { x: -3, z: 3 }, { x: 10, z: -6 }, { x: 1
   addNpc(id, { tid, gender: tid.startsWith('girl') ? 'girl' : 'boy', skin: SKINS[k % SKINS.length], outfit: '#8a6a4a' }, TOWN_ROUTE[k], 0);
   const n = npcs[npcs.length - 1]; n.route = k; n.stroll = false; n.walker = true;
 });
+const fxUpd = [];   // small per-frame animations of set pieces (flags, flames, gates, steam)
 // ---------- benches: real seats for the hero and the villagers (no more sitting on air) ----------
 const BENCHES = [];
 function addBench(x, z, yaw, log = false) {
   const g = new THREE.Group(), wood = new THREE.MeshToonMaterial({ color: log ? '#6a4a30' : '#9a6a3a' }), dark = new THREE.MeshToonMaterial({ color: '#5a3c24' });
   if (log) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 1.8, 10), wood); l.rotation.z = Math.PI / 2; l.position.y = 0.26; g.add(l);
     const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.36), dark); top.position.y = 0.48; g.add(top); }
-  else { const seat = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.5), wood); seat.position.y = 0.46; g.add(seat);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, 0.08), wood); back.position.set(0, 0.8, -0.24); back.rotation.x = -0.12; g.add(back);
+  else { for (let k = 0; k < 4; k++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.11), wood); sl.position.set(0, 0.47, -0.18 + k * 0.125); g.add(sl); }   // slatted seat
+    for (let k = 0; k < 3; k++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.1, 0.05), wood); sl.position.set(0, 0.64 + k * 0.14, -0.26 - k * 0.02); sl.rotation.x = -0.14; g.add(sl); }
+    for (const sx of [-0.9, 0.9]) { const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.5), dark); arm.position.set(sx, 0.68, 0); g.add(arm); const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.06), dark); post.position.set(sx, 0.57, 0.18); g.add(post); }
     for (const sx of [-0.75, 0.75]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.42, 0.44), dark); leg.position.set(sx, 0.21, 0); g.add(leg); } }
   g.position.set(x, height(x, z), z); g.rotation.y = yaw; scene.add(g);
   const fx = Math.sin(yaw), fz = Math.cos(yaw), b = { x, z, yaw, seats: [-0.42, 0.42].map(o => ({ x: x + Math.cos(yaw) * o, z: z - Math.sin(yaw) * o, who: null })) };
@@ -178,7 +180,15 @@ function addBench(x, z, yaw, log = false) {
 }
 const faceTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 [[3.8, 1.6], [-3.8, 1.6], [1.4, 4.4]].forEach(([x, z]) => addBench(x, z, faceTo(x, z, 0, 0)));
-for (const c of CAMPS) { const x = c.x + 2.6, z = c.z - 1.6; addBench(x, z, faceTo(x, z, c.x, c.z), true); }
+for (const c of CAMPS) { const x = c.x + 2.6, z = c.z - 1.6; addBench(x, z, faceTo(x, z, c.x, c.z), true);
+  // a cooking pot hanging over the fire from a tripod of sticks, with a little steam
+  const g = new THREE.Group(), stickM = new THREE.MeshToonMaterial({ color: '#5a3c24' }), y0 = height(c.x, c.z);
+  for (let k = 0; k < 3; k++) { const a = k * 2.09, st = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.9, 5), stickM); st.position.set(Math.cos(a) * 0.45, 0.85, Math.sin(a) * 0.45); st.lookAt(0, 3, 0); st.rotateX(Math.PI / 2); g.add(st); }
+  const pot = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), new THREE.MeshToonMaterial({ color: '#2e2a2a', side: THREE.DoubleSide })); pot.position.y = 0.95; g.add(pot);
+  const soup = new THREE.Mesh(new THREE.CircleGeometry(0.28, 12), new THREE.MeshToonMaterial({ color: '#c8742a' })); soup.rotation.x = -Math.PI / 2; soup.position.y = 1.08; g.add(soup);
+  const steam = [0, 1, 2].map(k => { const p = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false })); g.add(p); return p; });
+  fxUpd.push(t => steam.forEach((p, k) => { const u = (t * 0.5 + k / 3) % 1; p.position.set(Math.sin(t + k) * 0.1, 1.2 + u * 1.2, 0); p.scale.setScalar(0.6 + u * 1.4); p.material.opacity = 0.35 * (1 - u); }));
+  g.position.set(c.x, y0, c.z); g.scale.setScalar(1.7); scene.add(g); }
 // villagers who sit and chat on the benches
 [['folksit1', 'boy3', 0, 0], ['folksit2', 'girl1', 1, 1], ['folksit3', 'girl2', 3, 0]].forEach(([id, tid, bi, si], k) => {
   const b = BENCHES[bi], st = b.seats[si];
@@ -369,22 +379,45 @@ function usePick(o) {
 // ---------- fishing at the docks: wait for the bite, then press E fast ----------
 const FISH_SPOTS = [{ x: 12, z: 45 }, { x: 280, z: -374 }];
 let fishing = null;
+let rod = null;
+function fishGear(on) {   // a rod in the hero's hand, a line and a floating bobber
+  if (!rod) {
+    const g = new THREE.Group(), stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.035, 1.7, 6), new THREE.MeshToonMaterial({ color: '#7a5232' }));
+    stick.position.y = 0.85; g.add(stick); g.rotation.x = 0.9;
+    const bob = new THREE.Group(), top = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshToonMaterial({ color: '#e23a2a' })), bot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshToonMaterial({ color: '#ffffff' }));
+    bob.add(top, bot);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(0, 0, 0)]), new THREE.LineBasicMaterial({ color: '#e8e8e8' }));
+    rod = { g, bob, line, tip: V(0, 0, 0) }; scene.add(bob, line);
+  }
+  const hand = player.obj.getObjectByName('R_Hand');
+  if (on) { (hand || player.obj).add(rod.g); rod.g.position.set(0, 0, 0); rod.g.scale.setScalar(hand ? 1 / Math.max(0.01, hand.getWorldScale(V(0, 0, 0)).x) : 1); }
+  else if (rod.g.parent) rod.g.parent.remove(rod.g);
+  rod.bob.visible = rod.line.visible = on;
+}
 async function startFishing(sp) {
-  if (fishing) return; fishing = { sp, biteAt: elapsed + rand(1.6, 4.5), done: false };
+  if (fishing) return;
+  fishGear(true); fishing = { sp, biteAt: elapsed + rand(1.6, 4.5), done: false };
   player.yaw = Math.atan2(sp.x - player.pos.x, sp.z - player.pos.z) || player.yaw; heroAct('pitch_baseball', 1.1);
   UI.toast(t('fishCast'), 1400); SFX.play('tap');
 }
 function updateFishing() {
   if (!fishing) return;
   const f = fishing;
-  if (player.speed > 0.5 || engaged) { fishing = null; return UI.toast(t('fishLost'), 1200); }
+  if (player.speed > 0.5 || engaged || Math.hypot(f.sp.x - player.pos.x, f.sp.z - player.pos.z) > 4 || phase !== 'play') { fishing = null; fishGear(false); return UI.toast(t('fishLost'), 1200); }
+  // the bobber floats out in front, bobbing; on a bite it is pulled under
+  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw), bx = player.pos.x + fx * 4.5, bz = player.pos.z + fz * 4.5, wy = WATER_Y + 0.02;
+  const dip = f.bit ? -0.14 + Math.sin(elapsed * 30) * 0.04 : Math.sin(elapsed * 2.4) * 0.03;
+  rod.bob.position.set(bx, wy + dip, bz);
+  rod.g.updateMatrixWorld(true); rod.tip.set(0, 1.7, 0); rod.g.localToWorld(rod.tip);
+  const lp = rod.line.geometry.attributes.position; lp.setXYZ(0, rod.tip.x, rod.tip.y, rod.tip.z); lp.setXYZ(1, bx, wy + dip + 0.05, bz); lp.needsUpdate = true;
+  if (f.bit && Math.random() < 0.3) ringFx(V(bx, 0, bz), 0.6, '#ffffff', 0.3);
   if (!f.bit && elapsed >= f.biteAt) { f.bit = true; f.until = elapsed + 0.75; SFX.play('warn'); const [x, y] = screenPos(player.pos, 2.2); UI.floatText(x, y, '!', true, '#ffd24a'); speak('!', 'narrator'); }
-  if (f.bit && elapsed > f.until) { fishing = null; UI.toast(t('fishLost'), 1400); }
+  if (f.bit && elapsed > f.until) { fishing = null; fishGear(false); UI.toast(t('fishLost'), 1400); }
 }
 function reelIn() {
   if (!fishing) return false;
-  if (!fishing.bit) { fishing = null; UI.toast(t('fishEarly'), 1400); return true; }
-  fishing = null; const rare = Math.random() < 0.15; if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.6);
+  if (!fishing.bit) { fishing = null; fishGear(false); UI.toast(t('fishEarly'), 1400); return true; }
+  const bp = rod.bob.position.clone(); burstFx(bp, '#7ad0ff', 12, 0.1); fishing = null; fishGear(false); const rare = Math.random() < 0.15; if (player.obj.userData.gesture) player.obj.userData.gesture('cheer', 1.6);
   addItem('fish', 1); if (rare) { addShards(2); UI.toast(t('fishRare'), 2200); } feat('pick'); return true;
 }
 // ---------- cooking at camp fires ----------
@@ -402,8 +435,59 @@ const RACES = [
   { id: 'r2', start: { x: 70, z: -398 }, time: 40, pts: [[110, -404], [150, -394], [190, -406], [230, -398]] },
 ];
 let race = null;
+setTimeout(() => { for (const r of RACES) { const g = raceGate(r.start.x, height(r.start.x, r.start.z) + 2.3, r.start.z, 0); g.userData.core.material.color.set('#6fd0ff'); g.userData.halo.material.color.set('#9fe4ff'); scene.add(g); fxUpd.push(t => { g.userData.halo.material.opacity = race ? 0.05 : 0.2 + Math.sin(t * 3) * 0.08; g.rotation.y = Math.sin(t * 0.6) * 0.3; }); } }, 0);   // blue gates mark where races start
 // ---------- the village arena: win three battles in a row; the cup resets every week ----------
-const ARENA = { x: -14, z: -16 };
+const ARENA_C = { x: -10, z: -19 }, ARENA_R = 7.5;   // the ring the cup battles are fought in
+const ARENA_DIR = Math.atan2(0 - ARENA_C.x, 0 - ARENA_C.z);   // its gate faces the village
+const ARENA = { x: ARENA_C.x + Math.sin(ARENA_DIR) * (ARENA_R + 2.6), z: ARENA_C.z + Math.cos(ARENA_DIR) * (ARENA_R + 2.6) };   // Tobin waits at the gate
+function buildArena() {
+  const C = ARENA_C, R = ARENA_R, g = new THREE.Group(), stone = new THREE.MeshToonMaterial({ color: '#a39c8e' }), stoneD = new THREE.MeshToonMaterial({ color: '#7d766a' });
+  const gold = new THREE.MeshToonMaterial({ color: '#e8b64a' }), red = new THREE.MeshToonMaterial({ color: '#b8322e', side: THREE.DoubleSide }), wood = new THREE.MeshToonMaterial({ color: '#8a5a32' });
+  const H = (x, z) => height(C.x + x, C.z + z);
+  // sand floor that follows the ground, with a painted ring and the cup emblem
+  const fg = new THREE.RingGeometry(0.01, R, 56, 8); fg.rotateX(-Math.PI / 2); const fp = fg.attributes.position;
+  for (let i = 0; i < fp.count; i++) fp.setY(i, H(fp.getX(i), fp.getZ(i)) + 0.04);
+  fg.computeVertexNormals(); g.add(new THREE.Mesh(fg, new THREE.MeshToonMaterial({ color: '#dcbf86' })));
+  const flat = (geo, mat, y = 0.07) => { geo.rotateX(-Math.PI / 2); const m = new THREE.Mesh(geo, mat); m.position.y = H(0, 0) + y; g.add(m); return m; };
+  flat(new THREE.RingGeometry(R * 0.72, R * 0.76, 64), new THREE.MeshBasicMaterial({ color: '#fff4d8' }));
+  flat(new THREE.RingGeometry(R - 0.35, R - 0.1, 64), new THREE.MeshBasicMaterial({ color: '#c08a3a' }));
+  flat(new THREE.CircleGeometry(1.5, 6), new THREE.MeshBasicMaterial({ color: '#b8322e' }), 0.08).rotation.z = Math.PI / 6;
+  flat(new THREE.RingGeometry(1.6, 1.8, 6), new THREE.MeshBasicMaterial({ color: '#e8b64a' }), 0.09);
+  // a low stone wall with a gate toward the village and a back door
+  for (let i = 0; i < 40; i++) {
+    const a = i / 40 * Math.PI * 2, rel = Math.atan2(Math.sin(a - ARENA_DIR), Math.cos(a - ARENA_DIR));
+    if (Math.abs(rel) < 0.28 || Math.abs(Math.abs(rel) - Math.PI) < 0.2) continue;
+    const x = Math.sin(a) * (R + 0.5), z = Math.cos(a) * (R + 0.5), h = 0.85 + (i % 3) * 0.08;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(1.25, h, 0.55), i % 4 ? stone : stoneD); b.position.set(x, H(x, z) + h / 2 - 0.05, z); b.rotation.y = a; g.add(b);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.65), stoneD); cap.position.set(x, H(x, z) + h, z); cap.rotation.y = a; g.add(cap);
+    world.colliders.push({ x: C.x + x, z: C.z + z, r: 0.62 });
+  }
+  // gate pillars with burning braziers, and banners around the ring
+  for (const sd of [-1, 1]) {
+    const a = ARENA_DIR + sd * 0.33, x = Math.sin(a) * (R + 0.6), z = Math.cos(a) * (R + 0.6);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 2.6, 10), stone); p.position.set(x, H(x, z) + 1.3, z); g.add(p);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.25, 0.3, 10), gold); bowl.position.set(x, H(x, z) + 2.75, z); g.add(bowl);
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 8), new THREE.MeshBasicMaterial({ color: '#ffb04a' })); fl.position.set(x, H(x, z) + 3.25, z); g.add(fl);
+    fxUpd.push(t => fl.scale.set(1 + Math.sin(t * 13 + sd) * 0.1, 1 + Math.sin(t * 9 + sd * 2) * 0.22, 1));
+    world.colliders.push({ x: C.x + x, z: C.z + z, r: 0.5 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = ARENA_DIR + Math.PI / 6 + i * Math.PI / 3, x = Math.sin(a) * (R + 1.5), z = Math.cos(a) * (R + 1.5);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 4.2, 6), wood); pole.position.set(x, H(x, z) + 2.1, z); g.add(pole);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), gold); top.position.set(x, H(x, z) + 4.25, z); g.add(top);
+    const fg2 = new THREE.PlaneGeometry(0.9, 1.4, 4, 1); fg2.translate(0.45, 0, 0);
+    const flag = new THREE.Mesh(fg2, i % 2 ? red : new THREE.MeshToonMaterial({ color: '#2f5aa8', side: THREE.DoubleSide })); flag.position.set(x, H(x, z) + 3.4, z); flag.rotation.y = a + Math.PI / 2; g.add(flag);
+    const fp2 = fg2.attributes.position, base = fp2.array.slice();
+    fxUpd.push(t => { for (let k = 0; k < fp2.count; k++) { const u = base[k * 3]; fp2.setZ(k, Math.sin(t * 4 + u * 4 + i) * 0.12 * u); } fp2.needsUpdate = true; });
+  }
+  // wooden stands for the crowd on the far side
+  for (let r = 0; r < 3; r++) for (let k = -2; k <= 2; k++) {
+    const a = ARENA_DIR + Math.PI + k * 0.2, rr = R + 2.2 + r * 0.9, x = Math.sin(a) * rr, z = Math.cos(a) * rr;
+    const st = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5 + r * 0.5, 0.85), wood); st.position.set(x, H(x, z) + (0.5 + r * 0.5) / 2, z); st.rotation.y = a; g.add(st);
+    if (r === 2) world.colliders.push({ x: C.x + Math.sin(a) * (R + 3.1), z: C.z + Math.cos(a) * (R + 3.1), r: 1.5 });
+  }
+  g.position.set(C.x, 0, C.z); scene.add(g);
+}
 const BRACKETS = [
   { id: 'bronze', lv: 8, kin: [['fawnroot', 8], ['thalossk', 9], ['kharnling', 10]] },
   { id: 'silver', lv: 13, kin: [['gloamkit', 13], ['mossgrim', 14], ['vaelynx', 15]] },
@@ -420,7 +504,8 @@ const RIVAL = [
 ];
 let rivalRun = null, rivalT = 0;
 setTimeout(() => {   // the arena master and Kael stand in the world as people you can see
-  addNpc('arena', { tid: 'boy2', gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: '#2a2a2a', outfit: '#a83a3a', cape: '#f2b632' }, ARENA, 0.4);
+  buildArena();
+  addNpc('arena', { tid: 'boy2', gender: 'boy', skin: SKINS[1], hair: 'short', hairColor: '#2a2a2a', outfit: '#a83a3a', cape: '#f2b632' }, ARENA, ARENA_DIR + Math.PI);
   for (const r of RIVAL) addNpc('rival_' + r.id, { tid: 'boy3', gender: 'boy', skin: SKINS[0], hair: 'spiky', hairColor: '#c8c8d8', outfit: '#2a2a3a', scarf: '#c43b3b' }, r, 3.1, () => (!r.flag || !!state.flags[r.flag]) && !(state.rival || {})[r.id]);
 }, 0);
 function rivalCheck() {
@@ -464,8 +549,8 @@ async function arenaTalk() {
 function arenaNext() {
   if (!arenaRun) return;
   const [sp, lv] = arenaRun.b.kin[arenaRun.i];
-  const w = spawnWild(sp, lv, ARENA.x + 4, ARENA.z - 3, { trainer: 'arena:' + arenaRun.i, story: true, aggroRange: 15, displayName: `${SPECIES[sp].name} (${t('arenaRound', { n: arenaRun.i + 1 })})` });
-  w.zone = { x: ARENA.x + 4, z: ARENA.z - 3, r: 7 }; engage(w); UI.toast(t('arenaRound', { n: arenaRun.i + 1 }) + ' / 3', 1800); SFX.play('warn');
+  const w = spawnWild(sp, lv, ARENA_C.x - Math.sin(ARENA_DIR) * 2.5, ARENA_C.z - Math.cos(ARENA_DIR) * 2.5, { trainer: 'arena:' + arenaRun.i, story: true, aggroRange: 15, displayName: `${SPECIES[sp].name} (${t('arenaRound', { n: arenaRun.i + 1 })})` });
+  w.zone = { x: ARENA_C.x, z: ARENA_C.z, r: ARENA_R - 1 }; if (flat(player.pos, ARENA_C) > ARENA_R) player.pos.set(ARENA_C.x + Math.sin(ARENA_DIR) * 3.5, 0, ARENA_C.z + Math.cos(ARENA_DIR) * 3.5); engage(w); UI.toast(t('arenaRound', { n: arenaRun.i + 1 }) + ' / 3', 1800); SFX.play('warn');
 }
 async function arenaYields(w) {
   ringFx(w.pos, 2, '#ffd36e', 0.6); removeWild(w); healAll();
@@ -478,17 +563,26 @@ async function arenaYields(w) {
   await UI.say(t('arenaMaster'), [t('arenaChamp', { cup: t('cup_' + b.id), name: state.name })]);
   addShards(n); addItem('potion', 2); addItem('ore', b.id === 'gold' ? 3 : 1); gainXP(60); SFX.play('quest'); save();
 }
-const ringGeo = new THREE.TorusGeometry(2.2, 0.18, 8, 24), ringMat = new THREE.MeshBasicMaterial({ color: '#ffd24a' });
+const ringGeo = new THREE.TorusGeometry(2.2, 0.16, 8, 32), ringMat = new THREE.MeshBasicMaterial({ color: '#ffd24a' });
+const glowGeo = new THREE.TorusGeometry(2.2, 0.42, 8, 32), discGeo = new THREE.CircleGeometry(2.05, 32);
+function raceGate(x, y, z, yaw) {   // a glowing gate: bright core, soft halo, a shimmering face, and floating sparks
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw;
+  const core = new THREE.Mesh(ringGeo, ringMat.clone()), halo = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ color: '#ffe08a', transparent: true, opacity: 0.28, depthWrite: false }));
+  const face = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: '#fff2c0', transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+  g.add(core, halo, face); g.userData = { core, halo, face }; return g;
+}
 function startRace(r) {
   if (race) return;
   const onRoad = ([x, z]) => { const X = XROADS.find(R => (x - R.x0) * (x - R.x1) < 0 && Math.abs(z - R.cz) < 20); if (X) return [x, xroadCenter(X, x)]; const R = roadAt(z); return R ? [roadCenter(R, z), z] : [x, z]; };   // rings sit on the road you run along
-  const rings = r.pts.map(onRoad).map(([x, z]) => { const m = new THREE.Mesh(ringGeo, ringMat); m.position.set(x, height(x, z) + 2.3, z); scene.add(m); return m; });
+  const pts = r.pts.map(onRoad), all = [[r.start.x, r.start.z], ...pts];
+  const rings = pts.map(([x, z], i) => { const [px, pz] = all[i], m = raceGate(x, height(x, z) + 2.3, z, Math.atan2(x - px, z - pz)); scene.add(m); return m; });
   race = { r, i: 0, t: r.time, rings }; UI.toast(t('raceGo', { n: r.pts.length, s: r.time }), 2400); SFX.play('goal');
 }
 function updateRace(dt) {
   if (!race) return;
-  race.t -= dt; const m = race.rings[race.i]; m.rotation.y += dt * 2;
-  if (Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 2.6) { scene.remove(m); race.i++; SFX.play('shard');
+  race.t -= dt; const m = race.rings[race.i];
+  race.rings.forEach((g, k) => { const on = k === race.i, u = g.userData; u.core.material.color.set(on ? '#ffd24a' : '#9a8a60'); u.halo.material.opacity = on ? 0.25 + Math.sin(elapsed * 6) * 0.12 : 0.06; u.face.material.opacity = on ? 0.14 + Math.sin(elapsed * 4) * 0.06 : 0.02; g.scale.setScalar(on ? 1 + Math.sin(elapsed * 5) * 0.04 : 0.85); });
+  if (Math.hypot(m.position.x - player.pos.x, m.position.z - player.pos.z) < 2.6) { scene.remove(m); burstFx(m.position.clone(), '#ffd24a', 18, 0.12); ringFx(V(m.position.x, 0, m.position.z), 2.6, '#ffd24a', 0.4); race.i++; SFX.play('shard');
     if (race.i >= race.rings.length) { const best = (state.races || (state.races = {}))[race.r.id]; const left = Math.round(race.t);
       UI.toast(t('raceWin', { s: left }), 3000); SFX.play('quest'); addShards(best ? 1 : 3); addItem('berry', 2); state.races[race.r.id] = Math.max(best || 0, left); race = null; save(); return; } }
   if (race.t <= 0) { race.rings.forEach(r => scene.remove(r)); race = null; UI.toast(t('raceLost'), 2400); SFX.play('fail'); return; }
@@ -617,17 +711,19 @@ function useMove(i) {
 }
 
 // ---------- Tether Burst: press B (or the button) when the shrinking ring meets your Kin: its next hit is much stronger ----------
-let burstRing = null, burstT = 0, burstNext = false, burstCd = 0;
+let burstRing = null, burstZone = null, burstT = 0, burstNext = false, burstCd = 0;
 const BURST_LEN = 1.3, BURST_WIN = 0.28;
 function updateBurst(dt) {
   burstCd -= dt;
-  if (!engaged || !comp || phase !== 'play') { if (burstRing) burstRing.visible = false; burstT = 0; return; }
-  if (!burstRing) { burstRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffd36e', transparent: true, depthWrite: false, side: THREE.DoubleSide })); burstRing.rotation.x = -Math.PI / 2; burstRing.renderOrder = 3; scene.add(burstRing); }
+  if (!engaged || !comp || phase !== 'play') { if (burstRing) burstRing.visible = burstZone.visible = false; burstT = 0; return; }
+  if (!burstRing) { burstZone = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })); burstZone.rotation.x = -Math.PI / 2; scene.add(burstZone);
+    burstRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffd36e', transparent: true, depthWrite: false, side: THREE.DoubleSide })); burstRing.rotation.x = -Math.PI / 2; burstRing.renderOrder = 3; scene.add(burstRing); }
   burstT += dt; const cyc = BURST_LEN + 1.6, ph = burstT % cyc;
-  const on = ph < BURST_LEN && !burstNext; burstRing.visible = on; if (!on) return;
+  const on = ph < BURST_LEN && !burstNext; burstRing.visible = burstZone.visible = on; if (!on) return;
   const k = 1 - ph / BURST_LEN, s = 0.9 + k * 3.2, ready = ph > BURST_LEN - BURST_WIN;
   burstRing.scale.setScalar(s); burstRing.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.08, comp.pos.z);
   burstRing.material.color.set(ready ? '#ffffff' : '#ffd36e'); burstRing.material.opacity = ready ? 1 : 0.55;
+  burstZone.position.copy(burstRing.position); burstZone.position.y += 0.01; burstZone.scale.setScalar(1.05); burstZone.material.opacity = ready ? 0.7 : 0.18 + (1 - k) * 0.25; burstZone.material.color.set(ready ? '#ffe08a' : '#ffffff');   // the zone to hit
 }
 function tetherBurst() {
   if (!engaged || !comp || burstCd > 0 || burstNext) return;
@@ -1245,7 +1341,9 @@ function bodyR(e) {
 function separate(a, b, ra, rb, wa = 0.5) {   // wa: how much of the push goes to a (0..1)
   const dx = a.pos.x - b.pos.x, dz = a.pos.z - b.pos.z, d = Math.hypot(dx, dz), min = ra + rb;
   if (d >= min) return; const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, push = min - d;
-  a.pos.x += nx * push * wa; a.pos.z += nz * push * wa; b.pos.x -= nx * push * (1 - wa); b.pos.z -= nz * push * (1 - wa);
+  const ax = a.pos.x + nx * push * wa, az = a.pos.z + nz * push * wa, bx = b.pos.x - nx * push * (1 - wa), bz = b.pos.z - nz * push * (1 - wa);
+  if (walkable(ax, az)) { a.pos.x = ax; a.pos.z = az; }   // never push anyone off a pier or into deep water
+  if (walkable(bx, bz)) { b.pos.x = bx; b.pos.z = bz; }
 }
 // attack bodies: lean into the gather, lunge on the strike, slam down for area hits, fall back after a ranged shot
 function attackMotion(e, dt) {
@@ -2536,7 +2634,7 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
-    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); updateBurst(dt); updateDungeons(dt); updateBodies(); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    updatePlayer(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); for (const f of fxUpd) f(elapsed); updateBurst(dt); updateDungeons(dt); updateBodies(); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
     if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 11 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
       player.obj.rotation.x = (1 - player.rollT / 0.32) * Math.PI * 2; player.yaw = Math.atan2(player.rollDir.x, player.rollDir.z); }
@@ -2612,4 +2710,4 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

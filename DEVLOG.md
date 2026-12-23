@@ -387,3 +387,6 @@ First playable build.
 - Race timer shows; right message when you are knocked out; missing Kael text; potions and fish are not used at full health; two actions can't share a key
 - Loading text shows above the studio intro; a message instead of a black screen when 3D is missing or the start fails
 - Visuals: sky centred on the camera (no blue hole), no shadows without a body, elites keep their size, boss camera looks higher and further, partner stands beside the hero, brighter night and Ashveil, attack bar stays centred, band behind messages
+## v0.29 (2026-12-22)
+- buildArena(), ARENA_C/ARENA_R/ARENA_DIR; fxUpd per-frame list; raceGate(); fishGear(); burstZone; bench slats; camp pot.
+- world.js addDeck: ray-measured plank height, sunken piers raised; separate() checks walkable.
