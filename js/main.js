@@ -2582,7 +2582,7 @@ showScreen('title');
 $('btn-settings').onclick = () => openSettings();
 $('loading').remove();
 frame();
-// studio intro: first tap unlocks sound, then the logo plays (any key or tap skips it)
+// studio intro: the logo plays by itself (any key or tap skips it)
 (() => {
   const st = $('studio');
   if (navigator.webdriver && !location.search.includes('intro')) { st.remove(); return; }
@@ -2593,6 +2593,10 @@ frame();
     else if (st.dataset.skip) finish();
   };
   st.addEventListener('click', go); addEventListener('keydown', function k(e) { if (!document.body.contains(st)) return removeEventListener('keydown', k); go(); });
+  setTimeout(go, 350);   // the logo plays by itself, no click needed
+  // browsers keep sound off until the first touch or key: turn it on then (the desktop app plays it straight away)
+  const wake = () => { SFX.start(); removeEventListener('pointerdown', wake); removeEventListener('keydown', wake); };
+  addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
 window.__pb = { THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

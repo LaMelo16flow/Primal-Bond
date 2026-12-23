@@ -19,7 +19,7 @@ app.whenReady().then(() => {
     return net.fetch(pathToFileURL(file).toString());
   });
   Menu.setApplicationMenu(null);
-  const win = new BrowserWindow({ width: 1600, height: 900, minWidth: 960, minHeight: 540, backgroundColor: '#14101e', title: 'Primal Bond', autoHideMenuBar: true, webPreferences: { contextIsolation: true, backgroundThrottling: false } });
+  const win = new BrowserWindow({ width: 1600, height: 900, minWidth: 960, minHeight: 540, backgroundColor: '#14101e', title: 'Primal Bond', autoHideMenuBar: true, webPreferences: { contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
   win.loadURL('game://app/index.html');
   win.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'F11') { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); } });
 });

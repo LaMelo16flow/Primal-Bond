@@ -3,7 +3,7 @@
 const synth = typeof speechSynthesis !== 'undefined' ? speechSynthesis : null;
 let on = true, vol = 1;
 try { on = localStorage.getItem('pb_voice') !== '0'; } catch (e) {}
-export const voiceOn = () => on && !!synth;
+export const voiceOn = () => false;   // read-aloud removed (owner's choice); speak() does nothing
 export function setVoice(v) { on = v; try { localStorage.setItem('pb_voice', v ? '1' : '0'); } catch (e) {} if (!v) stop(); }
 export function setVoiceVolume(v) { vol = v; }
 

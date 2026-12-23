@@ -41,7 +41,7 @@ function render() {
       (hooks.canFullscreen() ? toggle('s-full', t('set_full'), !!document.fullscreenElement) : '');
   } else if (tab === 'sound') {
     body = slider('s-master', t('set_master'), V.master, 0, 1, 0.05, pct) + slider('s-music', t('set_music'), V.music, 0, 1, 0.05, pct) +
-      slider('s-sfx', t('set_sfx'), V.sfx, 0, 1, 0.05, pct) + toggle('s-mute', t('set_mute'), SFX.isMuted()) + toggle('s-voice', t('set_voice'), voiceOn());
+      slider('s-sfx', t('set_sfx'), V.sfx, 0, 1, 0.05, pct) + toggle('s-mute', t('set_mute'), SFX.isMuted());
   } else if (tab === 'controls') {
     body = slider('s-sens', t('set_sens'), SETTINGS.sens, 0.3, 2.5, 0.1, v => v.toFixed(1) + '×') + toggle('s-inv', t('set_invert'), SETTINGS.invertY) +
       `<h3>${t('set_keys')}</h3><div class="skeys">` + KEY_ACTIONS.map(a => `<div class="srow key"><label>${t('act_' + a)}</label><button class="skey" data-a="${a}">${keyName(BINDS[a])}</button></div>`).join('') +
@@ -66,7 +66,6 @@ function render() {
     onRange('s-master', v => SFX.setVolumes({ master: v })); onRange('s-music', v => SFX.setVolumes({ music: v }));
     onRange('s-sfx', v => { SFX.setVolumes({ sfx: v }); SFX.play('ui'); });
     $('s-mute').onclick = () => { SFX.setMuted(!SFX.isMuted()); render(); };
-    $('s-voice').onclick = () => { setVoice(!voiceOn()); render(); };
   } else if (tab === 'controls') {
     onRange('s-sens', v => { SETTINGS.sens = v; saveS(); });
     $('s-inv').onclick = () => { SETTINGS.invertY = !SETTINGS.invertY; saveS(); render(); };

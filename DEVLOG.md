@@ -371,3 +371,7 @@ First playable build.
 - Heroes boy1-3, girl1-3 re-exported with standing_relax and look_around (Tripo task ids: tasks.txt hanim4), textures 1024 + meshopt.
 - models.js tripoHuman: weight-driven mixing (W/TW), locomotion blend by speed, walk/run phase sync, act() blends one-shots and ignores repeats, look-around idle, seatBody() procedural sitting (thigh/calf rotation in world space, body drop to a 0.58 m pelvis, hands to thighs via reachArms).
 - main.js: attackMotion() for wild Kin (gather, lunge/slam/recoil, knockback), partner lunge offset, partner spacing in updateBodies, turn lean skipped for downed Kin.
+
+## v0.28.1 (2026-12-22)
+- Studio intro auto-starts (setTimeout go), tapstart text removed; SFX.start on first pointer/key; Electron autoplayPolicy no-user-gesture-required.
+- voice.js voiceOn() returns false; read-aloud toggle removed from settings.
