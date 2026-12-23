@@ -414,3 +414,12 @@ First playable build.
 - Test `tests/browser/display.py` (set `PB_TOUCH=1` for phone sizes)
 
 **Checked**: 3 sizes with and without contrast on desktop, portrait phone and landscape phone, no text overflow; random-input test ERRORS 0; save tests 19/19; 492 texts in both languages
+
+## v0.32 — 2026-12-23: failure screens
+
+- `index.html`: start-up failure shows a message and a Reload button in the saved language; the main script tag reports a file that could not load (before, this left the loading text forever); a note with Reload appears after 90 s of loading; a missing picture or sound no longer counts as a failure
+- `js/main.js`: when the browser drops the 3D context the game saves and shows the Reload screen
+- `js/models.js`: each model file that fails is logged in `LOAD_FAILS` and the console; the fallback shape is used
+- Test `tests/browser/failsafe.py`
+
+**Checked**: missing rigged model (game plays with the fallback), 3D context lost (screen shown, slot saved), missing script (screen shown, Reload works); random-input test ERRORS 0

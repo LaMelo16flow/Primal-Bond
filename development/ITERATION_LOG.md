@@ -23,3 +23,10 @@
 - Tests: `display.py` at 1, 1.2 and 1.4 with and without contrast, desktop 1280×720 and touch phone 390×760 and 844×390: no text overflow found, screenshots checked. Regression `monkey.py` ERRORS 0, save tests 19/19, texts 492/492.
 - Screenshots: `screenshots/0.31_*`.
 - Known limits: the objective banner on a portrait phone sits between the party card and the map and wraps to two lines at Extra large; readable, not overlapping.
+
+## Iteration 3 — Stage 1: load failures (2026-12-23, v0.32.0)
+
+- Problem: a missing game script left the loading text forever (the error never reached the page handler); the start-up message had no Reload button; if the 3D context was lost during play the screen froze with no message and no save; failed model files were not reported.
+- Built: start-up failure screen with a Reload button (English or French, from the saved language); the main script tag reports a failed file; a note with Reload appears if loading takes over 90 s; losing the 3D context saves the game and shows a Reload screen; every model file that fails is logged (`LOAD_FAILS` in `js/models.js`) and the game uses the simpler fallback shape.
+- Tests: `failsafe.py`: blocked rigged Kharnling model, the game started and played with the fallback, file logged; forced context loss during play, the screen appeared and slot 1 was saved; blocked `js/fx.js`, the failure screen appeared and Reload worked. Regression `monkey.py` ERRORS 0, `slots.py` no page errors.
+- Not tested: the 90 s slow-loading note (timer only).

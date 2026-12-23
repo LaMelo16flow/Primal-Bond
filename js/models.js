@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { LINEAGES, SPECIES } from './data.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+// model files that failed to load: the game keeps going with the simpler fallback shapes
+export const LOAD_FAILS = [];
+function missed(url) { LOAD_FAILS.push(url); console.warn('Model failed to load, using a simpler shape:', url); return null; }
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
@@ -54,7 +57,7 @@ export async function loadEnv() {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   TRIPO_PRESENT = new Set(TRIPO_ENV);
-  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(null)));
+  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(missed(url))));
   await Promise.all(ENV_NAMES.map(async n => {
     const [b, a] = await Promise.all([ld(`models/env/${n}.glb`), (TRIPO_PRESENT.has(TRIPO_ALIAS[n] || n)) ? ld(`models/tripo/env/${TRIPO_ALIAS[n] || n}.glb`) : null]);
     if (b) b.traverse(o => { if (o.isMesh) { o.material = envMaterial(o.material, !!o.geometry.attributes.color); o.castShadow = true; o.receiveShadow = true; } });
@@ -101,10 +104,10 @@ export const RIGGED_KIN = ['kharnling', 'solvyrm', 'vaelynx', 'thalossk', 'fawnr
 export const TRIPO_KIN = ['kharnling', 'solvyrm', 'umbrisk', 'vaelynx', 'thalossk', 'fawnroot', 'mossgrim', 'gloamkit', 'sylvara', 'magmaw', 'ashwisp'];
 export async function loadKinModels() {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
-  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(null)));
+  const ld = url => new Promise(res => loader.load(url, g => res(g.scene), undefined, () => res(missed(url))));
   await Promise.all(Object.keys(SPECIES).map(async id => {
     const [b, a, r] = await Promise.all([ld(`models/${id}.glb`), TRIPO_KIN.includes(id) ? ld(`models/tripo/${id}.glb`) : null,
-      RIGGED_KIN.includes(id) ? new Promise(res => loader.load(`models/tripo/rigged/${id}.glb`, g => res(g), undefined, () => res(null))) : null]);
+      RIGGED_KIN.includes(id) ? new Promise(res => loader.load(`models/tripo/rigged/${id}.glb`, g => res(g), undefined, () => res(missed(`models/tripo/rigged/${id}.glb`)))) : null]);
     if (b) KIN_GLB[id] = b;
     if (r) KIN_RIG[id] = { scene: prepAI(r.scene, b, true), clips: r.animations.map(c => inPlace(c, r.scene)) };
     else if (a) KIN_AI[id] = prepAI(a, b);
@@ -339,7 +342,7 @@ const PEOPLE = {};
 const PEOPLE_FILES = ['body_boy', 'body_girl', 'hair_short', 'hair_long', 'hair_spiky', 'hair_bun', 'acc_pack', 'acc_cape', 'acc_scarf', 'acc_shawl', 'acc_armor', 'acc_helmet', 'acc_glasses'];
 export async function loadPeople() {
   const loader = new GLTFLoader();
-  await Promise.all(PEOPLE_FILES.map(n => new Promise(res => loader.load(`models/people/${n}.glb`, g => { PEOPLE[n] = g.scene; res(); }, undefined, () => res()))));
+  await Promise.all(PEOPLE_FILES.map(n => new Promise(res => loader.load(`models/people/${n}.glb`, g => { PEOPLE[n] = g.scene; res(); }, undefined, () => res(missed(`models/people/${n}.glb`))))));
 }
 const roleMats = new Map();
 function roleMat(role, hex, emissive = false, vc = false) {
@@ -450,7 +453,7 @@ export async function loadTripoPeople() {
     // which made people look like they were sitting on air)
     const upperOnly = c => { if (/wave|victory/.test(c.name)) c.tracks = c.tracks.filter(t => !/Toe|Foot|Calf|Knee|Thigh|Pelvis|Root|Hips?\b/i.test(t.name)); return c; };
     PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(c => upperOnly(inPlace(c, g.scene))) }; res();
-  }, undefined, () => res()))));
+  }, undefined, () => res(missed(`models/tripo/people/${id}.glb`))))));
 }
 function tripoHuman(id, scale = 1) {
   const R = PEOPLE_AI[id]; if (!R) return null;

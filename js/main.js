@@ -37,6 +37,12 @@ const SOFT_GPU = (() => { try { const gl = document.createElement('canvas').getC
   return /swiftshader|llvmpipe|basic render|software|warp/i.test(n); } catch { return false; } })();
 const SAVED_Q = (() => { try { return localStorage.getItem('pb_quality'); } catch { return null; } })();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch && !SOFT_GPU && SAVED_Q !== 'min' && SAVED_Q !== 'low', powerPreference: 'high-performance' });
+// the graphics card or browser dropped the 3D context (often low memory on phones): save and offer a reload
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  try { save(); } catch (er) {}
+  if (window.__pbFail) window.__pbFail('The 3D graphics stopped, often because the device ran low on memory. Your game was saved.', 'L\u2019affichage 3D s\u2019est arrêté, souvent par manque de mémoire. Ta partie a été sauvegardée.', 'overlay');
+});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;

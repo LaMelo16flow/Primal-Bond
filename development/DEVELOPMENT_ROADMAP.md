@@ -20,5 +20,5 @@ Order follows the directive. A stage passes only when its acceptance criteria ar
 ## Stage 1 remaining
 
 1. Done in 0.31: text size and high contrast.
-2. Error screen for a failed model or script load, with a reload button.
+2. Done in 0.32: failure screens and model fallbacks.
 3. Split `main.js`: persistence first (done by `save.js`), then features (arena, races, fishing, cooking) into `js/features.js`.

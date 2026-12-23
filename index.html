@@ -147,15 +147,40 @@
 <div id="fade"></div>
 <div id="loading">Loading…</div>
 <script>
-// if the game can't start, say why instead of staying black
+// if the game can't start, say why and offer a Reload button instead of staying on a black or loading screen
 (function () {
-  function say(en, fr) { var l = document.getElementById('loading'); if (l) l.textContent = /^fr/i.test(navigator.language) ? fr : en; }
+  var fr = false; try { fr = /^fr/i.test(localStorage.getItem('pb_lang') || navigator.language); } catch (e) { fr = /^fr/i.test(navigator.language); }
+  // where: the loading screen (before the game starts) or a new overlay (after)
+  function fail(en, frt, where) {
+    var box = where === 'overlay' ? null : document.getElementById('loading');
+    if (!box) { box = document.getElementById('pb-fail') || document.createElement('div'); box.id = 'pb-fail'; document.body.appendChild(box); }
+    box.textContent = '';
+    var w = document.createElement('div'); w.className = 'failbox';
+    var p = document.createElement('p'); p.textContent = fr ? frt : en; w.appendChild(p);
+    var b = document.createElement('button'); b.className = 'big'; b.textContent = fr ? 'Recharger' : 'Reload'; b.onclick = function () { location.reload(); }; w.appendChild(b);
+    box.appendChild(w);
+  }
+  window.__pbFail = fail;
   var ok = false; try { var g = document.createElement('canvas').getContext('webgl2'); ok = !!g; if (g && g.getExtension('WEBGL_lose_context')) g.getExtension('WEBGL_lose_context').loseContext(); } catch (e) {}
-  if (!ok) { window.__no3d = 1; say('This browser cannot show 3D graphics. Try another browser, or turn on hardware acceleration in its settings.', 'Ce navigateur ne peut pas afficher la 3D. Essaie un autre navigateur ou active l\u2019accélération matérielle dans ses réglages.'); }
-  function bad() { if (!window.__no3d) say('The game could not start. Check your connection and reload the page.', 'Le jeu n\u2019a pas pu démarrer. Vérifie ta connexion et recharge la page.'); }
+  if (!ok) { window.__no3d = 1; fail('This browser cannot show 3D graphics. Try another browser, or turn on hardware acceleration in its settings.', 'Ce navigateur ne peut pas afficher la 3D. Essaie un autre navigateur ou active l\u2019accélération matérielle dans ses réglages.'); }
+  // only errors during loading stop the game; the loading screen is removed once the game runs
+  function bad(e) {
+    if (window.__no3d || !document.getElementById('loading')) return;
+    if (e && e.target && e.target !== window) return; // a missing picture or sound is not fatal
+    console.error('Startup failed:', (e && (e.message || e.reason)) || e);
+    fail('The game could not start. Check your connection and reload the page.', 'Le jeu n\u2019a pas pu démarrer. Vérifie ta connexion et recharge la page.');
+  }
   addEventListener('error', bad); addEventListener('unhandledrejection', bad);
+  window.__pbStartFail = function () { bad({ message: 'a game file could not be loaded' }); };
+  setTimeout(function () {
+    var l = document.getElementById('loading'); if (!l || window.__no3d || l.querySelector('.failbox')) return;
+    var w = document.createElement('div'); w.className = 'failbox slow';
+    w.textContent = fr ? 'Le chargement prend du temps. Une connexion lente peut en être la cause.' : 'Loading is taking a long time. A slow connection can cause this.';
+    var b = document.createElement('button'); b.className = 'big'; b.textContent = fr ? 'Recharger' : 'Reload'; b.onclick = function () { location.reload(); }; w.appendChild(b);
+    l.appendChild(w);
+  }, 90000);
 })();
 </script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="window.__pbStartFail &amp;&amp; window.__pbStartFail()"></script>
 </body>
 </html>

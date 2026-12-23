@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.32.0 (2026-12-23)
+
+- If the game cannot start, a clear message with a Reload button appears instead of an endless loading screen.
+- If the 3D display stops during play (often low memory on phones), the game saves and offers a Reload.
+- A model that fails to download no longer stops the game; a simpler shape is used.
+
 ## 0.31.0 (2026-12-23)
 
 - Settings > Display: Text size (Normal, Large, Extra large) and High contrast.

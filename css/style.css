@@ -307,3 +307,8 @@ body.touch .pmem { width: calc(150px * var(--ts, 1)); }
 body.touch #tbuttons, body.touch #moves, body.touch #items .item { --ts: 1; }
 body.touch #items .item { font-size: 16px; }
 @media (orientation: landscape) { body.touch #items { left: calc(20px + 150px * var(--ts, 1)); } }
+/* startup or 3D failure: message with a Reload button */
+#pb-fail { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(7,5,12,.92); padding: 24px; box-sizing: border-box; }
+.failbox { max-width: 520px; text-align: center; color: #ffe7a0; font-family: Georgia, serif; font-size: calc(20px * var(--ts, 1)); line-height: 1.5; letter-spacing: 1px; }
+#loading .failbox.slow { position: absolute; bottom: 8vh; left: 50%; transform: translateX(-50%); width: 90%; font-size: calc(16px * var(--ts, 1)); }
+.failbox button { display: block; margin: 18px auto 0; min-width: 180px; }

@@ -19,7 +19,7 @@ Last full check: 2026-12-23 on v0.29.0.
 | Resource disposal | Partial | none | not audited |
 | Event system | Missing | none | direct calls |
 | Save system | Done | save_test, slots | 3 slots, backup, repair, migration (0.30) |
-| Error recovery | Partial | none | no-3D message only |
+| Error recovery | Done | failsafe | start-up failure, slow load, 3D context lost, missing models (0.32) |
 | Audio management | Done | none | not checked by ear |
 | Performance monitoring | Done | prof_coast | `window.__prof` |
 
