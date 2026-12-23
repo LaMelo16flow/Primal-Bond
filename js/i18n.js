@@ -1,6 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
+    set_pad: 'Controller: left stick moves (push it all the way to run), right stick turns the camera. A talk and confirm, B dodge and back, X Y LB RB moves 1 to 4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad berry, potion, Burst, fishing. In menus the D-pad moves between buttons.',
     tab_display: 'Display', set_text: 'Text size', ts_normal: 'Normal', ts_large: 'Large', ts_xl: 'Extra large', set_contrast: 'High contrast',
     loadGame: 'Load game', slotPickNew: 'Choose a save slot', slotN: 'Slot {n}', slotEmpty: 'Empty', slotDamaged: 'This save is damaged and cannot be loaded',
     slotLv: 'Lv {n}', slotKin: '{n} Kin', slotLoad: 'Load', slotDelete: 'Delete', slotDeleteSure: 'Tap again to delete', slotUse: 'Start here', slotOverwrite: 'Tap again to erase',
@@ -255,6 +256,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
+    set_pad: 'Manette : stick gauche pour bouger (pousse-le à fond pour courir), stick droit pour la caméra. A parler et valider, B esquive et retour, X Y LB RB attaques 1 à 4, LT rappeler, RT Frappe Lien, R3 Écho, Start menu, Select monture, croix baie, potion, Surcharge, pêche. Dans les menus, la croix passe d\'un bouton à l\'autre.',
     tab_display: 'Affichage', set_text: 'Taille du texte', ts_normal: 'Normale', ts_large: 'Grande', ts_xl: 'Très grande', set_contrast: 'Contraste élevé',
     loadGame: 'Charger une partie', slotPickNew: 'Choisis un emplacement', slotN: 'Emplacement {n}', slotEmpty: 'Vide', slotDamaged: 'Cette sauvegarde est abîmée et ne peut pas être chargée',
     slotLv: 'Niv. {n}', slotKin: '{n} Kin', slotLoad: 'Charger', slotDelete: 'Supprimer', slotDeleteSure: 'Touche encore pour supprimer', slotUse: 'Commencer ici', slotOverwrite: 'Touche encore pour effacer',

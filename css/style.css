@@ -312,3 +312,5 @@ body.touch #items .item { font-size: 16px; }
 .failbox { max-width: 520px; text-align: center; color: #ffe7a0; font-family: Georgia, serif; font-size: calc(20px * var(--ts, 1)); line-height: 1.5; letter-spacing: 1px; }
 #loading .failbox.slow { position: absolute; bottom: 8vh; left: 50%; transform: translateX(-50%); width: 90%; font-size: calc(16px * var(--ts, 1)); }
 .failbox button { display: block; margin: 18px auto 0; min-width: 180px; }
+/* controller focus */
+.padfocus { outline: 3px solid #ffe14d !important; outline-offset: 2px; box-shadow: 0 0 0 6px rgba(255,225,77,.35) !important; }

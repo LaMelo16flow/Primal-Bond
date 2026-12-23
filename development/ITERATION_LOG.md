@@ -30,3 +30,10 @@
 - Built: start-up failure screen with a Reload button (English or French, from the saved language); the main script tag reports a failed file; a note with Reload appears if loading takes over 90 s; losing the 3D context saves the game and shows a Reload screen; every model file that fails is logged (`LOAD_FAILS` in `js/models.js`) and the game uses the simpler fallback shape.
 - Tests: `failsafe.py`: blocked rigged Kharnling model, the game started and played with the fallback, file logged; forced context loss during play, the screen appeared and slot 1 was saved; blocked `js/fx.js`, the failure screen appeared and Reload worked. Regression `monkey.py` ERRORS 0, `slots.py` no page errors.
 - Not tested: the 90 s slow-loading note (timer only).
+
+## Iteration 4 — Stage 1: controller support (2026-12-23, v0.33.0)
+
+- Problem: no controller support.
+- Built: `js/gamepad.js` reads a standard controller. In play the left stick moves (pushed fully or L3 runs), the right stick turns the camera, and buttons act as their keyboard keys (so rebinding keys moves them too): A talk, B dodge, X Y LB RB moves 1-4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad berry, potion, Burst, fishing. On any screen with buttons (title, slots, menus, settings, dialogue choices) the D-pad or stick moves a yellow focus ring to the nearest button, A presses, sliders change with left and right, B uses the screen's Back or Close button, Start closes the menu. The button list is in Settings > Controls in both languages.
+- Tests: `pad.py` with a simulated controller: title focus starts on New Game, A opens the slot list, A starts the creator; the stick moved the hero 5.5 m in 1.2 s; the right stick turned the camera 1.4 rad in 0.7 s; X Y LB RB B RT sent Digit1-4, Space, KeyF; Start opened the menu with focus on its first tab; B closed it. Regression `monkey.py` ERRORS 0; texts 493/493.
+- Not tested: a real controller (owner's device), vibration (not built).

@@ -19,6 +19,7 @@ import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } fro
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, AWAKEN_NAMES, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
+import { pollPad } from './gamepad.js';
 import { SLOTS, readSlot, writeSlot, deleteSlot, slotInfo, latestSlot, migrateOld } from './save.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
 import * as UI from './ui.js';
@@ -2677,6 +2678,7 @@ function frame() {
   if (hitStop > 0) { hitStop -= dt; dt *= 0.08; }
   else if (slowMo > 0) { slowMo -= dt; dt *= 0.35; }
   elapsed += dt;
+  pollPad(rawDt);
   handleActions();
   if (phase === 'play' && !UI.isBusy()) {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
@@ -2758,4 +2760,4 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

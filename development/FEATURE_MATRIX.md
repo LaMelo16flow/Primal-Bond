@@ -143,7 +143,7 @@ Last full check: 2026-12-23 on v0.29.0.
 |---|---|---|---|
 | Desktop browser, Windows app | Done | release | |
 | Phone controls | Done | tester pass | no real phone test yet |
-| Controller | Missing | none | |
+| Controller | Done | pad | standard layout, menus with focus ring (0.33); not tried on a real pad |
 | English and French | Done | i18n check | dynamic keys checked by prefix |
 | Text scaling | Done | display | 3 sizes (0.31) |
 | Colour accessibility | Partial | display | high contrast (0.31); no colour-blind palettes yet |

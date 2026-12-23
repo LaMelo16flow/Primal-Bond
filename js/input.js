@@ -7,6 +7,7 @@ export const input = {
   tap: null,             // a quick click or tap on the ground: {x, y} screen point (tap-to-move)
   camManual: 0,          // seconds since the player last turned the camera by hand
   touch: false,
+  pad: { x: 0, y: 0, run: false }, // controller left stick (js/gamepad.js)
 };
 
 // rebindable keys (Settings → Controls). Each action can have one main key; the extras stay fixed.
@@ -98,9 +99,9 @@ export function moveVector() {
   if (k.has(BINDS.down) || k.has('ArrowDown')) y += 1;
   if (k.has(BINDS.left) || k.has('ArrowLeft')) x -= 1;
   if (k.has(BINDS.right) || k.has('ArrowRight')) x += 1;
-  x += input.move.x; y += input.move.y;
+  x += input.move.x + input.pad.x; y += input.move.y + input.pad.y;
   const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
-  return { x, y, run: k.has(BINDS.run) || k.has('ShiftRight') };
+  return { x, y, run: k.has(BINDS.run) || k.has('ShiftRight') || input.pad.run };
 }
 
 export function endFrame() { input.pressed.clear(); input.camDX = input.camDY = 0; input.zoom = 0; input.tap = null; }

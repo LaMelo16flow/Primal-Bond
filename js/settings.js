@@ -52,7 +52,7 @@ function render() {
   } else if (tab === 'controls') {
     body = slider('s-sens', t('set_sens'), SETTINGS.sens, 0.3, 2.5, 0.1, v => v.toFixed(1) + '×') + toggle('s-inv', t('set_invert'), SETTINGS.invertY) +
       `<h3>${t('set_keys')}</h3><div class="skeys">` + KEY_ACTIONS.map(a => `<div class="srow key"><label>${t('act_' + a)}</label><button class="skey" data-a="${a}">${keyName(BINDS[a])}</button></div>`).join('') +
-      `</div><button class="sreset" id="s-reset">${t('set_resetKeys')}</button>`;
+      `</div><button class="sreset" id="s-reset">${t('set_resetKeys')}</button><p class="snote">${t('set_pad')}</p>`;
   } else if (tab === 'display') {
     body = choice('s-text', t('set_text'), [['1', t('ts_normal')], ['1.2', t('ts_large')], ['1.4', t('ts_xl')]], String(SETTINGS.textSize)) +
       toggle('s-hc', t('set_contrast'), SETTINGS.contrast);
