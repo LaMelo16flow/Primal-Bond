@@ -34,13 +34,59 @@ export function painterly(m, amt = 1) {
         float pg = pbN(vWP * 4.3);
         diffuseColor.rgb *= 1.0 + (pg - 0.5) * 2.0 * uGrain;
 `)
-        .replace('#include <opaque_fragment>', `float rim = pow(1.0 - max(dot(normalize(vViewPosition) * -1.0, normal), 0.0), 3.0);
+        .replace('#include <opaque_fragment>', `float rim = pow(1.0 - max(dot(normalize(vViewPosition), normal), 0.0), 3.0);
         outgoingLight += vec3(1.0, 0.86, 0.66) * rim * 0.18;
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'painterly' + amt;
   return m;
 }
+// ---- shared light effects, all driven by a few numbers the world sets each frame ----
+export const LIGHTFX = { uT: { value: 0 }, uCloud: { value: 0 }, uRim: { value: new THREE.Color(1, 0.85, 0.65) }, uSunV: { value: new THREE.Vector3(0, 1, 0) },
+  uFeet: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1e5, 1e5, 1)) } };   // x, z and size of the nearest characters: grass bends away from them
+const CLOUD_GLSL = `uniform float uT, uCloud;
+  float cfH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float cfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(cfH(i), cfH(i+vec2(1,0)), f.x), mix(cfH(i+vec2(0,1)), cfH(i+vec2(1,1)), f.x), f.y); }
+  float cloudShade(vec2 p){ vec2 q = p * 0.028 + vec2(uT * 0.03, uT * 0.012); return 1.0 - uCloud * smoothstep(0.5, 0.72, cfN(q) * 0.7 + cfN(q * 2.3) * 0.3); }
+`;
+// ground: soft cloud shadows drift over the land, and broad warm and cool patches break up flat colour
+export function groundFx(m) {
+  if (!PAINTERLY) return m;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uT: LIGHTFX.uT, uCloud: LIGHTFX.uCloud });
+    sh.vertexShader = 'varying vec2 vGW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vGW = (modelMatrix * vec4(position, 1.0)).xz;');
+    sh.fragmentShader = 'varying vec2 vGW;\n' + CLOUD_GLSL + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float gN = cfN(vGW * 0.11) * 0.6 + cfN(vGW * 0.45) * 0.4;
+      diffuseColor.rgb *= mix(vec3(0.86, 0.93, 0.95), vec3(1.12, 1.06, 0.92), gN) * cloudShade(vGW);`);
+  };
+  m.customProgramCacheKey = () => 'groundfx'; return m;
+}
+export { CLOUD_GLSL };
+// people and Kin: a bright edge on the side the sun is on, so they stand out from the scenery (no dark outline)
+export function rimLit(m, amt = 1) {
+  if (!PAINTERLY) return m;
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uRim: LIGHTFX.uRim, uSunV: LIGHTFX.uSunV });
+    sh.fragmentShader = 'uniform vec3 uRim, uSunV;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float rimF = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0);
+      float rimS = smoothstep(-0.25, 0.6, dot(normal, uSunV));
+      outgoingLight += uRim * smoothstep(0.58, 0.78, rimF) * rimS * ${(0.34 * amt).toFixed(3)};
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'rimlit' + amt; return m;
+}
+// trees and bushes bend in the wind: each vertex carries how freely it moves (set when the scenery is merged)
+function windy(m) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uT = LIGHTFX.uT;
+    sh.vertexShader = 'attribute float sway; uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (sway > 0.0) { float wa = uT * 1.1 + position.x * 0.12 + position.z * 0.1;
+        float ws = sin(wa) * 0.6 + sin(wa * 2.3 + position.y) * 0.25, wf = sin(uT * 4.2 + position.x * 2.1 + position.y * 1.7 + position.z * 1.9) * 0.18;
+        transformed.x += (ws + wf) * sway; transformed.z += (ws * 0.5 - wf) * sway; transformed.y += wf * 0.4 * sway; }`);
+  };
+  m.customProgramCacheKey = () => 'windy'; return m;
+}
+export const isFoliage = n => /oak|pine|palm|giant|bush|deadtree/.test(n || '');
 const envMats = new Map();
 function envMaterial(src, hasColor) {
   const glow = (src.name || '').startsWith('glow');
@@ -84,7 +130,7 @@ function fitEnv(a, ref) {
   const c = bx.getCenter(new THREE.Vector3());
   a.position.set(-c.x, -bx.min.y, -c.z); inner.scale.setScalar(k);
   a.traverse(o => { if (!o.isMesh) return; const m = o.material, key = m.map ? m.map.uuid : m.color.getHexString();
-    let tm = envTexMats.get(key); if (!tm) envTexMats.set(key, tm = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }));
+    let tm = envTexMats.get(key); if (!tm) envTexMats.set(key, tm = windy(new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() })));
     o.material = tm; o.castShadow = true; o.receiveShadow = true; });
   return g;
 }
@@ -123,7 +169,7 @@ function prepAI(a, ref, rigged = false) {
   const ms = []; a.traverse(o => { if (o.isMesh) ms.push(o); });
   ms.forEach(o => {
     const m = o.material;
-    o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() });
+    o.material = rimLit(new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.emissiveMap ? 0xffffff : 0x000000, emissiveMap: m.emissiveMap || null, gradientMap: grad() }));
     o.castShadow = true;
     if (!INK) { if (o.isSkinnedMesh) o.frustumCulled = false; return; }
     if (o.isSkinnedMesh) { o.frustumCulled = false; const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; out.userData.outline = true; o.parent.add(out); return; }
@@ -194,7 +240,30 @@ function fromRig(species) {
   let cur = null;
   const play = (name, fade = 0.25) => { const a = acts[name]; if (!a || cur === a) return; a.reset().fadeIn(fade).play(); if (cur) cur.fadeOut(fade); cur = a; };
   play(acts.idle ? 'idle' : 'walk', 0);
-  wrap.userData.parts = { rig: true, mixer, acts, play, get cur() { return cur; } };
+  // Kin rigged with only a walk clip used to stand frozen in mid-step. When they stop, the walk fades to the natural stand,
+  // and heads look about, tails and serpent bodies keep moving. Bones no clip moves are put back to rest first.
+  const moved = new Set(); for (const c of R.clips) for (const tr of c.tracks) moved.add(tr.name.split('.')[0]);
+  const heads = [], tails = []; g.traverse(o => { const m = /(Head|Tail)_?(\d+)$/.exec(o.name || ''); if (m && o.isBone !== false) (m[1] === 'Head' ? heads : tails).push({ o, i: +m[2], rest: o.quaternion.clone(), clip: moved.has(o.name) }); });
+  if (!heads.length) { const h = g.getObjectByName('Head'); if (h) heads.push({ o: h, i: 0, rest: h.quaternion.clone(), clip: moved.has(h.name) }); }
+  heads.sort((a, b) => a.i - b.i); tails.sort((a, b) => a.i - b.i); if (heads.length > 3) heads.length = 3;   // the neck, not the antlers or ears
+  const _p = new THREE.Quaternion(), _t = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _x = new THREE.Vector3(), _l = new THREE.Vector3();
+  const turn = (b, ax, a) => { b.parent.getWorldQuaternion(_p); _t.setFromAxisAngle(ax, a); b.quaternion.premultiply(_p.clone().invert().multiply(_t).multiply(_p)); b.updateMatrixWorld(true); };
+  let ph = Math.random() * 9, walkW = 1, ly = 0, lp = 0;
+  const live = (dt, speed, root) => {
+    ph += dt; const still = speed < 0.4;
+    if (!acts.idle && acts.walk) { walkW += ((still && cur === acts.walk ? 0.001 : 1) - walkW) * Math.min(1, dt * 6); if (cur === acts.walk) acts.walk.setEffectiveWeight(walkW); }
+    for (const b of heads) if (!b.clip) b.o.quaternion.copy(b.rest); for (const b of tails) if (!b.clip) b.o.quaternion.copy(b.rest);
+    if (!heads.length && !tails.length) return;
+    let wy = still ? Math.sin(ph * 0.45) * 0.3 * Math.max(0, Math.sin(ph * 0.17)) : 0, wp = Math.sin(ph * 1.6) * 0.02;
+    root.updateMatrixWorld(true);
+    const T = root.userData.lookTo; if (T) { _l.copy(T); root.worldToLocal(_l); const y = Math.atan2(_l.x, _l.z), d = Math.hypot(_l.x, _l.z); if (Math.abs(y) < 1.9) { wy = Math.max(-0.85, Math.min(0.85, y)); wp += Math.max(-0.35, Math.min(0.35, Math.atan2(0.9 - _l.y, d) * 0.6)); } }
+    ly += (wy - ly) * Math.min(1, dt * 4); lp += (wp - lp) * Math.min(1, dt * 4);
+    root.getWorldQuaternion(_t); _x.set(1, 0, 0).applyQuaternion(_t);
+    const n = heads.length; for (const b of heads) { turn(b.o, _y, ly / n); turn(b.o, _x, lp / n); }
+    const N = tails.length, amp = (N > 6 ? 0.1 : 0.2) * (still ? 0.8 : 1.25), sp = still ? 1.5 : 3.4;
+    tails.forEach((b, i) => turn(b.o, _y, Math.sin(ph * sp - i * 0.55) * amp));
+  };
+  wrap.userData.parts = { rig: true, mixer, acts, play, live, get cur() { return cur; } };
   return wrap;
 }
 function fromAI(species) {
@@ -447,7 +516,7 @@ export async function loadTripoPeople() {
     // people are ~1.7 m (children smaller: set by look.scale)
     const box = new THREE.Box3().setFromObject(g.scene), h = box.max.y - box.min.y, k = 1.75 / h;
     g.scene.scale.setScalar(k); g.scene.position.y = -box.min.y * k;
-    g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() }); o.castShadow = true; o.frustumCulled = false;
+    g.scene.traverse(o => { if (o.isMesh) { const m = o.material; o.material = rimLit(new THREE.MeshToonMaterial({ map: m.map || null, color: m.map ? 0xffffff : m.color, gradientMap: grad() })); o.castShadow = true; o.frustumCulled = false;
       if (INK && o.isSkinnedMesh) { const out = new THREE.SkinnedMesh(o.geometry, skinOutline()); out.bind(o.skeleton, o.bindMatrix); out.frustumCulled = false; o.parent.add(out); } } });
     // waving and cheering move only the upper body; the legs keep doing what they were doing (the wave clip crouched,
     // which made people look like they were sitting on air)
@@ -455,8 +524,34 @@ export async function loadTripoPeople() {
     PEOPLE_AI[id] = { scene: g.scene, clips: g.animations.map(c => upperOnly(inPlace(c, g.scene))) }; res();
   }, undefined, () => res(missed(`models/tripo/people/${id}.glb`))))));
 }
+// Villagers and story characters came with only an idle and a wave. They all share the hero's skeleton names, but every
+// model's bones have their own axes, so clips can't be copied straight over. This carries each bone's turn (away from the
+// rest pose, measured in the model's space) from a hero model to theirs, once per person, when they are first needed.
+const GIRLS = /maren|lune|ivy|nia|sera|wren|pip|soldier/;
+function borrowClips(id) {
+  const R = PEOPLE_AI[id], S = PEOPLE_AI[GIRLS.test(id) ? 'girl1' : 'boy1']; R.borrowed = true;
+  const nameOf = c => c.name.split(':').pop().replace(/_0\d$/, ''); if (!S || S === R || R.clips.some(c => nameOf(c) === 'walk')) return;
+  const src = SkeletonUtils.clone(S.scene), dst = SkeletonUtils.clone(R.scene); src.updateMatrixWorld(true); dst.updateMatrixWorld(true);
+  const list = []; dst.traverse(o => { const a = o.isBone && src.getObjectByName(o.name); if (a) list.push({ o, a, s0: a.getWorldQuaternion(new THREE.Quaternion()).invert(), d0: o.getWorldQuaternion(new THREE.Quaternion()), w: new THREE.Quaternion(), keys: [] }); });
+  const byBone = new Map(list.map(b => [b.o, b])), pel = list.find(b => b.o.name === 'Pelvis'), hip = list.find(b => b.o.name === 'Hip') || pel; if (!pel) return;
+  const v = new THREE.Vector3(), q = new THREE.Quaternion(), sy0 = pel.a.getWorldPosition(v).y, dy0 = pel.o.getWorldPosition(v).y, k = dy0 / sy0, hp0 = hip.o.position.clone();
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(hip.o.parent.getWorldQuaternion(q).invert()), ps = 1 / hip.o.parent.getWorldScale(v).x;
+  for (const c of S.clips) {
+    const n = nameOf(c); if (!['walk', 'standing_relax', 'look_around', 'cast_a_spell'].includes(n)) continue;
+    const m = new THREE.AnimationMixer(src), a = m.clipAction(c); a.play(); const N = Math.max(2, Math.ceil(c.duration * 16)), times = [], pos = []; list.forEach(b => (b.keys = []));
+    for (let i = 0; i <= N; i++) { const t = Math.min(c.duration * i / N, c.duration - 1e-4); times.push(c.duration * i / N); a.time = t; m.update(0); src.updateMatrixWorld(true);
+      for (const b of list) {   // parents come before children, so their new directions are ready
+        b.a.getWorldQuaternion(b.w).multiply(b.s0).multiply(b.d0);
+        const P = byBone.get(b.o.parent); if (P) q.copy(P.w); else b.o.parent.getWorldQuaternion(q);
+        q.invert().multiply(b.w); b.keys.push(q.x, q.y, q.z, q.w); }
+      const dy = (pel.a.getWorldPosition(v).y - sy0) * k * ps; pos.push(hp0.x + up.x * dy, hp0.y + up.y * dy, hp0.z + up.z * dy); }
+    a.stop(); m.uncacheRoot(src);
+    const tr = list.map(b => new THREE.QuaternionKeyframeTrack(b.o.name + '.quaternion', times, b.keys)); tr.push(new THREE.VectorKeyframeTrack(hip.o.name + '.position', times, pos));
+    R.clips.push(new THREE.AnimationClip(n, c.duration, tr));
+  }
+}
 function tripoHuman(id, scale = 1) {
-  const R = PEOPLE_AI[id]; if (!R) return null;
+  const R = PEOPLE_AI[id]; if (!R) return null; if (!R.borrowed) try { borrowClips(id); } catch (e) { console.warn('clips not borrowed for', id, e.message); }
   const root = new THREE.Group(), g = SkeletonUtils.clone(R.scene); root.add(g); root.scale.setScalar(scale);
   g.rotation.y += -Math.PI / 2;   // Tripo people face +X in their file; turn them so they face where they walk
   { g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3());   // and stand on their own spot
@@ -510,6 +605,28 @@ function tripoHuman(id, scale = 1) {
       reachArms(root, t, 0.75 * w);
     }
   };
+  // looking at something: the chest turns a little, the neck and head do the rest; talking: small nods and hands that shape the words
+  const _lk = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _hr = { L: new THREE.Vector3(), R: new THREE.Vector3() }; let lookY = 0, lookP = 0, talkW = 0, talkPh = Math.random() * 9;
+  root.userData.lookTo = null; root.userData.talking = false;
+  const lookAndTalk = dt => {
+    const T = root.userData.lookTo; let wy = 0, wp = oneShot || root.userData.tuck > 0.1 ? 0 : -0.32;   // the relaxed stance hangs its head; hold it up
+    if (T && !oneShot) { root.updateMatrixWorld(true); _lk.copy(T); root.worldToLocal(_lk); const y = Math.atan2(_lk.x, _lk.z), d = Math.hypot(_lk.x, _lk.z);
+      if (Math.abs(y) < 2.1 && d > 0.3) { wy = Math.max(-1.15, Math.min(1.15, y)); wp = Math.max(-0.7, Math.min(0.35, Math.atan2(1.5 - _lk.y, d) - 0.32)); } }
+    lookY += (wy - lookY) * Math.min(1, dt * 5); lookP += (wp - lookP) * Math.min(1, dt * 5);
+    talkW += ((root.userData.talking && !oneShot ? 1 : 0) - talkW) * Math.min(1, dt * 6); if (talkW > 0.01) talkPh += dt;
+    const nod = talkW * (Math.sin(talkPh * 5.3) * 0.05 + Math.sin(talkPh * 2.1) * 0.05);
+    if (Math.abs(lookY) < 0.01 && Math.abs(lookP) < 0.01 && talkW < 0.01) return;
+    root.updateMatrixWorld(true); root.getWorldQuaternion(_sq); _rt.set(1, 0, 0).applyQuaternion(_sq);
+    const ax = _rt.clone();
+    if (spine[1]) { rotW(spine[1], _up, lookY * 0.25); rotW(spine[1], ax, Math.min(0, wp) * 0.3); }
+    if (head) { rotW(head, _up, lookY * 0.55 + talkW * Math.sin(talkPh * 1.3) * 0.06); rotW(head, ax, lookP * 0.8 + nod); }
+    if (talkW > 0.02 && seatW < 0.1 && !root.userData.pose) {   // one hand leads, the other answers; they rest between phrases
+      const lead = Math.max(0, Math.sin(talkPh * 0.9)), ans = Math.max(0, Math.sin(talkPh * 0.9 - 2.2)), beat = Math.sin(talkPh * 5.1);
+      _hr.R.set(-0.24 - lead * 0.08, 0.98 + lead * 0.2 + beat * 0.03 * lead, 0.2 + lead * 0.14); _hr.L.set(0.24 + ans * 0.06, 0.96 + ans * 0.16 + beat * 0.03 * ans, 0.2 + ans * 0.12);
+      root.localToWorld(_hr.R); root.localToWorld(_hr.L);
+      const k = talkW * 0.8; if (lead > 0.02) reachArms(root, { R: _hr.R }, k * Math.min(1, lead * 2)); if (ans > 0.02) reachArms(root, { L: _hr.L }, k * Math.min(1, ans * 2));
+    }
+  };
   const thighs = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), pelvis = g.getObjectByName('Pelvis');
   root.userData.pelvisY = () => { if (!pelvis) return 0.5; root.updateMatrixWorld(true); return pelvis.getWorldPosition(new THREE.Vector3()).y - root.position.y; };
   const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _f = new THREE.Vector3();
@@ -542,6 +659,7 @@ function tripoHuman(id, scale = 1) {
       const sm = (a0, b0, x) => { const t = Math.min(1, Math.max(0, (x - a0) / (b0 - a0))); return t * t * (3 - 2 * t); };
       const wi = 1 - sm(0.15, 1.6, speed), wr = acts.run ? sm(5.6, 7.6, speed) : 0;
       TW[idleK] = wi; TW.walk = Math.max(0, 1 - wi - wr); TW.run = wr;
+      if (!acts.walk) { TW[idleK] = 1; TW.walk = TW.run = 0; }   // never fall back to the bare rest pose (arms straight out)
       if (lookT > 0 && acts.look_around && speed < 0.2) { TW.look_around = TW[idleK]; TW[idleK] = 0; }
     }
     // idle life: now and then look around when standing still a while
@@ -574,6 +692,7 @@ function tripoHuman(id, scale = 1) {
       arms.forEach((b, i) => { if (b) b.rotation.z += Math.sin(life * 0.9 + i * 2) * 0.04; });
       calves.forEach((b, i) => { if (b) b.rotation.x += Math.max(0, Math.sin(life * (root.userData.straddle ? 2.4 : 0.8) + i * 3)) * (root.userData.straddle ? 0.05 : 0.12); });
     }
+    lookAndTalk(dt);
     // riding: open the legs to the sides so the hero sits astride the Kin instead of on an invisible chair
     const st = root.userData.straddle || 0;
     if (st && thighs[0] && thighs[1]) {
@@ -871,10 +990,10 @@ function buildKin0(species, { hollow = false, scale = 1, stage = 0, path = null,
         else if (speedS > 0.4 || !A.idle) P.play('walk');
         else P.play('idle');
       }
-      if (A.walk) A.walk.timeScale = !A.idle && speedS <= 0.4 ? 0.12 : Math.min(1.6, Math.max(0.6, speedS / 4));
+      if (A.walk) A.walk.timeScale = !A.idle && speedS <= 0.4 ? 0.4 : Math.min(1.6, Math.max(0.6, speedS / 4));
       if (A.run) A.run.timeScale = Math.min(1.4, Math.max(0.8, speedS / 8));
       if (A.slash) A.slash.timeScale = 1.35;   // snappier hits   // no idle clip: walk barely moving reads as breathing
-      P.mixer.update(dt);
+      P.mixer.update(dt); P.live(dt, speedS, root);
     }
     if (P && P.motion) { kt += dt; mvS += (Math.min(1, speed / 5) - mvS) * Math.min(1, dt * 6); atkS = Math.max(attacking ? 1 : 0, atkS - dt * 4); const pr = (root.userData.recoil || 0);
       P.motion.forEach(u => { u.uT.value = kt; u.uPhase.value += dt * (2 + speed * 1.6); u.uMove.value = Math.max(mvS, 0.08); u.uAtk.value = Math.max(atkS, pr * 2); }); }

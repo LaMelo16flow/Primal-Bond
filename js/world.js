@@ -1,6 +1,6 @@
 // Primal Bond — Brinehollow and the Drowned Coast
 import * as THREE from 'three';
-import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius, groundTexture, propColliders, propShape } from './models.js';
+import { toon, inked, envObj, setGlowBoost, seat, slopeTint, solidRadius, groundTexture, propColliders, propShape, groundFx, LIGHTFX, CLOUD_GLSL } from './models.js';
 import { thornHeight, buildThornwood, inThornwood, TW_PLACES } from './thornwood.js';
 import { ashHeight, buildAshveil, inAshveil, inLava, AV_PLACES } from './ashveil.js';
 export { inThornwood, TW_PLACES, inAshveil, AV_PLACES };
@@ -79,23 +79,23 @@ function xroadHeight(x, z) {
   return h;
 }
 function buildOpenWorld(scene, put, colliders, updaters) {
-  const dirt = new THREE.Color(0.62, 0.52, 0.38), c = new THREE.Color();
+  const dirt = new THREE.Color().setRGB(0.7, 0.56, 0.4, THREE.SRGBColorSpace), c = new THREE.Color();
   for (const G of REGIONS2) {
     const gg = new THREE.PlaneGeometry(G.size, G.size, G.seg, G.seg).rotateX(-Math.PI / 2), pos = gg.attributes.position, cols = [];
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + G.cx, z = pos.getZ(i) + G.cz, h = G.h(x, z); pos.setY(i, h);
       const k = Math.min(1, Math.max(0, (h - 1) / 7));
-      c.setRGB(G.colA[0] + (G.colB[0] - G.colA[0]) * k, G.colA[1] + (G.colB[1] - G.colA[1]) * k, G.colA[2] + (G.colB[2] - G.colA[2]) * k);
-      if (h < WATER_Y + 0.6) c.lerp(new THREE.Color(0.86, 0.8, 0.62), 0.8);   // sandy shore
+      c.setRGB(G.colA[0] + (G.colB[0] - G.colA[0]) * k, G.colA[1] + (G.colB[1] - G.colA[1]) * k, G.colA[2] + (G.colB[2] - G.colA[2]) * k, THREE.SRGBColorSpace);
+      if (h < WATER_Y + 0.6) c.lerp(new THREE.Color('#dbcc9e'), 0.8);   // sandy shore
       // patches of lighter and darker ground, wildflower meadows and bare rock, so it isn't one flat colour
       const nz = Math.sin(x * 0.09 + Math.sin(z * 0.05) * 2) * Math.cos(z * 0.08 - x * 0.03);
       c.multiplyScalar(0.88 + nz * 0.16);
-      if (nz > 0.55 && h > WATER_Y + 1) c.lerp(G.id === 'lake' ? new THREE.Color(0.86, 0.62, 0.78) : new THREE.Color(0.92, 0.82, 0.42), (nz - 0.55) * 1.4);
-      if (nz < -0.6) c.lerp(new THREE.Color(0.55, 0.52, 0.48), (-nz - 0.6) * 1.6);
+      if (nz > 0.55 && h > WATER_Y + 1) c.lerp(G.id === 'lake' ? new THREE.Color('#c98fb4') : new THREE.Color('#c9b45a'), (nz - 0.55) * 1.4);
+      if (nz < -0.6) c.lerp(new THREE.Color('#8c857a'), (-nz - 0.6) * 1.6);
       cols.push(c.r, c.g, c.b);
     }
     gg.translate(G.cx, 0, G.cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#8a7c6a');
-    const m = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(G.tex, G.size), gradientMap: toon('#fff').gradientMap }));
+    const m = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(G.tex, G.size), gradientMap: toon('#fff').gradientMap })));
     m.receiveShadow = true; scene.add(m);
     // the same living sea as the coast (shallow-to-deep colour, foam at the shore), around and inside each land
     const AREA = [G.cx - G.size / 2 - 10, G.cz - G.size / 2 - 10, G.size + 20, G.size + 20], DN = 128, dd = new Uint8Array(DN * DN * 4);
@@ -114,10 +114,10 @@ function buildOpenWorld(scene, put, colliders, updaters) {
     const gg = new THREE.PlaneGeometry(L, ROAD_W, Math.round(L / 2.4), ROAD_W / 2).rotateX(-Math.PI / 2), pos = gg.attributes.position, cols = [];
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) + cxm, z = pos.getZ(i) + R.cz; pos.setY(i, xroadHeight(x, z) ?? 0);
-      c.setRGB(0.4, 0.58, 0.3).lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(z - xroadCenter(R, x)))) * 0.7); cols.push(c.r, c.g, c.b);
+      c.setRGB(0.4, 0.58, 0.3, THREE.SRGBColorSpace).lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(z - xroadCenter(R, x)))) * 0.7); cols.push(c.r, c.g, c.b);
     }
     gg.translate(cxm, 0, R.cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
-    scene.add(new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', L), gradientMap: toon('#fff').gradientMap })));
+    const rm = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', L), gradientMap: toon('#fff').gradientMap }))); rm.receiveShadow = true; scene.add(rm);
     let k = 11; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
     for (let x = Math.min(R.x0, R.x1) + 20; x < Math.max(R.x0, R.x1) - 20; x += 6.5) for (const side of [-1, 1]) {
       const name = R.trees[(rnd() * R.trees.length) | 0];
@@ -134,6 +134,19 @@ function buildOpenWorld(scene, put, colliders, updaters) {
     }
   };
   const [hi, lk] = REGIONS2;
+  // grass and wildflowers along the roads and over the two lands, in patches so the camera only draws the ones in view
+  const patch = (n, x0, x1, z0, z1, ok, cols, tall, flowers) => {
+    const pick = () => { const x = x0 + Math.random() * (x1 - x0), z = z0 + Math.random() * (z1 - z0), h = height(x, z);
+      return h > WATER_Y + 0.7 && Math.sin(x * 0.31 + z * 0.17) + Math.sin(z * 0.23 - x * 0.11) > -0.9 && ok(x, z) ? [x, h, z] : null; };
+    const gt = grassField(scene, n, pick, cols, tall, true); updaters.push((dt, t) => gt(t));
+    if (flowers) flowerField(scene, flowers, pick, ['#ffe070', '#ffffff', '#b08aff', '#ff9a5a']);
+  };
+  { const R = ROADS[0]; for (let z = R.z0; z > R.z1; z -= 40) { const k = (R.z0 - z) / (R.z0 - R.z1), z1 = Math.max(R.z1, z - 40);
+    patch(4200, -26, 26, z1, z, (x, zz) => Math.abs(x - roadCenter(R, zz)) > 2.6 + Math.random() * 1.4, k < 0.6 ? ['#4a8a3e', '#a8d06a'] : ['#2f6a3a', '#7ab070'], 1, k < 0.6 ? 60 : 0); } }
+  for (const R of XROADS) { const a = Math.min(R.x0, R.x1), b = Math.max(R.x0, R.x1); for (let x = a; x < b; x += 40) { const x1 = Math.min(b, x + 40);
+    patch(3400, x, x1, R.cz - 22, R.cz + 22, (xx, z) => Math.abs(z - xroadCenter(R, xx)) > 2.6 + Math.random() * 1.4, ['#4a8a3e', '#a8d06a'], 1, 50); } }
+  for (const G of [hi, lk]) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const s = 34, x = G.cx - 68 + i * s, z = G.cz - 68 + j * s;
+    patch(2600, x, x + s, z, z + s, () => true, G === hi ? ['#4a7a40', '#b0c070'] : ['#3f8a50', '#a0dc8a'], 1.1, G === hi ? 20 : 70); }
   scatter(hi, ['pine0', 'pine0', 'rock0', 'rock1', 'stone0', 'bush1', 'oak1'], 130, 17);
   scatter(hi, ['pillar0', 'arch', 'cwall', 'stone0'], 14, 29);                                   // ruins of an old Primal temple
   scatter(lk, ['oak0', 'oak1', 'bush0', 'bush1', 'shroom0', 'palm0', 'rock0'], 110, 41);
@@ -170,17 +183,17 @@ function buildRoads(scene) {
   for (const R of ROADS) {
     const L = R.z0 - R.z1, segz = Math.round(L / 2.4);
     const gg = new THREE.PlaneGeometry(ROAD_W, L, ROAD_W / 2, segz).rotateX(-Math.PI / 2);
-    const pos = gg.attributes.position, cols = [], c = new THREE.Color(), dirt = new THREE.Color(0.62, 0.52, 0.38);
+    const pos = gg.attributes.position, cols = [], c = new THREE.Color(), dirt = new THREE.Color().setRGB(0.7, 0.56, 0.4, THREE.SRGBColorSpace);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i) + (R.z0 + R.z1) / 2, t = (R.z0 - z) / L;
       pos.setZ(i, pos.getZ(i)); pos.setY(i, roadHeight(x, z) ?? 0);
-      c.setRGB(R.colA[0] + (R.colB[0] - R.colA[0]) * t, R.colA[1] + (R.colB[1] - R.colA[1]) * t, R.colA[2] + (R.colB[2] - R.colA[2]) * t);
+      c.setRGB(R.colA[0] + (R.colB[0] - R.colA[0]) * t, R.colA[1] + (R.colB[1] - R.colA[1]) * t, R.colA[2] + (R.colB[2] - R.colA[2]) * t, THREE.SRGBColorSpace);
       c.lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(x - roadCenter(R, z)))) * 0.7);   // worn footpath
       cols.push(c.r, c.g, c.b);
     }
     gg.translate(0, 0, (R.z0 + R.z1) / 2);
     gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
-    const m = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(R.trees[0] === 'deadtree0' ? 'ash' : 'grass', L), gradientMap: toon('#fff').gradientMap }));
+    const m = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(R.trees[0] === 'deadtree0' ? 'ash' : 'grass', L), gradientMap: toon('#fff').gradientMap })));
     m.receiveShadow = true; scene.add(m);
   }
 }
@@ -297,7 +310,7 @@ void main(){
 
 // Grass blades: one instanced mesh, swaying in the wind in the vertex shader
 export const GRASS = [];   // every grass/flower field, so the quality setting can thin them out
-export function grassField(scene, count, pick, colors, tall = 1) {
+export function grassField(scene, count, pick, colors, tall = 1, cull = false) {
   const g = new THREE.BufferGeometry();
   const w = 0.055, hgt = 0.62 * tall;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w * 0.6, hgt * 0.5, 0, w * 0.6, hgt * 0.5, 0, 0, hgt, 0], 3));
@@ -309,9 +322,14 @@ export function grassField(scene, count, pick, colors, tall = 1) {
   const uniforms = { time: { value: 0 } };
   mat.onBeforeCompile = sh => {
     sh.uniforms.time = uniforms.time;
-    sh.vertexShader = 'uniform float time;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(sh.uniforms, { uT: LIGHTFX.uT, uCloud: LIGHTFX.uCloud, uFeet: LIGHTFX.uFeet });
+    sh.vertexShader = 'uniform float time; uniform vec3 uFeet[8];\n' + CLOUD_GLSL + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vec4 wp = instanceMatrix * vec4(0.0,0.0,0.0,1.0);
+      vColor.rgb *= cloudShade((modelMatrix * wp).xz) * (0.88 + 0.24 * cfH(wp.xz));   // cloud shadows, and no two blades quite the same green
       float sway = sin(time * 1.6 + wp.x * 0.35 + wp.z * 0.25) * 0.5 + sin(time * 3.1 + wp.x * 0.9) * 0.15;
+      vec2 gp = (modelMatrix * wp).xz, push = vec2(0.0); float flatK = 0.0;
+      for (int i = 0; i < 8; i++) { vec2 dv = gp - uFeet[i].xy; float dd = length(dv) / uFeet[i].z, fk = 1.0 - smoothstep(0.5, 1.5, dd); flatK = max(flatK, fk); push += dv / max(length(dv), 0.05) * fk; }
+      float hy = transformed.y; transformed.y *= 1.0 - flatK * 0.72; transformed.xz += push * hy * 0.5;
       transformed.x += sway * transformed.y * 0.35; transformed.z += sway * transformed.y * 0.2;`);
   };
   const im = new THREE.InstancedMesh(g, mat, count);
@@ -324,7 +342,7 @@ export function grassField(scene, count, pick, colors, tall = 1) {
     const s = 0.55 + Math.random() * 0.7; sc.set(s, s * (0.6 + Math.random() * 0.8), s);
     p.set(r[0], r[1] - 0.03, r[2]); m.compose(p, q, sc); im.setMatrixAt(n++, m);
   }
-  im.count = n; im.receiveShadow = true; im.frustumCulled = false;
+  im.count = n; im.receiveShadow = true; im.frustumCulled = cull; if (cull) im.computeBoundingSphere();
   scene.add(im); GRASS.push({ im, full: n });
   return t => (uniforms.time.value = t);
 }
@@ -420,7 +438,7 @@ export function buildWorld(scene) {
     colors.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); gg.computeVertexNormals(); slopeTint(gg, '#9a8268');
-  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', 170), gradientMap: toon('#fff').gradientMap }));
+  const ground = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', 170), gradientMap: toon('#fff').gradientMap })));
   ground.receiveShadow = true; scene.add(ground);
 
   // sea with shallow-to-deep colour, sparkles and moving foam at the shore
@@ -565,7 +583,7 @@ export function buildWorld(scene) {
   const rainLines = new THREE.LineSegments(rainGeo, rainMat); rainLines.frustumCulled = false; scene.add(rainLines);
   const drops = Array.from({ length: RAIN_N }, () => ({ x: (Math.random() - 0.5) * 50, y: Math.random() * 22, z: (Math.random() - 0.5) * 50 }));
   let rain = 0, rainGoal = 0, weatherT = 60 + Math.random() * 120;
-  const daySky = [new THREE.Color('#2f6fe0'), new THREE.Color('#9fd2ff'), new THREE.Color('#dff1ff')];   // clear bold-toon blue
+  const daySky = [new THREE.Color('#2f6fe0'), new THREE.Color('#9fd2ff'), new THREE.Color('#b4d8f2')];   // clear bold-toon blue
   const sunsetSky = [new THREE.Color('#4a4a98'), new THREE.Color('#ffa86a'), new THREE.Color('#ffd8a0')];
   const nightSky = [new THREE.Color('#060a1c'), new THREE.Color('#18224a'), new THREE.Color('#2a3260')];
   const tmpC = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
@@ -578,7 +596,7 @@ export function buildWorld(scene) {
     colliders, sun, tw,
     setQuality(q) {
       const k = { min: 0, low: 0.15, medium: 0.45, high: 0.85, ultra: 1 }[q] ?? 1;
-      GRASS.forEach(g => (g.im.count = Math.floor(g.full * k)));
+      GRASS.forEach(g => { g.im.count = Math.floor(g.full * k); g.im.visible = g.im.count > 0; });
       sun.castShadow = q !== 'low' && q !== 'min';
       const big = q === 'high' || q === 'ultra', size = q === 'ultra' ? 4096 : big ? 2048 : 1024;
       const sr = q === 'ultra' ? 55 : big ? 40 : 28; sun.shadow.camera.left = sun.shadow.camera.bottom = -sr; sun.shadow.camera.right = sun.shadow.camera.top = sr; sun.shadow.camera.updateProjectionMatrix();
@@ -593,8 +611,8 @@ export function buildWorld(scene) {
     get raining() { return rain > 0.3; },
     setRain(v) { rain = rainGoal = v; weatherT = 200; },
     // hour: 0..24. Drives the sun, sky colours, light, stars, glowing windows, fireflies and rain.
-    update(dt, t, focus, hour = 16) {
-      updaters.forEach(u => u(dt, t));
+    update(dt, t, focus, hour = 16, cam = null) {
+      updaters.forEach(u => u(dt, t)); LIGHTFX.uT.value = t;
       skyMat.uniforms.time.value = t;
       const ang = (hour - 6) / 12 * Math.PI, sy = Math.sin(ang);                        // sun height: 0 at 6h/18h, 1 at noon
       const sunDir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(-0.4, sy), 0.45).normalize();
@@ -623,6 +641,8 @@ export function buildWorld(scene) {
       sun.position.set(focus.x + lightDir.x * 60, Math.max(8, lightDir.y * 60), focus.z + lightDir.z * 60);
       sun.target.position.set(focus.x, 0, focus.z);
       setGlowBoost(1 + night * 1.6);
+      LIGHTFX.uCloud.value = 0.3 * (1 - night) * (1 - rain * 0.7) * (inAv ? 0.5 : inTw ? 0.7 : 1);
+      LIGHTFX.uRim.value.copy(sunCol).multiplyScalar(1 - rain * 0.5); LIGHTFX.uSunV.value.copy(lightDir); if (cam) LIGHTFX.uSunV.value.transformDirection(cam.matrixWorldInverse);
       // fireflies near the player at night
       ffMat.opacity = night * (1 - rain) * 0.75;
       flies.forEach(fl => { const u = fl.userData; fl.position.set(focus.x + Math.cos(t * 0.2 + u.o) * u.r, height(focus.x, focus.z) + 0.6 + Math.sin(t * 0.9 + u.o * 2) * 0.6 + (u.o % 1.5), focus.z + Math.sin(t * 0.17 + u.o * 1.3) * u.r); });

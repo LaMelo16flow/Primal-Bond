@@ -2,6 +2,7 @@
 // Thousands of separate meshes (plus their ink outlines) were the main cost per frame; merged, each
 // material in each 48 m cell is one draw call, and far cells are still culled by the camera.
 import * as THREE from 'three';
+import { isFoliage } from './models.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL = 24;
@@ -24,14 +25,20 @@ export function bakeStatic(scene) {
   const groups = new Map();
   scene.updateMatrixWorld(true);
   for (const root of roots) {
+    const leafy = isFoliage(root.userData.envName), top = leafy ? new THREE.Box3().setFromObject(root) : null;
     const cx = Math.floor(root.position.x / CELL), cz = Math.floor(root.position.z / CELL);
     root.traverse(m => {
       if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || Array.isArray(m.material)) return;
       const g = m.geometry, attrs = Object.keys(g.attributes).sort().join(',') + (g.index ? '+i' : '');
-      const key = `${cx},${cz}|${m.material.uuid}|${attrs}|${m.castShadow ? 1 : 0}`;
+      const key = `${cx},${cz}|${m.material.uuid}|${attrs}|${m.castShadow ? 1 : 0}${leafy ? 'w' : ''}`;
       let e = groups.get(key); if (!e) groups.set(key, e = { mat: m.material, cast: m.castShadow, recv: m.receiveShadow, geos: [] });
       const gg = g.clone(); gg.applyMatrix4(m.matrixWorld);
       for (const k of Object.keys(gg.attributes)) if (!['position', 'normal', 'color', 'uv'].includes(k)) gg.deleteAttribute(k);
+      if (leafy) {   // trunks stand still, crowns move; dead trees barely bend
+        const p = gg.attributes.position, H = Math.max(0.5, top.max.y - top.min.y), sw = new Float32Array(p.count), amp = /dead/.test(root.userData.envName) ? 0.03 : /bush/.test(root.userData.envName) ? 0.07 : 0.2;
+        for (let i = 0; i < p.count; i++) { const h = Math.max(0, (p.getY(i) - top.min.y) / H - 0.25) / 0.75; sw[i] = h * h * amp; }
+        gg.setAttribute('sway', new THREE.BufferAttribute(sw, 1));
+      }
       e.geos.push(gg);
     });
   }

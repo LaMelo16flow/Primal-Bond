@@ -9,7 +9,7 @@ import { PADS, DECKS, buildWorld, height, walkable, WATER_Y, resolveCollisions, 
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
-import { setGroundDetail, envObj, reachArms, hasArms } from './models.js';
+import { setGroundDetail, envObj, reachArms, hasArms, LIGHTFX } from './models.js';
 import { initMinimap, drawMinimap } from './minimap.js';
 import { speak } from './voice.js';
 import { icon } from './icons.js';
@@ -47,14 +47,15 @@ canvas.addEventListener('webglcontextlost', e => {
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// bold toon colour: filmic curve, then extra saturation and a touch of contrast on every pixel (almost free)
+// bold toon colour, the same on every quality level: colours keep their strength up to the highlights, which roll off
+// softly instead of burning to white; then extra saturation and a touch of contrast (almost free)
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
   `vec3 CustomToneMapping( vec3 color ) {
-    color = ACESFilmicToneMapping( color );
+    color = NeutralToneMapping( color * 1.08 );
     float l = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
-    color = mix( vec3( l ), color, 1.25 );
-    color = ( color - 0.5 ) * 1.07 + 0.5;
+    color = max( mix( vec3( l ), color, 1.08 ), 0.0 );
+    color = mix( color, color * color * ( 3.0 - 2.0 * color ), 0.08 );
     return clamp( color, 0.0, 1.0 );
   }`);
 renderer.toneMapping = THREE.CustomToneMapping;
@@ -64,7 +65,7 @@ const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 210);   // far plane foll
 // painterly glow: bright things (lanterns, runes, crystals, the sun) softly bleed light
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.82);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.92);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const smaa = new SMAAPass(innerWidth, innerHeight); smaa.enabled = false; composer.addPass(smaa);   // Ultra: smooth edges after colour grading
@@ -87,6 +88,7 @@ function applyQuality() {
   bloom.enabled = quality === 'medium' || hiQ; bloom.strength = quality === 'ultra' ? 0.5 : hiQ ? 0.45 : 0.35; smaa.enabled = quality === 'ultra';
   renderer.toneMappingExposure = quality === 'ultra' ? 1.05 : 1;
   if (world) world.setQuality(quality);
+  try { BLOB_MAT.opacity = world.sun.castShadow ? 0.2 : 0.32; } catch (e) {}   // with real shadows on, only a light touch under the feet
   resize();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
@@ -147,13 +149,13 @@ function rebuildPlayer() {
 }
 // soft round shadow under characters and Kin when real shadows are off (Minimum/Low), so they sit on the ground
 const BLOB_GEO = new THREE.CircleGeometry(0.55, 16).rotateX(-Math.PI / 2);
-const BLOB_MAT = new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.32, depthWrite: false });
+const BLOB_MAT = /* soft contact shadow under every character */ new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.32, depthWrite: false });
 function place(e, dt = 0, lift = 0) {
   const gy = height(e.pos.x, e.pos.z);
   e.obj.position.set(e.pos.x, gy + lift, e.pos.z);
   if (!e.blob) { e.blob = new THREE.Mesh(BLOB_GEO, BLOB_MAT); e.blob.renderOrder = 1; scene.add(e.blob);
     const b = new THREE.Box3().setFromObject(e.obj); e.blobS = Math.max(0.6, Math.min(3.5, Math.max(b.max.x - b.min.x, b.max.z - b.min.z) * 0.55)); }
-  e.blob.visible = e.obj.visible && !world.sun.castShadow;
+  e.blob.visible = e.obj.visible;
   if (e.blob.visible) { e.blob.position.set(e.pos.x, gy + 0.05, e.pos.z); e.blob.scale.setScalar(e.blobS); }
   const cur = e.obj.rotation.y; let d = e.yaw - cur;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -1664,15 +1666,32 @@ async function roadIntro(i) {
     await sayDuring('', t(i === 0 ? 'd_road0' : 'd_road1', { name: state.name }), shot(at(roadCenter(R, (p.z + far) / 2) + 14, 30, (p.z + far) / 2 + 40), at(0, 4, far), at(p.x + 2, height(p.x, p.z) + 3, p.z + 6), at(p.x, height(p.x, p.z) + 1.2, p.z - 4), 3.5));
   });
 }
+// the first time you reach a land, on foot or by travel, its opening scene plays (it waits for a fight or a talk to end)
+async function arriveScene() {
+  const f = state.flags, z = player.pos.z, av = inAshveil(z), tw = !av && inThornwood(z);
+  if (!(av && !f.avIntro) && !(tw && !f.twIntro)) return;
+  if (engaged || phase !== 'play' || UI.isBusy() || race) { setTimeout(arriveScene, 1200); return; }
+  if (av) { f.avIntro = true; respawnBramKin(); } else f.twIntro = true;
+  save();
+  await cutscene(async () => {
+    const p = player.pos;
+    if (av) {
+      UI.actCard(t('act2'), t('act2Name'));
+      await shot(at(p.x - 8, 24, p.z - 20), at(p.x, 6, p.z - 120), at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), 4.5);
+      await sayDuring('', t('d_avIntro', { name: state.name }), shot(at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), at(p.x + 1.5, height(p.x, p.z) + 2.2, p.z + 4), at(p.x, height(p.x, p.z) + 1.2, p.z - 2), 3.5));
+    } else {
+      await shot(at(p.x + 6, 26, p.z - 30), at(p.x, 8, p.z - 60), at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), 4);
+      await sayDuring('', t('d_twIntro', { name: state.name }), shot(at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), at(p.x + 1.5, height(p.x, p.z) + 2.2, p.z + 4), at(p.x, height(p.x, p.z) + 1.2, p.z - 2), 3.5));
+    }
+  });
+}
 async function travel(dest, music, title, walk = false) {
   traveling = true;
   if (walk) {   // arriving on foot: no fade, no jump
     if (music === 'forest' && inThornwood(dest.z) && !state.flags.twOpen) { state.flags.twOpen = true; updateObjective(); }
     if (inAshveil(dest.z) && !state.flags.avOpen) { state.flags.avOpen = true; updateObjective(); }
     SFX.music(music); UI.toast(title, 2600); traveling = false; save();
-    if (inAshveil(dest.z) && !state.flags.avIntro) { state.flags.avIntro = true; respawnBramKin(); }
-    if (inThornwood(dest.z) && !state.flags.twIntro) state.flags.twIntro = true;
-    return;
+    arriveScene(); return;
   }
   phase = 'cutscene';
   await UI.fade(true);
@@ -1691,24 +1710,8 @@ async function travel(dest, music, title, walk = false) {
   await UI.fade(false);
   UI.toast(title, 2600);
   traveling = false; save();
-  if (inAshveil(dest.z) && !state.flags.avIntro) {
-    state.flags.avIntro = true; respawnBramKin();
-    await cutscene(async () => {
-      const p = player.pos;
-      await shot(at(p.x - 8, 24, p.z - 20), at(p.x, 6, p.z - 120), at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), 4.5);
-      await sayDuring('', t('d_avIntro', { name: state.name }), shot(at(p.x + 4, 12, p.z - 8), at(p.x, 3, p.z - 40), at(p.x + 1.5, height(p.x, p.z) + 2.2, p.z + 4), at(p.x, height(p.x, p.z) + 1.2, p.z - 2), 3.5));
-    });
-    return;
-  }
-  if (inAshveil(dest.z)) respawnBramKin();
-  if (music === 'forest' && !state.flags.twIntro && inThornwood(dest.z)) {
-    state.flags.twIntro = true;
-    await cutscene(async () => {
-      const p = player.pos;
-      await shot(at(p.x + 6, 26, p.z - 30), at(p.x, 8, p.z - 60), at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), 4);
-      await sayDuring('', t('d_twIntro', { name: state.name }), shot(at(p.x + 3, 14, p.z - 12), at(p.x, 4, p.z - 40), at(p.x + 1.5, 2.4, p.z + 4), at(p.x, 1.4, p.z - 2), 3.5));
-    });
-  }
+  if (inAshveil(dest.z) && state.flags.avIntro) respawnBramKin();
+  arriveScene();
 }
 
 // ---------- Thornwood story ----------
@@ -1771,6 +1774,35 @@ async function corinYields(w) {
   ringFx(w.pos, 2, '#8fb8ff', 0.6); removeWild(w);
   state.flags.corinBeat = true; gainXP(60); phase = 'play'; updateObjective(); save();
 }
+// Act 1's hook from the Story Bible: a masked member of the Choir saves the hero, says one line, and is gone
+async function choirScene(b) {
+  const p = player.pos, dx = b.x - p.x, dz = b.z - p.z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, gp = height(p.x, p.z);
+  const e = { pos: V(p.x + ux * 2.4, 0, p.z + uz * 2.4), yaw: Math.atan2(ux, uz), speed: 0, obj: buildHuman({ tripo: 'wren', gender: 'girl', skin: SKINS[0], hair: 'long', hairColor: '#e8e8f0', outfit: '#2a1a3a', cape: '#6a4a9a' }) };
+  scene.add(e.obj); e.obj.visible = false; place(e, 1); e.obj.rotation.y = e.yaw; e.obj.userData.anim(0.02, 0);
+  const head = e.obj.getObjectByName('Head');
+  if (head) {   // the Choir's mask: pale, featureless but for two violet eyes
+    e.obj.updateMatrixWorld(true); const h = head.getWorldPosition(V()); e.obj.worldToLocal(h);
+    const mask = new THREE.Group(), shell = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14, 0, Math.PI, 0.35, Math.PI * 0.68), new THREE.MeshToonMaterial({ color: '#efe8dc', side: THREE.DoubleSide })); shell.scale.set(0.82, 1.2, 0.8); mask.add(shell);
+    const glow = new THREE.MeshBasicMaterial({ color: '#8f5cf0' });
+    for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 8, 6), glow); eye.scale.set(1.7, 0.6, 0.6); eye.position.set(0.034 * s, 0.012, 0.074); eye.rotation.z = -0.2 * s; mask.add(eye); }
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.05, 0.006), glow); mark.position.set(0, 0.062, 0.071); mark.rotation.x = -0.45; mask.add(mark);
+    mask.position.set(h.x, h.y + 0.075, h.z + 0.075); e.obj.add(mask); e.obj.updateMatrixWorld(true); head.attach(mask);
+  }
+  let run = true; const tick = f => { if (run) { place(e, 0.016); e.obj.userData.anim(0.016, 0); requestAnimationFrame(tick); } }; requestAnimationFrame(tick);
+  player.yaw = Math.atan2(ux, uz);
+  // the rot lunges, and someone steps in
+  const side = V(-uz, 0, ux), c = (f, s, y) => { const x = p.x + ux * f + side.x * s, z = p.z + uz * f + side.z * s; return V(x, Math.max(gp + y, height(x, z) + 0.35), z); };
+  shake = 0.7; SFX.play('roar'); for (let i = 0; i < 5; i++) setTimeout(() => burstFx(V(b.x - ux * i * 1.1, height(b.x, b.z) + 1, b.z - uz * i * 1.1), '#a04cff', 14, 0.13), i * 130);
+  await sayDuring('', [t('d_choir1')], shot(c(-3.2, 1.6, 2.2), c(6, 0, 1.4), c(-2.4, 1.3, 1.9), c(4, 0, 1.3), 2));
+  e.obj.visible = true; player.obj.userData.act && player.obj.userData.act('hit_to_body', 0.9); e.obj.userData.act && e.obj.userData.act('cast_a_spell', 2.2);
+  ringFx(e.pos, 5, '#cba6ff', 0.9); burstFx(V(e.pos.x, gp + 1.4, e.pos.z), '#e8d8ff', 34, 0.12); SFX.play('bond');
+  await sayDuring('', [t('d_choir2')], shot(c(-2.2, 1.5, 1.7), c(2.4, 0, 1.3), c(-0.6, 1.9, 1.6), c(2.4, 0, 1.35), 2.4));
+  e.yaw = Math.atan2(-ux, -uz);
+  await sayDuring('', [t('d_choir3')], shot(c(0.5, 1, 1.55), c(2.4, 0, 1.4), c(0.95, 0.55, 1.52), c(2.4, 0, 1.42), 2.6));
+  await UI.say('???', [t('d_choirSay')]);
+  ringFx(e.pos, 3, '#cba6ff', 0.7); burstFx(V(e.pos.x, gp + 1.2, e.pos.z), '#cba6ff', 40, 0.12); run = false; scene.remove(e.obj); if (e.blob) scene.remove(e.blob);
+  await sayDuring('', [t('d_choir4')], shot(c(-2.6, 1.4, 1.9), c(2, 0, 1.3), c(-4.2, 2.4, 3.2), c(4, 0, 1.6), 3));
+}
 async function answerSylvara(w) {
   phase = 'cutscene';
   await UI.say('Sylvara', t('d_sylvaraCalm'));
@@ -1785,6 +1817,7 @@ async function answerSylvara(w) {
   addShards(2);
   await cutscene(async () => {
     const p = player.pos;
+    await choirScene(w.pos);
     await sayDuring('', t('d_elaraClue', { name: state.name }), shot(at(p.x + 2, 1.6, p.z + 2.5), at(p.x, 1.2, p.z), at(p.x - 1, 6, p.z + 6), at(p.x, 14, p.z - 60), 7));
   });
   updateObjective(); save();
@@ -2324,6 +2357,7 @@ function startPlay(isNew = false) {
     camYaw = -2.3; save();
     cutscene(async () => {
       UI.toast(t('areaCoast'), 3200);
+      UI.actCard(t('act1'), t('act1Name'));
       await shot(V(40, 18, 70), V(0, 2, 0), V(-12, 9, 40), at(-30, 6, 22), 4.5);
       await shot(V(-12, 9, 40), at(-30, 6, 22), at(player.pos.x + 4, 2.4, player.pos.z + 5), at(player.pos.x, 1.4, player.pos.z), 2.5);
     });
@@ -2426,6 +2460,63 @@ async function cutscene(fn) {
 // a line of dialogue while the camera keeps moving
 const sayDuring = (who, lines, move) => Promise.all([move, UI.say(who, lines)]);
 
+// ---------- conversations: who is talking, where they look, and a camera that frames them ----------
+let convoK = 0, convoE = null; const convoPos = V(), convoLook = V(), _cp = V(), _cl = V(); let convoSide = 1, convoFor = null;
+const headY = n => (n.obj.scale.y || 1) * 1.5;
+function speakerBody() {
+  const who = UI.isBusy() ? UI.talkState.who : null; if (!who) return null;
+  if (who === 'Sylvara' || who === 'Kharnox') return wilds.find(w => w.boss) || null;
+  let best = null, bd = 9;
+  for (const n of npcs) { const d = flat(n.pos, player.pos); if (d >= bd || !n.obj.visible) continue;
+    const id = n.id, hit = t(id) === who || (id.startsWith('folk') && who === t('villager')) || (id === 'arena' && who === t('arenaMaster')) || (id.startsWith('rival_') && who === t('rivalName')) || (id.startsWith('duel_') && d < 5);
+    if (hit) { best = n; bd = d; } }
+  return best;
+}
+function updateConvo(dt) {
+  const n = speakerBody(), T = UI.talkState;
+  if (convoE && convoE !== n && convoE.obj.userData) convoE.obj.userData.talking = false;
+  convoE = n;
+  if (n) n.obj.userData.talking = T.typing;
+  // the hero faces whoever speaks; on their own they glance at the Kin they fight, a person nearby, or their partner
+  let look = null;
+  if (n) { look = V(n.pos.x, height(n.pos.x, n.pos.z) + (n.boss ? 3.5 : headY(n)), n.pos.z); if (!player.sitOn && !riding && !player.speed) player.yaw = Math.atan2(n.pos.x - player.pos.x, n.pos.z - player.pos.z); }
+  else if (engaged && engaged.state !== 'flee') look = V(engaged.pos.x, height(engaged.pos.x, engaged.pos.z) + 0.9, engaged.pos.z);
+  else { let bd = 5; for (const q of npcs) { if (!q.obj.visible) continue; const d = flat(q.pos, player.pos); if (d < bd) { bd = d; look = V(q.pos.x, height(q.pos.x, q.pos.z) + headY(q), q.pos.z); } }
+    if (!look && comp && !riding && player.speed < 0.5 && Math.sin(elapsed * 0.35) > 0.3) look = V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z); }
+  if (player.obj) player.obj.userData.lookTo = look;
+  const hp = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.5, player.pos.z);
+  for (const q of npcs) if (q.obj.visible) q.obj.userData.lookTo = flat(q.pos, player.pos) < 7 ? hp : null;
+  if (comp) comp.obj.userData.lookTo = engaged && engaged.state !== 'flee' ? V(engaged.pos.x, height(engaged.pos.x, engaged.pos.z) + 0.6, engaged.pos.z) : player.speed < 0.5 ? hp : null;
+  for (const w of wilds) if (w.obj.visible) w.obj.userData.lookTo = flat(w.pos, player.pos) < (w.boss ? 25 : 8) ? hp : null;
+  if (phase === 'play') $('hud').classList.toggle('dim', !!n);
+  // grass bends away from the eight nearest bodies, so small Kin can be seen in a meadow
+  if (quality !== 'min') { const F = LIGHTFX.uFeet.value, L = [player, comp, ...wilds, ...npcs].filter(e => e && e.obj && e.obj.visible !== false && flat(e.pos, player.pos) < 26).sort((a, b) => flat(a.pos, player.pos) - flat(b.pos, player.pos));
+    for (let i = 0; i < 8; i++) { const e = L[i]; if (e) F[i].set(e.pos.x, e.pos.z, e === player || e.home ? 0.6 : Math.max(0.9, Math.min(4, bodyR(e) * 1.5))); else F[i].set(1e5, 1e5, 1); } }
+  if (n && phase !== 'title' && phase !== 'creator') {
+    frameConvo(n, T.choosing);
+    // the partner steps out of the picture, to the hero's far side, and listens
+    if (comp && !riding && !n.boss) { let dx = player.pos.x - n.pos.x, dz = player.pos.z - n.pos.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+      const g = V(player.pos.x + dx * 0.5 + dz * convoSide * 1.5, 0, player.pos.z + dz * 0.5 - dx * convoSide * 1.5), d = flat(g, comp.pos);
+      if (d > 0.15 && d < 12) { const s = Math.min(d, dt * 4.5) / d; comp.pos.x += (g.x - comp.pos.x) * s; comp.pos.z += (g.z - comp.pos.z) * s; }
+      comp.yaw = Math.atan2(n.pos.x - comp.pos.x, n.pos.z - comp.pos.z); place(comp, dt); }
+  }
+}
+// over the shoulder: the speaker while they talk, the hero while you choose. The dialogue box covers the bottom, so faces sit high.
+function frameConvo(n, choosing) {
+  let dx = player.pos.x - n.pos.x, dz = player.pos.z - n.pos.z; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  const A = choosing && !n.boss ? player : n, B = A === n ? player : n, s = A === n ? 1 : -1, h = n.boss ? 0 : A === player ? 1.5 : headY(n);
+  const spot = side => { const px = -dz * side, pz = dx * side;
+    return n.boss ? V(n.pos.x + dx * 9 + px * 3, 0, n.pos.z + dz * 9 + pz * 3) : V(A.pos.x + dx * s * 2.1 + px * 1.05, 0, A.pos.z + dz * s * 2.1 + pz * 1.05); };
+  // how much is in the way from that side: lamps, walls or fences beside the camera or on the line to the face
+  const crowd = p => { let k = 0; const vx = A.pos.x - p.x, vz = A.pos.z - p.z, L2 = vx * vx + vz * vz || 1;
+    for (const c of world.colliders) { if (Math.abs(c.x - p.x) > 5 || Math.abs(c.z - p.z) > 5) continue; const u = Math.max(0, Math.min(0.85, ((c.x - p.x) * vx + (c.z - p.z) * vz) / L2)), d = Math.hypot(p.x + vx * u - c.x, p.z + vz * u - c.z) - (c.camR || c.r); if (d < 0.8) k += 0.8 - d; }
+    return k; };
+  if (convoFor !== A) { convoFor = A; convoSide = crowd(spot(1)) <= crowd(spot(-1)) + 0.05 ? 1 : -1; }
+  const p = spot(convoSide), gA = height(A.pos.x, A.pos.z);
+  p.y = Math.max(height(p.x, p.z) + 0.5, n.boss ? gA + 1.4 : gA + h + 0.08);
+  _cp.copy(p); _cl.set(A.pos.x, n.boss ? gA + 3 : gA + h - 0.34, A.pos.z);
+}
+
 // ---------- camera ----------
 let camYaw = 0.6, camPitch = 0.42, camDist = 7.5, titleT = 0, camK = 1;
 const camTarget = V();
@@ -2491,6 +2582,12 @@ function updateCamera(dt) {
   if (dgn) { const dx = camera.position.x - dgn.x, dz = camera.position.z - dgn.z, L = Math.hypot(dx, dz), R = DG_R - 1.6; if (L > R) { camera.position.x = dgn.x + dx / L * R; camera.position.z = dgn.z + dz / L * R; } camera.position.y = Math.min(camera.position.y, DG_Y + 6.2); }
   if (shake > 0 && !SETTINGS.shake) shake = 0;
   if (shake > 0) { shake -= dt; camera.position.x += rand(-1, 1) * shake * 0.4; camera.position.y += rand(-1, 1) * shake * 0.4; }
+  convoK += ((convoE && !dgn ? 1 : 0) - convoK) * Math.min(1, dt * 4); if (convoK < 0.002) { convoK = 0; convoFor = null; }
+  if (convoK > 0) {
+    if (convoK < 0.05 && convoE) { convoPos.copy(_cp); convoLook.copy(_cl); }
+    const k = 1 - Math.exp(-dt * 5); convoPos.lerp(_cp, k); convoLook.lerp(_cl, k);
+    const e = convoK * convoK * (3 - 2 * convoK); camera.position.lerp(convoPos, e); camera.lookAt(camTarget.clone().lerp(convoLook, e)); return;
+  }
   camera.lookAt(camTarget);
 }
 
@@ -2568,7 +2665,7 @@ function updateNpcs(dt) {
   for (const n of npcs) {
     const d = flat(n.pos, player.pos);
     // on Minimum only two of the townsfolk walk about (fewer animated bodies to draw)
-    const vis = n.cond() && d < visD() && !(quality === 'min' && /folk[345]|folksit[23]/.test(n.id)); n.obj.visible = vis; if (!vis) { if (n.blob) n.blob.visible = false; continue; }   // far people are not drawn or animated
+    const vis = !!n.cond() && d < visD() && !(quality === 'min' && /folk[345]|folksit[23]/.test(n.id)); n.obj.visible = vis; if (!vis) { if (n.blob) n.blob.visible = false; continue; }   // far people are not drawn or animated
     let spd = 0;
     if (d < 4) { n.yaw = Math.atan2(player.pos.x - n.pos.x, player.pos.z - n.pos.z); n.goal = null; }   // stop and look at you
     else if (n.walker) {   // townsfolk follow their loop around the village
@@ -2746,10 +2843,10 @@ function frame() {
   updateEffects(dt); FX.update(dt);
   // time of day: a full day lasts 20 minutes
   if (phase === 'play') state.time = ((state.time ?? 16) + dt * 24 / 1200) % 24;
-  world.update(dt, elapsed, player.pos, state.time ?? 16);
+  world.update(dt, elapsed, player.pos, phase === 'title' ? 16.6 : state.time ?? 16, camera);   // the title is always a warm late afternoon
   if (dgn) { const F = scene.fog, fire = dgn.puzzle === 'fire'; F.color.set(fire ? '#2a1410' : '#121a22'); F.near = 9; F.far = 34; world.sun.intensity = 0.35; world.hemi.intensity = 0.1; }   // caves: dark, close fog
   renderer.toneMappingExposure = 1.05;
-  updateCamera(dt); world.setSkyCenter(camera.position);
+  updateConvo(dt); updateCamera(dt); world.setSkyCenter(camera.position);
   cullBaked(camera.position, camera.far * 0.85);
   const _t1 = performance.now(); if (bloom.enabled) composer.render(); else renderer.render(scene, camera);   // Low: no post-processing passes at all
   if (window.__prof) { const p = window.__prof; p.u = (p.u || 0) + _t1 - _t0; p.r = (p.r || 0) + performance.now() - _t1; p.n = (p.n || 0) + 1; p.calls = renderer.info.render.calls; p.tris = renderer.info.render.triangles; }
@@ -2780,4 +2877,4 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };

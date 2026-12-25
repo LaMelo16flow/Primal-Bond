@@ -58,3 +58,11 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - Fixed on the way: a 0.15 m strip at the waterline was neither land nor water and blocked the hero.
 - Tests: `swim.py` at the Brinehollow beach on a path clear of the pier: depth went 0 to 1.54 m with swimming on; a path toward the deep sea stopped at exactly 2.2 m; no jump while swimming; walking back lowers the depth and ends the swim lean. Regression `monkey.py` ERRORS 0, `jump.py`, `bot4.py` cave run passed.
 - Limits: no swim animation clip (Tripo credits need the owner's approval); the camera can sit inside the pier when swimming under it.
+
+## Iteration 7 — owner request: visuals, animation, story (2026-12-24, v0.36.0)
+
+- Built: see `DEVLOG.md` v0.36.
+- Tests: `looks.py` pictures checked at High for every region, three conversations and the Choir scene; French act card and conversation on a 390×760 touch page; `monkey.py` ERRORS 0; arena, cave, swim, jump, controller and slot tests pass; texts 504/504. Coast at Minimum: 34 FPS (same session, version 0.35: 35 and 39).
+- Connecting narration in the Choir scene (five short lines) is new; the spoken line is from the Bible. The owner should review it.
+- Still not in line with the Bible: Corin's partner is Stormrend, not Grimfang (needs a new Kin model); Bastion can be freed in Act 2 (the Bible has it in the true ending).
+- Screenshots: `screenshots/0.36_*`.

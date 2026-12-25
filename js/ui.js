@@ -15,24 +15,28 @@ export function setSpeakerId(id) { sayWho = id || 'narrator'; }
 let skipping = false;
 export function setSkip(v) { skipping = v; if (v && sayFinish) sayFinish(); }
 let sayFinish = null;
+// what the scene needs to know: who is speaking, whether words are appearing now, whether the player is choosing
+export const talkState = { who: null, typing: false, choosing: false };
 export function say(speaker, lines, choices = null) {
   if (skipping && !choices) return Promise.resolve(-1);   // skipped cutscene: lines without a choice pass straight by
   return new Promise(resolve => {
     busy = true;
     const box = $('dialogue'), sp = box.querySelector('.speaker'), tx = box.querySelector('.text'), ch = box.querySelector('.choices'), nx = box.querySelector('.next');
     box.classList.remove('hidden');
-    sp.textContent = speaker; sp.style.display = speaker ? '' : 'none';
+    sp.textContent = speaker; sp.style.display = speaker ? '' : 'none'; box.classList.toggle('narr', !speaker);
+    talkState.who = speaker || null; talkState.choosing = false;
     let i = 0, typing = null, full = '';
     const showLine = () => {
       full = lines[i]; tx.textContent = ''; ch.innerHTML = ''; nx.style.display = '';
       speak(full, sayWho);
       if (i === lines.length - 1 && choices) choices.forEach(c => speak(c, 'narrator', true));   // choices are read out too
-      let n = 0; clearInterval(typing);
-      typing = setInterval(() => { n += 2; tx.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); typing = null; maybeChoices(); } }, 18);
+      let n = 0, last = performance.now(), due = 0; clearInterval(typing); talkState.typing = true;   // by the clock, so slow devices type as fast; short breaths at commas and full stops
+      typing = setInterval(() => { const now = performance.now(); due += now - last; last = now;
+        while (due > 0 && n < full.length) { const c = full[n++]; due -= 9; if (n < full.length - 1 && full[n] === ' ') due -= /[.!?…]/.test(c) ? 200 : /[,;:—]/.test(c) ? 80 : 0; } tx.textContent = full.slice(0, n); if (n >= full.length) { clearInterval(typing); typing = null; talkState.typing = false; maybeChoices(); } }, 18);
     };
     const maybeChoices = () => {
       if (i === lines.length - 1 && choices) {
-        nx.style.display = 'none';
+        nx.style.display = 'none'; talkState.choosing = true;
         choices.forEach((c, k) => {
           const b = document.createElement('button'); b.textContent = c;
           b.onclick = e => { e.stopPropagation(); finish(k); };
@@ -41,7 +45,7 @@ export function say(speaker, lines, choices = null) {
       }
     };
     const advance = () => {
-      if (typing) { clearInterval(typing); typing = null; tx.textContent = full; maybeChoices(); return; }
+      if (typing) { clearInterval(typing); typing = null; talkState.typing = false; tx.textContent = full; maybeChoices(); return; }
       if (i === lines.length - 1 && choices) return;
       i++;
       if (i >= lines.length) finish(-1); else showLine();
@@ -52,7 +56,7 @@ export function say(speaker, lines, choices = null) {
     };
     const onClick = () => advance();
     function finish(k) {
-      sayFinish = null; stopVoice(); sayWho = 'narrator';
+      talkState.typing = talkState.choosing = false; talkState.who = null; sayFinish = null; stopVoice(); sayWho = 'narrator';
       clearInterval(typing);
       removeEventListener('keydown', onKey, true); box.removeEventListener('click', onClick);
       box.classList.add('hidden');
@@ -64,6 +68,11 @@ export function say(speaker, lines, choices = null) {
   });
 }
 
+// ---------- act title card ----------
+export function actCard(top, title) {
+  const el = $('actcard'); el.innerHTML = ''; const a = document.createElement('small'), b = document.createElement('b'); a.textContent = top; b.textContent = title; el.append(a, b);
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 5200);
+}
 // ---------- toast ----------
 let toastT = null;
 export function toast(msg, ms = 1800) {

@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.36.0 (2026-12-24)
+
+- Richer, more even colours on every quality level, grass and flowers along the roads, wind, drifting cloud shadows.
+- Villagers walk and gesture. Conversations have their own camera.
+- New scene at the end of Act 1, act title cards, and story lines corrected to match the Story Bible.
+
 ## 0.35.0 (2026-12-24)
 
 - Wade into the sea and swim near the shore. Your Kin follows through the shallows.

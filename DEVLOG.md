@@ -452,3 +452,13 @@ First playable build.
 - Test `tests/browser/swim.py`
 
 **Checked**: swim on, depth limit 2.2 m held, no jump while swimming, back to shore; random-input ERRORS 0; jump and cave tests pass
+
+## v0.36 — 2026-12-24: graphics, animation and story pass
+
+- Colour: Medium and above never got the game's colour curve (three's OutputPass leaves out CustomToneMapping), so highlights burned to white. `vendor/three` OutputPass and OutputShader now support it (two marked lines each); one softer curve is used on every level. Road and new-land ground colours were set in the wrong colour space (far too pale); the prop rim light had a sign error (flat orange wash); cross roads now receive shadows
+- Light and life (`LIGHTFX` in `models.js`): drifting cloud shadows, sun-side rim light on people and Kin, trees and bushes bend in the wind (`sway` attribute made in `bake.js`), grass and flowers on the roads and new lands, grass bends away from characters, soft light shafts in the Thornwood
+- Animation: `borrowClips` converts the hero's walk, relaxed stand, look and cast clips to the 15 villagers and story characters at load (no Tripo credits). People turn their heads to look, hold their heads up, and gesture while speaking. Kin with only a walk clip now stand naturally, look about and move their tails
+- Conversations: over-the-shoulder camera on the speaker, cut to the hero for choices, partner steps aside, HUD and touch buttons hide; text types by the clock with short breaths
+- Story: act title cards; the Thornwood and Ashveil opening scenes now also play when you walk in; the Story Bible's Act 1 hook (masked Choir member, "Go home, little one") is in the game; Voss's past matches the Bible; the end of Chapter 2 points to the Shrieking Peaks; Elara's journal uses the player's own name; "Pacte" everywhere in French
+- Fixed: characters who should be hidden were drawn in a T-pose
+- Test `tests/browser/looks.py`

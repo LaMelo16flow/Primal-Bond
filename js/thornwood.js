@@ -1,6 +1,6 @@
 // Primal Bond — the Thornwood: Sylvara's forest, north of Brinehollow (its own area, reached through the north gate)
 import * as THREE from 'three';
-import { toon, inked, envObj, seat, slopeTint, solidRadius, groundTexture, propColliders } from './models.js';
+import { toon, inked, envObj, seat, slopeTint, solidRadius, groundTexture, propColliders, groundFx } from './models.js';
 import { height } from './world.js';
 import { grassField, flowerField } from './world.js';
 
@@ -55,7 +55,7 @@ export function buildThornwood(scene, colliders, updaters) {
     cols.push(c.r, c.g, c.b);
   }
   gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#5a5048');
-  const ground = new THREE.Mesh(gg, new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('moss', 160), gradientMap: toon('#fff').gradientMap }));
+  const ground = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('moss', 160), gradientMap: toon('#fff').gradientMap })));
   ground.position.z = TW_Z; ground.receiveShadow = true; scene.add(ground);
 
   const put = (name, x, z, rot = 0, scale = 1, colR = 0) => { const o = envObj(name, x, H(x, z) - 0.1, z, rot, scale); if (!o) return null; seat(o, height); o.userData.static = true; scene.add(o); const cr = colR || (/bush|grass|flower/.test(name) ? 0 : 0.45);   // every solid prop blocks you, not just the big ones
@@ -96,13 +96,16 @@ export function buildThornwood(scene, colliders, updaters) {
   for (let i = 0; i < 2; i++) { const log = inked(new THREE.CylinderGeometry(0.35, 0.35, 5, 10), logM); log.rotation.z = Math.PI / 2; log.position.set(bx, H(bx, bz) + 0.35, bz - 0.4 + i * 0.75); scene.add(log); }
 
   // shafts of light through the canopy
-  const rayM = new THREE.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  // soft light: fades at the sides (where the tube turns away from you), at the ground and at the top, so no hard edges show
+  const rayM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { o: { value: 0.1 } },
+    vertexShader: 'varying vec3 vN, vP; varying float vY; void main(){ vY = uv.y; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform float o; varying vec3 vN, vP; varying float vY; void main(){ float e = abs(dot(normalize(vN), normalize(vP))); float near = smoothstep(3.0, 10.0, length(vP)); gl_FragColor = vec4(vec3(1.0, 0.93, 0.72), o * e * e * near * smoothstep(0.0, 0.45, vY) * smoothstep(1.0, 0.7, vY)); }' });
   const rays = [];
   for (let i = 0; i < 16; i++) {
     const x = (rnd() - 0.5) * 80, z = TW_Z + (rnd() - 0.5) * 90;
     const r = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.6, 26, 10, 1, true), rayM); r.position.set(x, H(x, z) + 12, z); r.rotation.set(0.35, 0, 0.25); scene.add(r); rays.push(r);
   }
-  updaters.push((dt, t) => (rayM.opacity = 0.06 + Math.sin(t * 0.5) * 0.02));
+  updaters.push((dt, t) => (rayM.uniforms.o.value = 0.13 + Math.sin(t * 0.5) * 0.03));
 
   // forest grass: darker, taller, blue-green
   const pick = () => { const x = (Math.random() - 0.5) * 110, z = TW_Z + (Math.random() - 0.5) * 120, h = H(x, z); if (h < 0.3 || Math.hypot(x - TW_PLACES.shrine.x, z - TW_PLACES.shrine.z) < 13 || Math.hypot(x - TW_PLACES.camp.x, z - TW_PLACES.camp.z) < 9 || Math.abs(x - Math.sin(z * 0.06) * 4) < 1.6 || Math.abs(streamX(z) - x) < 2.2) return null; return [x, h, z]; };
