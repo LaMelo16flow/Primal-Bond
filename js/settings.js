@@ -16,7 +16,7 @@ export function applyDisplay() {
 applyDisplay();
 
 let hooks = {}, tab = 'graphics', el = null;
-const KEY_ACTIONS = ['up', 'down', 'left', 'right', 'run', 'm1', 'm2', 'm3', 'm4', 'dodge', 'jump', 'act', 'back', 'tether', 'echo', 'menu'];
+const KEY_ACTIONS = ['up', 'down', 'left', 'right', 'run', 'm1', 'm2', 'm3', 'm4', 'dodge', 'jump', 'act', 'back', 'strike', 'tether', 'echo', 'menu'];
 const keyName = c => c.replace(/^Key/, '').replace(/^Digit/, '').replace('Left', ' L').replace('Right', ' R').replace('Arrow', '↑→↓←'.includes(c) ? '' : 'Arrow ');
 
 export function initSettings(h) {

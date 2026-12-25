@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.41.0 (2026-12-25)
+
+- You can attack yourself: click or X for three blows, hold for a strong shot
+- New bag, quick keys, crafting at camps, bombs, nets, tonics and gear
+- New attack effects for all Kin
+
 ## 0.40.0 (2026-12-25)
 
 - Both caves have a new look: waterfall or lava fall, rock columns, ruins, a paved ring with runes, crystals and glowing plants

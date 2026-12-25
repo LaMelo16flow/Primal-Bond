@@ -1,4 +1,5 @@
 import { icon, esc } from './icons.js';
+import { itemPic, QUICK_KEYS } from './items.js';
 // Primal Bond — dialogue, toasts, HUD, Resonance minigame
 import { t } from './i18n.js';
 import { SPECIES, MOVES, TYPES, statsFor, kinName as kn, kinMoves } from './data.js';
@@ -209,10 +210,20 @@ export function playerHp(v) {
   if (!el.dataset.init) { el.querySelector('.ico-slot').innerHTML = icon('bond', '#ff6a6a'); el.dataset.init = 1; }
   el.querySelector('i').style.width = Math.max(0, Math.min(100, v)) + '%'; el.classList.toggle('low', v < 30);
 }
-// items you carry: tap/click one to use it (or press its key)
+// the quick bar: five items you choose in the bag, each with its key
+let quickOf = () => [];
+export function setQuick(fn) { quickOf = fn; }
 export function renderItems(inv, onUse) {
   const el = $('items'); if (!el) return;
-  const DEF = [['berry', 'heal', '#ff6a8a', 'H'], ['potion', 'bond', '#8affc0', 'G'], ['ore', 'gear', '#ffcf6a', ''], ['fish', 'heal', '#7ad0ff', 'J'], ['treat', 'forge', '#ffb04a', 'K']];
-  el.innerHTML = DEF.map(([k, ic, col, key]) => `<button class="item" data-k="${k}" ${inv[k] ? '' : 'disabled'}>${icon(ic, col, '1.4em')}<b>${inv[k] || 0}</b>${key ? `<small>${key}</small>` : ''}</button>`).join('') + `<button class="item" data-k="ride">${icon('dodge', '#ffd24a', '1.4em')}<small>V</small></button><button class="item" data-k="burst">${icon('tether', '#ffd36e', '1.4em')}<small>B</small></button>`;
-  el.querySelectorAll('button').forEach(b => (b.onclick = e => { e.stopPropagation(); onUse(b.dataset.k); }));
+  el.innerHTML = quickOf().map((k, i) => k ? `<button class="item" data-k="${k}" title="${esc(t('it_' + k))}" ${inv[k] ? '' : 'disabled'}>${itemPic(k, '1.9em')}<b>${inv[k] || 0}</b><small>${QUICK_KEYS[i]}</small></button>` : `<button class="item empty" disabled><small>${QUICK_KEYS[i]}</small></button>`).join('') + `<button class="item" data-k="bag">${icon('chest', '#ffcf6a', '1.4em')}<small>I</small></button><button class="item" data-k="ride">${icon('dodge', '#ffd24a', '1.4em')}<small>V</small></button><button class="item" data-k="burst">${icon('tether', '#ffd36e', '1.4em')}<small>B</small></button>`;
+  el.querySelectorAll('button').forEach(b => (b.onclick = e => { e.stopPropagation(); b.blur(); onUse(b.dataset.k); }));
 }
+// what you just picked up slides in at the side
+export function gotItem(k, n) {
+  const box = $('loot'); if (!box) return; const same = [...box.children].find(c => c.dataset.k === k && !c.classList.contains('out'));
+  if (same) { n += +same.dataset.n; clearTimeout(same._t); }
+  const d = same || document.createElement('div'); d.dataset.k = k; d.dataset.n = n; d.className = 'got'; d.innerHTML = `${itemPic(k, '2em')}<b>+${n}</b><span>${esc(t('it_' + k))}</span>`; if (!same) box.append(d);
+  d._t = setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, 2600);
+}
+// boosts that are running, with the seconds left
+export function buffs(list) { const el = $('buffs'); if (!el) return; const h = list.map(([k, s]) => `<span>${itemPic(k, '1.5em')}${s}s</span>`).join(''); if (el._h !== h) el.innerHTML = el._h = h; }

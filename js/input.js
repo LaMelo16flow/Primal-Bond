@@ -4,19 +4,20 @@ export const input = {
   pressed: new Set(),     // actions pressed this frame
   camDX: 0, camDY: 0, zoom: 0,
   tap: null,             // a quick click or tap on the ground: {x, y} screen point (tap-to-move)
+  holdAt: 0,             // when the left button went down and has stayed still (hold to charge)
   camManual: 0,          // seconds since the player last turned the camera by hand
   pad: { x: 0, y: 0, run: false }, // controller left stick (js/gamepad.js)
 };
 
 // rebindable keys (Settings → Controls). Each action can have one main key; the extras stay fixed.
 export const DEFAULT_BINDS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft',
-  m1: 'Digit1', m2: 'Digit2', m3: 'Digit3', m4: 'Digit4', dodge: 'Space', jump: 'KeyC', act: 'KeyE', back: 'KeyQ', tether: 'KeyF', echo: 'KeyR', menu: 'Escape' };
+  m1: 'Digit1', m2: 'Digit2', m3: 'Digit3', m4: 'Digit4', dodge: 'Space', jump: 'KeyC', act: 'KeyE', back: 'KeyQ', tether: 'KeyF', strike: 'KeyX', echo: 'KeyR', menu: 'Escape' };
 export const BINDS = { ...DEFAULT_BINDS };
 try { Object.assign(BINDS, JSON.parse(localStorage.getItem('pb_binds') || '{}')); } catch (e) {}
 let ACTIONS = {};
 function rebuild() {
-  ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act', KeyH: 'berry', KeyG: 'potion', KeyV: 'ride', KeyB: 'burst', KeyJ: 'fish', KeyK: 'treat' };
-  const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', jump: 'jump', act: 'act', back: 'back', tether: 'tether', echo: 'echo', menu: 'menu' };
+  ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act', KeyH: 'q0', KeyG: 'q1', KeyJ: 'q2', KeyK: 'q3', KeyL: 'q4', KeyI: 'bag', KeyV: 'ride', KeyB: 'burst' };
+  const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', jump: 'jump', act: 'act', back: 'back', tether: 'tether', strike: 'strike', echo: 'echo', menu: 'menu' };
   for (const [a, v] of Object.entries(map)) ACTIONS[BINDS[a]] = v;
   if (BINDS.menu !== 'Escape') ACTIONS.Escape = 'menu';
 }
@@ -37,17 +38,18 @@ export function initInput(canvas) {
     if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
   });
   addEventListener('keyup', e => input.keys.delete(e.code));
-  addEventListener('blur', () => input.keys.clear());
+  addEventListener('blur', () => { input.keys.clear(); input.holdAt = 0; });
 
   // mouse drag camera
   let dragging = false, lx = 0, ly = 0;
   let downAt = null;
-  canvas.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; downAt = [e.clientX, e.clientY, performance.now()]; });
-  addEventListener('mouseup', e => { dragging = false;
+  canvas.addEventListener('mousedown', e => { dragging = true; if (e.button === 0) input.holdAt = performance.now(); lx = e.clientX; ly = e.clientY; downAt = [e.clientX, e.clientY, performance.now()]; });
+  addEventListener('mouseup', e => { dragging = false; input.holdAt = 0;
     if (downAt && e.target === canvas && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 350) input.tap = { x: e.clientX, y: e.clientY };
     downAt = null; });
   addEventListener('mousemove', e => {
     if (!dragging) return;
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6 && performance.now() - downAt[2] < 320) input.holdAt = 0;
     input.camDX += e.clientX - lx; input.camDY += e.clientY - ly; lx = e.clientX; ly = e.clientY; input.camManual = 0;
   });
   canvas.addEventListener('wheel', e => { input.zoom += Math.sign(e.deltaY); }, { passive: true });

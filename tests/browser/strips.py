@@ -11,13 +11,14 @@ js = """async (names) => {
     roll: { dur: 0.46, sp: 0, step: (o, dt, t) => __pb.rollPose(o, t) },
     swim: { dur: 1.6, sp: 2.4, swim: 1.22 }, tread: { dur: 2, sp: 0, swim: 0.2 }, ride: { dur: 1, sp: 0, pose: 'sit' }, sit: { dur: 1.2, sp: 0, pose: 'sit' }, talk: { dur: 3, sp: 0, talk: 1 },
     wave: { dur: 1.4, sp: 0, gest: 'wave' }, cheer: { dur: 1.8, sp: 0, gest: 'cheer' }, hit: { dur: 0.9, sp: 0, act: 'hit_to_body' }, fall: { dur: 2.2, sp: 0, act: 'fall' }, cast: { dur: 1.2, sp: 0, act: 'cast_a_spell' }, throw: { dur: 1.6, sp: 0, act: 'pitch_baseball' },
+    s1: { dur: 0.5, sp: 0, strike: { n: 0, t: 0, dur: 0.4 } }, s2: { dur: 0.5, sp: 0, strike: { n: 1, t: 0, dur: 0.4 } }, s3: { dur: 0.75, sp: 0, strike: { n: 2, t: 0, dur: 0.6 } }, charge: { dur: 0.5, sp: 0, strike: { n: 'charge', t: 0, power: 1 } },
   };
   for (const key of names) {
     const [who, k] = key.replace('+', '').split(':'), A = ACT[k], sc = new T.Scene(); sc.add(new T.HemisphereLight('#fff', '#889', 2.2)); const d = new T.DirectionalLight('#fff', 2); d.position.set(3, 5, 4); sc.add(d);
     for (let i = 0; i <= 4; i++) { const l = new T.Mesh(new T.BoxGeometry(6, i ? 0.006 : 0.03, 0.01), new T.MeshBasicMaterial({ color: i ? '#b8c2cf' : '#5a6472' })); l.position.set(0, i * 0.5, -0.8); sc.add(l); }
     const o = { obj: M.buildHuman({ tripo: who, gender: who.startsWith('g') ? 'girl' : 'boy' }) }; sc.add(o.obj); o.obj.rotation.y = key.endsWith('+') ? 0.6 : Math.PI / 2; const ud = o.obj.userData, cam = new T.OrthographicCamera(-1.15 + (A.swim > 1 ? 0.75 : 0), 1.15 + (A.swim > 1 ? 0.75 : 0), 2.75, -0.35, 0.1, 20); cam.position.set(0, 0, 6);
     for (let i = 0; i < 50; i++) ud.anim(1 / 30, A.sp);
-    ud.pose = A.pose || null; ud.talking = !!A.talk; ud.swimLean = A.swim || 0; if (A.gest) ud.gesture(A.gest, 9); if (A.act) ud.act(A.act, 9); if (A.pre) A.pre(o); if (A.talk || A.swim) for (let i = 0; i < 40; i++) ud.anim(1 / 30, A.swim ? 0 : A.sp);
+    ud.pose = A.pose || null; ud.talking = !!A.talk; ud.swimLean = A.swim || 0; if (A.gest) ud.gesture(A.gest, 9); if (A.act) ud.act(A.act, 9); if (A.pre) A.pre(o); if (A.strike) ud.strike = { ...A.strike, w: 0 }; if (A.talk || A.swim) for (let i = 0; i < 40; i++) ud.anim(1 / 30, A.swim ? 0 : A.sp);
     const per = A.cyc ? ud.cycleTime(A.cyc) : A.dur, n = 64, dt = per / n; r.setViewport(0, 0, W * N, H); r.setScissorTest(false); r.clear(); let S = 0, C = 0, prev = null;
     const f = [o.obj.getObjectByName('L_ToeBase'), o.obj.getObjectByName('R_ToeBase')], v = new T.Vector3();
     for (let i = 0; i < n; i++) {

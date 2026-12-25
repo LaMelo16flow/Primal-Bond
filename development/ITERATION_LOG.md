@@ -84,3 +84,9 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 
 - Tests: `cave.py` at Minimum in software 3D: 53 solid spots, none let the hero in; both puzzles, bosses, chests and exits passed; 30.8 and 32.0 FPS (19 before the lighter copy). `monkey.py` 0 errors. Pictures at Ultra, 1920x1080
 - Limits: not run on a real graphics card; story.py was not repeated (the caves are not part of it)
+
+## Iteration: 0.41.0 (2026-12-25), hero attacks and items
+
+- Fixed while testing: the hurt timer never ran down, so the hero could not attack after the first hit; the sweeping arcs were turned 90 degrees
+- Tests: `items.py` 13 checks passed; monkey, controller, save, text size passed; texts 587/587. Speed the same as 0.40 side by side (three runs each, 26 FPS average on a slow machine that day; 0.39 measured 34)
+- `story.py`: all steps passed except one missed Corin win; six repeats of that fight recorded it every time. Likely the test clicking early, not proven

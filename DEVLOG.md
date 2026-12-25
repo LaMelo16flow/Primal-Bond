@@ -501,3 +501,12 @@ First playable build.
 - Light on the rock is painted into the geometry. Minimum and Low use a lighter copy: the paving is drawn once into a picture, simpler rocks, light per corner. It is chosen when the cave is first entered
 - The camera now avoids cave columns
 - Test: `cave.py`
+
+## v0.41.0 — 2026-12-25: hero attacks and items
+
+- Hero: throws Tether light. X or a click in a fight (or on a wild Kin): right hand, left hand, both hands. Hold X or the button for a strong shot that stops the target for a moment and breaks a wind-up. Weaker than the Kin's moves; it cannot hit calm Kin or quiet herds. Poses in `models.js` (`userData.strike`), rules in `main.js` (`heroStrike`, `updateHero`)
+- Effects in `fx.js` for hero and Kin: `blade` (sweeping arc, three cuts for clawed Kin), `ribbon` (behind anything thrown), `scorch` (ground bursts), a star flash where a blow lands
+- Items in `js/items.js`: 18 items with their pictures, 12 recipes. Bag and Craft tabs in the menu; crafting only within 5 m of a camp fire. Quick keys H G J K L are chosen in the bag
+- New: ember bomb, Tether net, ward and gale tonics, 3 hero gear and 3 Kin charms (one worn each). Kin leave thread and a material of their Lineage; new herb and ember plants to gather
+- Controller: X is now the hero's attack (it was Kin move 1)
+- Test: `items.py`

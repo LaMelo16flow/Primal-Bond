@@ -12,7 +12,7 @@ A 3D anime-style monster-taming game for PC (Windows app and desktop browser). T
 
 ## Where to look
 
-- `js/main.js` game loop and play, `world.js` and `thornwood.js` regions, `fx.js` effects, `ui.js` menus, `data.js` Kin and moves, `models.js` loading models, `input.js` controls, `audio.js` sound
+- `js/main.js` game loop and play, `world.js` and `thornwood.js` regions, `fx.js` effects, `ui.js` menus, `data.js` Kin and moves, `models.js` loading models, `input.js` controls, `items.js` items and recipes, `cave.js` caves, `audio.js` sound
 - `js/i18n.js`: texts. Every new text needs French and English
 - `models/*.glb` are made by the Python scripts in `blender/`: change the script, then export again
 - `DEVLOG.md`: full notes per version. Read only the newest entry unless you need more

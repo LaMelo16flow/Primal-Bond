@@ -300,3 +300,17 @@ body.automoves #moves { transform: translateX(-50%) scale(.74); transform-origin
 #dialogue .choices { max-height: 46vh; overflow-y: auto; }
 #menu .panel { width: min(620px, 94vw); box-sizing: border-box; }
 .lin { display: inline-block; margin: 4px 2px 0 0; padding: 1px 7px; border: 2px solid; border-radius: 9px; color: #2a1a24; background: rgba(255,255,255,.6); }
+
+/* items: quick bar, pick-up feed, boosts, bag and crafting */
+.ipic { flex: none; display: block; } #items .item.empty { min-width: 40px; min-height: 34px; justify-content: center; }
+#items .item[disabled] .ipic { filter: grayscale(1); }
+#buffs { display: flex; gap: 6px; margin-top: 4px; } #buffs span { display: flex; align-items: center; gap: 3px; padding: 2px 8px 2px 4px; border-radius: 9px; background: rgba(30,22,44,.8); color: #ffe9b0; font-size: calc(13px * var(--ts, 1)); }
+#loot { position: fixed; right: 18px; top: 46%; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; z-index: 6; }
+#loot .got { display: flex; align-items: center; gap: 7px; padding: 4px 13px 4px 7px; border-radius: 11px; background: rgba(30,22,44,.85); color: #fff; font-size: calc(15px * var(--ts, 1)); animation: gotin .28s cubic-bezier(.2,1.4,.4,1) both; } #loot .got b { color: #ffd36e; } #loot .got.out { opacity: 0; transform: translateX(40px); transition: .35s; }
+@keyframes gotin { from { opacity: 0; transform: translateX(60px); } }
+.bagsec { margin: 12px 0 0; font-size: calc(14px * var(--ts, 1)); color: #7a4a10; text-align: left; } .baggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 5px; }
+.bagit { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.85); color: #2a1a24; font: inherit; font-size: calc(12.5px * var(--ts, 1)); text-align: center; cursor: pointer; line-height: 1.15; }
+.bagit:hover, .bagit.on { border-color: #a8641a; background: #fff3c4; } .bagit.none { opacity: .45; } .bagit i { position: absolute; right: 7px; top: 4px; font-style: normal; font-weight: 700; } .bagit em { position: absolute; left: 6px; top: 5px; font-style: normal; font-size: .82em; font-weight: 700; color: #fff; background: #a8641a; border-radius: 5px; padding: 0 5px; }
+.bagdet { display: flex; gap: 12px; align-items: center; margin-top: 10px; padding: 10px 12px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.95); color: #2a1a24; text-align: left; font-size: calc(14px * var(--ts, 1)); position: sticky; top: 0; z-index: 2; } .bagdet p { margin: 3px 0 6px; }
+.bagbtn { margin: 2px 6px 2px 0; padding: 6px 12px; border-radius: 8px; border: 1px solid #a8641a; background: #a8641a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; } .bagbtn.alt { background: #fff8e4; color: #6a3a08; } .bagbtn.sel { background: #ffd36e; color: #2a1a24; } .bagbtn[disabled] { opacity: .4; cursor: default; }
+.recipe { display: flex; align-items: center; gap: 12px; margin-top: 7px; padding: 7px 10px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.85); color: #2a1a24; text-align: left; font-size: calc(14px * var(--ts, 1)); } .recipe > div { flex: 1; } .recipe small { opacity: .8; } .needs { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 3px; } .needs span { display: flex; align-items: center; gap: 3px; font-weight: 600; } .needs .no { color: #b8301c; }

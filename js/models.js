@@ -597,6 +597,8 @@ function tripoHuman(id, scale = 1) {
   // a bent arm: the upper arm points at the elbow spot, the forearm at the hand spot (both in the body's own space)
   const foreB = [B('L_Forearm'), B('R_Forearm')], _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
   const bendArm = (i, ex, ey, ez, hx, hy, hz, w) => { if (w < 0.01 || !arms[i] || !foreB[i] || !hands[i]) return; root.updateMatrixWorld(true); aimBone(arms[i], foreB[i], root.localToWorld(_e1.set(ex, ey, ez)), w); aimBone(foreB[i], hands[i], root.localToWorld(_e2.set(hx, hy, hz)), w); };
+  let lunged = false;
+  root.userData.handAt = (i, v) => (hands[i] ? hands[i].getWorldPosition(v) : v.copy(root.position).setY(root.position.y + 1.1));
   let life = Math.random() * 10, seatW = 0, legSign = null, dropY = null;
   const gY0 = g.position.y, _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _rt = new THREE.Vector3(), _fw = new THREE.Vector3();
   const rotW = (bone, axis, ang) => { bone.parent.getWorldQuaternion(_sp); _sq.setFromAxisAngle(axis, ang); bone.quaternion.premultiply(_sp.clone().invert().multiply(_sq).multiply(_sp)); bone.updateMatrixWorld(true); };
@@ -754,6 +756,27 @@ function tripoHuman(id, scale = 1) {
     // a wave: the right hand goes up beside the head and swings from the elbow
     if (waveT > 0) waveT -= dt; waveW += ((waveT > 0.25 && !oneShot && !pose ? 1 : 0) - waveW) * Math.min(1, dt * 9);
     if (waveW > 0.02) bendArm(1, -0.6, 1.2, 0.06, -0.5 + Math.sin(life * 9) * 0.22, 1.75, 0.14, waveW * 0.96);
+    if (!root.userData.strike && lunged) { lunged = false; g.position.y = gY0; g.position.z = gZ0; }
+    // throwing Tether light: the arm winds back, whips through and follows on, and the chest turns with it
+    const K = root.userData.strike;
+    if (K && !oneShot && seatW < 0.01 && !(root.userData.roll > 0)) {
+      if (K.n !== 'charge') K.t += dt / K.dur; K.w = (K.w || 0) + ((K.t < 0.72 ? 1 : 0) - (K.w || 0)) * Math.min(1, dt * (K.t < 0.72 ? 22 : 9));
+      if (K.t >= 1.25 || (K.n === 'charge' && K.off)) { if (K.n === 'charge') { K.w -= dt * 6; } if (K.t >= 1.25 || K.w <= 0.02) root.userData.strike = null; }
+      const lerp3 = (a, b, k) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * k), key = F => { const t = Math.min(1, K.t); for (let i = 1; i < F.length; i++) if (t <= F[i][0]) { let k = (t - F[i - 1][0]) / (F[i][0] - F[i - 1][0]); k = i === 2 ? 1 - (1 - k) ** 3 : k * k * (3 - 2 * k); return [lerp3(F[i - 1][1], F[i][1], k), lerp3(F[i - 1][2], F[i][2], k), F[i - 1][3] + (F[i][3] - F[i - 1][3]) * k, F[i - 1][4] + (F[i][4] - F[i - 1][4]) * k]; } const L = F[F.length - 1]; return [L[1], L[2], L[3], L[4]]; };
+      const arm = (i, e, h) => { const s = i ? -1 : 1; bendArm(i, e[0] * s, e[1], e[2], h[0] * s, h[1], h[2], K.w); };
+      const turn = (y, x) => { axisR(); const ax = _rt.clone(); spine.forEach(b => { if (!b) return; rotW(b, _fw.set(0, 1, 0), y * 0.5 * K.w); rotW(b, ax, x * 0.5 * K.w); }); };
+      // the body steps into it: one foot forward, the back leg pushes, the hips drop
+      const lunge = K.n === 'charge' ? 0.55 : K.t < 0.38 ? -0.25 * Math.sin(K.t / 0.38 * Math.PI / 2) : K.t < 0.56 ? -0.25 + 1.25 * ((K.t - 0.38) / 0.18) : Math.max(0, 1 - ((K.t - 0.56) / 0.6)) ** 1.2;
+      if (thighB[0] && footB[0]) { K.leg = (K.leg || 0) + (lunge * (1 - Math.min(1, (root.userData.moving || 0))) - (K.leg || 0)) * Math.min(1, dt * 30); const L = K.leg, fr = K.n === 1 ? 1 : 0; axisR(); const y0 = lowFoot(), ax = _rt.clone();
+        rotW(thighB[fr], ax, -0.62 * L); if (calves[fr]) rotW(calves[fr], ax, 0.5 * Math.max(0, L)); rotW(thighB[1 - fr], ax, 0.42 * L); if (calves[1 - fr]) rotW(calves[1 - fr], ax, 0.22 * Math.max(0, L)); g.position.y = gY0 - (lowFoot() - y0) / root.scale.x; g.position.z = gZ0 + 0.16 * L; lunged = true; }
+      if (K.n === 'charge') {   // both hands gather the light at the hip, trembling a little as it grows
+        const j = Math.sin(life * 42) * 0.008 * Math.min(1, K.power || 0); turn(-0.35, 0.12); arm(1, [0.36, 0.98, -0.2], [0.3 + j, 0.86, 0.1]); arm(0, [0.16, 0.96, 0.24], [-0.16 + j, 0.98 + j, 0.24]);
+      } else if (K.n === 2) {   // the third blow: both arms up, then thrown forward together
+        const [e, h, y, x] = key([[0, [0.34, 1.02, 0.08], [0.32, 1.1, 0.34], 0, 0], [0.4, [0.36, 1.5, -0.12], [0.2, 1.88, -0.14], 0, -0.22], [0.56, [0.22, 1.24, 0.3], [0.12, 1.24, 0.66], 0, 0.3], [1, [0.32, 1, 0.2], [0.24, 0.86, 0.46], 0, 0.1]]); turn(y, x); arm(0, e, h); arm(1, e, h);
+      } else { const i = K.n === 0 ? 1 : 0, s = i ? 1 : -1;
+        const [e, h, y, x] = key([[0, [0.36, 1, 0], [0.34, 1.02, 0.28], 0, 0], [0.38, [0.5, 1.2, -0.24], [0.56, 1.46, -0.16], -0.5, -0.05], [0.56, [0.24, 1.24, 0.3], [0.08, 1.32, 0.64], 0.42, 0.12], [1, [0.16, 1.1, 0.26], [-0.2, 0.98, 0.42], 0.5, 0.08]]); turn(y * s, x); arm(i, e, h);
+        arm(1 - i, [0.38, 1, 0.04], [0.26, 1.06, 0.3]); }   // the other hand guards
+    }
     // riding: open the legs to the sides so the hero sits astride the Kin instead of on an invisible chair
     const st = root.userData.straddle || 0;
     if (st && thighs[0] && thighs[1]) {
