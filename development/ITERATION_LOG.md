@@ -88,5 +88,5 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 ## Iteration: 0.41.0 (2026-12-25), hero attacks and items
 
 - Fixed while testing: the hurt timer never ran down, so the hero could not attack after the first hit; the sweeping arcs were turned 90 degrees
-- Tests: `items.py` 13 checks passed; monkey, controller, save, text size passed; texts 587/587. Speed the same as 0.40 side by side (three runs each, 26 FPS average on a slow machine that day; 0.39 measured 34)
+- Tests: `items.py` 12 checks passed; monkey, controller, save, text size passed; texts 587/587. Speed the same as 0.40 side by side (three runs each, 26 FPS average on a slow machine that day; 0.39 measured 34)
 - `story.py`: all steps passed except one missed Corin win; six repeats of that fight recorded it every time. Likely the test clicking early, not proven
