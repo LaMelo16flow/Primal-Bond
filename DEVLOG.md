@@ -492,3 +492,12 @@ First playable build.
 - All levels: water is dark at night, open country is brighter, cave rock has texture and smooth glowing veins, the puzzle block is carved stone
 - Removed: joystick, touch buttons, touch camera and their styles and texts
 - Tests: `ultra.py` pictures with `pb_force_gpu` in software 3D. Not tested on a real graphics card: its frame rate is unknown
+
+## v0.40.0 — 2026-12-25: caves rebuilt
+
+- `js/cave.js` dresses both caves; the puzzle, boss and chest code stays in `main.js`. The room went from 13 to 18 m and the camera starts lower, so the cave is seen and not only its floor
+- Stonecrown Hollow: waterfall and pool, glowing mushrooms, glow-worm threads, blue and violet crystals. Ash cave: lava fall, embers, lava rock, amber crystals, basalt floor
+- Both: stepped rock walls, six columns from floor to roof, stalactites, a paved ring with faint runes and a path, ruined pillars, monoliths, a shaft of light, daylight in the way out
+- Light on the rock is painted into the geometry. Minimum and Low use a lighter copy: the paving is drawn once into a picture, simpler rocks, light per corner. It is chosen when the cave is first entered
+- The camera now avoids cave columns
+- Test: `cave.py`

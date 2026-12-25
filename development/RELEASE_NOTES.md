@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.40.0 (2026-12-25)
+
+- Both caves have a new look: waterfall or lava fall, rock columns, ruins, a paved ring with runes, crystals and glowing plants
+
 ## 0.39.0 (2026-12-25)
 
 - The best graphics switch on by themselves on PCs with a graphics card: reflections, contact shadows, sun rays, longer view, denser grass

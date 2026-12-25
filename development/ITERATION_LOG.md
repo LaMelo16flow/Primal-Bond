@@ -79,3 +79,8 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 
 - Tests: story.py all 18 steps passed; it showed one page error (the act card had been removed with the touch block), fixed after that run and checked by itself; monkey.py 0 errors; speed at Minimum in software 3D 35.5 and 33.6 FPS; display.py at 1280x720 and 1920x1080 no text overflow; controller and save tests passed; texts 536/536
 - Limits: no graphics card on the test machine, so Ultra was checked by pictures only, not by frame rate
+
+## Iteration: 0.40.0 (2026-12-25), caves
+
+- Tests: `cave.py` at Minimum in software 3D: 53 solid spots, none let the hero in; both puzzles, bosses, chests and exits passed; 30.8 and 32.0 FPS (19 before the lighter copy). `monkey.py` 0 errors. Pictures at Ultra, 1920x1080
+- Limits: not run on a real graphics card; story.py was not repeated (the caves are not part of it)

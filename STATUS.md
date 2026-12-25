@@ -4,13 +4,14 @@ Read this first. Last updated: 2026-12-25.
 
 ## Now
 
-- Version 0.39.0 (2026-12-25) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.40.0 (2026-12-25) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
 
+- 0.40: both caves rebuilt in `js/cave.js`; wider room (18 m), stepped rock walls, columns, paved ring with runes, ruins, waterfall or lava fall, crystals, mushrooms, light shaft, daylight in the exit; a lighter copy is used on Minimum and Low
 - 0.39: best graphics on PCs with a graphics card, touch version removed; `js/cine.js` (contact shadows, sun rays, soft background in conversations, water mirror), Auto starts on Ultra when a separate card is found, night water dark, cave rock and veins, Settings shows the card
 - 0.38: open country between all regions, Kin fight by themselves (bosses too), Kin Index with goals and achievements, true object sizes, action animations rebuilt, fast travel between camps; the game is now PC only
 - 0.37: creations from My workplace: the game reads `models/workplace/list.json` (thing, friend or enemy) and `places.json` (where they can stand), code in `js/creations.js`. The app adds and removes them without code. `window.__try` starts beside one for a test
@@ -51,6 +52,7 @@ Read this first. Last updated: 2026-12-25.
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | 0.40: both caves rebuilt in `js/cave.js` |
 | 2026-12-25 | 0.39: best graphics on PCs with a graphics card, touch version removed |
 | 2026-12-25 | 0.38: open country, Kin fight by themselves, Kin Index, true sizes, rebuilt action animations; PC only |
 | 2026-12-25 | 0.37: creations from My workplace |

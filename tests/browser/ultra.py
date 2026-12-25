@@ -23,3 +23,4 @@ if not only or 'night' in only:
     await page.evaluate("document.querySelector('#skipcut')?.click(); __pb.state().time=22.5; __pb.player.pos.set(6,0,24); __pb.setCamYaw(2.6)"); await page.keyboard.press('Space'); await page.wait_for_timeout(30000); await page.screenshot(path=OUT + f'/{tag}_night.png')
 if not only or 'cave' in only:
     await page.evaluate("__pb.state().time=12; __pb.enterCave(__pb.DUNGEONS[+(0)])"); await page.wait_for_timeout(30000); await page.screenshot(path=OUT + f'/{tag}_cave.png')
+    await page.evaluate("(()=>{const D=__pb.DUNGEONS[+(0)]; __pb.player.pos.set(D.x-3,0,D.z-7.5); __pb.setCamYaw(2.5)})()"); await page.wait_for_timeout(20000); await page.screenshot(path=OUT + f'/{tag}_caveback.png')
