@@ -1,7 +1,7 @@
 // Primal Bond — English / French text
 const STR = {
   en: {
-    set_pad: 'Controller: left stick moves (push it all the way to run), right stick turns the camera. A talk and confirm, B dodge and back, X Y LB RB moves 1 to 4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad berry, potion, Burst, fishing. In menus the D-pad moves between buttons.',
+    set_pad: 'Controller: left stick moves (push it all the way to run), right stick turns the camera. A talk and confirm, B dodge and back, L3 jump, X Y LB RB moves 1 to 4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad berry, potion, Burst, fishing. In menus the D-pad moves between buttons.',
     tab_display: 'Display', set_text: 'Text size', ts_normal: 'Normal', ts_large: 'Large', ts_xl: 'Extra large', set_contrast: 'High contrast',
     loadGame: 'Load game', slotPickNew: 'Choose a save slot', slotN: 'Slot {n}', slotEmpty: 'Empty', slotDamaged: 'This save is damaged and cannot be loaded',
     slotLv: 'Lv {n}', slotKin: '{n} Kin', slotLoad: 'Load', slotDelete: 'Delete', slotDeleteSure: 'Tap again to delete', slotUse: 'Start here', slotOverwrite: 'Tap again to erase',
@@ -77,7 +77,7 @@ const STR = {
     set_master: 'Master volume', set_music: 'Music', set_sfx: 'Sound effects', set_mute: 'Mute all',
     set_sens: 'Camera sensitivity', set_invert: 'Invert camera up/down', set_keys: 'Keys (click, then press a key)', set_pressKey: 'Press a key…', set_resetKeys: 'Reset keys', set_lang: 'Language',
     act_up: 'Move forward', act_down: 'Move back', act_left: 'Move left', act_right: 'Move right', act_run: 'Run', act_m1: 'Move 1', act_m2: 'Move 2', act_m3: 'Move 3', act_m4: 'Move 4',
-    act_dodge: 'Dodge', act_act: 'Talk / bond', act_back: 'Call back Kin', act_tether: 'Tether strike', act_echo: 'Call Echo', act_menu: 'Menu',
+    act_dodge: 'Dodge', act_jump: 'Jump', jumpBtn: 'Jump', act_act: 'Talk / bond', act_back: 'Call back Kin', act_tether: 'Tether strike', act_echo: 'Call Echo', act_menu: 'Menu',
     lookN: 'Look {n}', lookLabel: 'Look',
     qualityAuto: 'Auto graphics: {q}',
     eliteName: 'Elite {kin}', chestFound: 'Treasure! +{n} Primal Shard(s)', loreStone: 'Lore Stone', loreCount: 'Lore Stones read: {n}/{all}', openChest: 'E: Open', readStone: 'E: Read',
@@ -256,7 +256,7 @@ const STR = {
     d_purifiedBond: ['The Thalossk looks at you, no longer afraid. Its coral glows a calm blue. It wants to come with you.'],
   },
   fr: {
-    set_pad: 'Manette : stick gauche pour bouger (pousse-le à fond pour courir), stick droit pour la caméra. A parler et valider, B esquive et retour, X Y LB RB attaques 1 à 4, LT rappeler, RT Frappe Lien, R3 Écho, Start menu, Select monture, croix baie, potion, Surcharge, pêche. Dans les menus, la croix passe d\'un bouton à l\'autre.',
+    set_pad: 'Manette : stick gauche pour bouger (pousse-le à fond pour courir), stick droit pour la caméra. A parler et valider, B esquive et retour, L3 sauter, X Y LB RB attaques 1 à 4, LT rappeler, RT Frappe Lien, R3 Écho, Start menu, Select monture, croix baie, potion, Surcharge, pêche. Dans les menus, la croix passe d\'un bouton à l\'autre.',
     tab_display: 'Affichage', set_text: 'Taille du texte', ts_normal: 'Normale', ts_large: 'Grande', ts_xl: 'Très grande', set_contrast: 'Contraste élevé',
     loadGame: 'Charger une partie', slotPickNew: 'Choisis un emplacement', slotN: 'Emplacement {n}', slotEmpty: 'Vide', slotDamaged: 'Cette sauvegarde est abîmée et ne peut pas être chargée',
     slotLv: 'Niv. {n}', slotKin: '{n} Kin', slotLoad: 'Charger', slotDelete: 'Supprimer', slotDeleteSure: 'Touche encore pour supprimer', slotUse: 'Commencer ici', slotOverwrite: 'Touche encore pour effacer',
@@ -332,7 +332,7 @@ const STR = {
     set_master: 'Volume général', set_music: 'Musique', set_sfx: 'Effets sonores', set_mute: 'Tout couper',
     set_sens: 'Sensibilité caméra', set_invert: 'Inverser haut/bas', set_keys: 'Touches (cliquez, puis appuyez sur une touche)', set_pressKey: 'Appuyez…', set_resetKeys: 'Réinitialiser', set_lang: 'Langue',
     act_up: 'Avancer', act_down: 'Reculer', act_left: 'Gauche', act_right: 'Droite', act_run: 'Courir', act_m1: 'Attaque 1', act_m2: 'Attaque 2', act_m3: 'Attaque 3', act_m4: 'Attaque 4',
-    act_dodge: 'Esquive', act_act: 'Parler / lier', act_back: 'Rappeler le Kin', act_tether: 'Frappe Lien', act_echo: "Appeler l'Écho", act_menu: 'Menu',
+    act_dodge: 'Esquive', act_jump: 'Sauter', jumpBtn: 'Saut', act_act: 'Parler / lier', act_back: 'Rappeler le Kin', act_tether: 'Frappe Lien', act_echo: "Appeler l'Écho", act_menu: 'Menu',
     lookN: 'Style {n}', lookLabel: 'Apparence',
     qualityAuto: 'Graphismes auto : {q}',
     eliteName: '{kin} d\'élite', chestFound: 'Trésor ! +{n} Éclat(s) Primal', loreStone: 'Pierre de légende', loreCount: 'Pierres lues : {n}/{all}', openChest: 'E : Ouvrir', readStone: 'E : Lire',

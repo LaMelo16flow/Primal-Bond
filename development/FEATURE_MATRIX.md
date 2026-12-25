@@ -29,7 +29,7 @@ Last full check: 2026-12-23 on v0.29.0.
 |---|---|---|---|
 | Gender, looks (6), creator | Done | ui1 | hair and outfit not separate options |
 | Walk, run, sprint, acceleration | Done | loco | |
-| Jump | Missing | none | |
+| Jump | Done | jump | rig-posed tuck, no clip yet (0.34) |
 | Dodge roll | Done | monkey | |
 | Climb, swim | Missing | none | water blocks the hero |
 | Interaction prompts | Done | bot | |

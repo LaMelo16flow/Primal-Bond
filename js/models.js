@@ -486,6 +486,14 @@ function tripoHuman(id, scale = 1) {
   let life = Math.random() * 10, seatW = 0, legSign = null, dropY = null;
   const gY0 = g.position.y, _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _rt = new THREE.Vector3(), _fw = new THREE.Vector3();
   const rotW = (bone, axis, ang) => { bone.parent.getWorldQuaternion(_sp); _sq.setFromAxisAngle(axis, ang); bone.quaternion.premultiply(_sp.clone().invert().multiply(_sq).multiply(_sp)); bone.updateMatrixWorld(true); };
+  // in the air: knees drawn up, shins folded back, arms a little out for balance (w 0..1)
+  const tuckBody = w => {
+    const th = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), ca = calves; if (!th[0] || !ca[0] || !pelvis) return;
+    if (legSign === null) seatBody(0);   // measures which way the legs bend on this rig
+    root.updateMatrixWorld(true); root.getWorldQuaternion(_sq); _rt.set(1, 0, 0).applyQuaternion(_sq);
+    th.forEach((b, i) => rotW(b, _rt, (i ? 0.95 : 0.6) * w * legSign)); ca.forEach((b, i) => b && rotW(b, _rt, -(i ? 1.5 : 1.1) * w * legSign));
+  };
+  root.userData.tuck = 0;
   const seatBody = w => {
     const th = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), ca = calves; if (!th[0] || !ca[0] || !pelvis) return;
     root.updateMatrixWorld(true); root.getWorldQuaternion(_sq); _fw.set(0, 0, 1).applyQuaternion(_sq); _rt.set(1, 0, 0).applyQuaternion(_sq);
@@ -556,6 +564,7 @@ function tripoHuman(id, scale = 1) {
     // seated: bend hips and knees from the relaxed stand, lower the body onto the seat, rest the hands on the thighs
     seatW += ((pose === 'sit' && acts.standing_relax && !oneShot ? 1 : 0) - seatW) * Math.min(1, dt * 8);
     if (seatW > 0.002) seatBody(seatW); else if (g.position.y !== gY0) g.position.y = gY0;
+    if (root.userData.tuck > 0.01 && seatW < 0.01) tuckBody(root.userData.tuck);
     // a held body is never fully still: breathing, a slow look around, small weight shifts of the arms and legs
     if (((pose && acts[pose] && acts[pose].paused) || seatW > 0.9) && !oneShot) {
       const br = Math.sin(life * 1.7) * 0.025;

@@ -12,13 +12,13 @@ export const input = {
 
 // rebindable keys (Settings → Controls). Each action can have one main key; the extras stay fixed.
 export const DEFAULT_BINDS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', run: 'ShiftLeft',
-  m1: 'Digit1', m2: 'Digit2', m3: 'Digit3', m4: 'Digit4', dodge: 'Space', act: 'KeyE', back: 'KeyQ', tether: 'KeyF', echo: 'KeyR', menu: 'Escape' };
+  m1: 'Digit1', m2: 'Digit2', m3: 'Digit3', m4: 'Digit4', dodge: 'Space', jump: 'KeyC', act: 'KeyE', back: 'KeyQ', tether: 'KeyF', echo: 'KeyR', menu: 'Escape' };
 export const BINDS = { ...DEFAULT_BINDS };
 try { Object.assign(BINDS, JSON.parse(localStorage.getItem('pb_binds') || '{}')); } catch (e) {}
 let ACTIONS = {};
 function rebuild() {
   ACTIONS = { Numpad1: '1', Numpad2: '2', Numpad3: '3', Numpad4: '4', Enter: 'act', KeyH: 'berry', KeyG: 'potion', KeyV: 'ride', KeyB: 'burst', KeyJ: 'fish', KeyK: 'treat' };
-  const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', act: 'act', back: 'back', tether: 'tether', echo: 'echo', menu: 'menu' };
+  const map = { m1: '1', m2: '2', m3: '3', m4: '4', dodge: 'dodge', jump: 'jump', act: 'act', back: 'back', tether: 'tether', echo: 'echo', menu: 'menu' };
   for (const [a, v] of Object.entries(map)) ACTIONS[BINDS[a]] = v;
   if (BINDS.menu !== 'Escape') ACTIONS.Escape = 'menu';
 }

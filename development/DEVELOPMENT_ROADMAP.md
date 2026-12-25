@@ -5,8 +5,8 @@ Order follows the directive. A stage passes only when its acceptance criteria ar
 | Stage | Goal | State |
 |---|---|---|
 | 0 | Audit and baseline | Passed 2026-12-23 |
-| 1 | Foundation: saves, errors, settings, tests in the repo, split `main.js` | In progress: save slots, text size and contrast, failure screens, controller done |
-| 2 | Core playable loop polish (player, camera, combat feel) | Mostly built earlier; recheck against criteria |
+| 1 | Foundation: saves, errors, settings, tests in the repo | Passed 2026-12-24 (splitting `main.js` carried forward) |
+| 2 | Player and movement | In progress: jump done; next swimming in shallow water, then the Stage 2 pass check |
 | 3 | Kin system: personalities, all clips for four-legged Kin | Partial |
 | 4 | Bonding, Resonance, trust unlocks, rejection | Partial |
 | 5 | Chaining for the player, Hollow spread | Partial (enemy side only) |

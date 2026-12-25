@@ -2540,8 +2540,16 @@ function updatePlayer(dt) {
   }
   resolveCollisions(player.pos, 0.4, world.colliders);
   for (const n of npcs) if (n.cond()) resolveCollisions(player.pos, 0.4, [{ x: n.pos.x, z: n.pos.z, r: 0.5 }]);
-  place(player, dt);
-  player.obj.userData.anim(dt, player.speed);
+  // jump arc: up fast, a short float at the top, down a little faster; the legs tuck in the air
+  if (player.jy) {
+    player.jv -= (player.jv > 0 ? 17 : 22) * dt; player.jy += player.jv * dt;
+    if (player.jy <= 0) { player.jy = 0; player.jv = 0; player.landT = 0.18; SFX.play('step'); ringFx(player.pos, 0.6, '#e8dcc0', 0.25); }
+  }
+  const ud = player.obj.userData, tuckWant = player.jy > 0.08 ? 1 : 0;
+  ud.tuck += (tuckWant - ud.tuck) * Math.min(1, dt * (tuckWant ? 14 : 18));
+  if (player.landT > 0) player.landT -= dt;
+  place(player, dt, (player.jy || 0) - (player.landT > 0 ? Math.sin((player.landT / 0.18) * Math.PI) * 0.06 : 0));
+  ud.anim(dt, player.jy ? Math.min(player.speed, 2) : player.speed);
 }
 
 function updateNpcs(dt) {
@@ -2606,6 +2614,7 @@ function handleActions() {
   if (P.has('treat')) useItem('treat');
   if (P.has('berry')) useItem('berry');
   if (P.has('potion')) useItem('potion');
+  if (P.has('jump') && !player.jy && !riding && !player.sitOn && !UI.isBusy()) { player.jv = 6.4; player.jy = 0.001; SFX.play('step'); }   // jump: about a metre high
   if (P.has('dodge') && (player.rollT || 0) <= -0.35) {   // the hero rolls too: quick, safe, in the way you're moving
     player.invT = Math.max(player.invT || 0, 0.45); player.rollT = 0.32;
     const mv = moveVector(); const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);

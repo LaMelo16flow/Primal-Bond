@@ -432,3 +432,13 @@ First playable build.
 - Test `tests/browser/pad.py` with a simulated controller
 
 **Checked**: menus, walking, camera, buttons, pause menu open and close with the simulated controller; random-input test ERRORS 0; 493 texts in both languages
+
+## v0.34 — 2026-12-24: jump
+
+- Jump on C (in the key list, rebindable), a Jump touch button (Call back is now a single-width button beside it), L3 on a controller; controller run is the fully pushed stick
+- `main.js`: jump arc about 1 m (rise 17, fall 22 m/s²), shadow stays on the ground, landing dip with a step sound and dust ring; no jump while riding, sitting or in dialogue
+- `models.js`: `tuckBody` bends thighs and shins in the air, using the leg-direction check shared with the seated pose
+- Stage 1 pass check run and recorded in `development/ITERATION_LOG.md`
+- Test `tests/browser/jump.py`
+
+**Checked**: peak 1.05 m and landing, tuck at the top, running jump, blocked while riding; random-input ERRORS 0; failure, slot and controller tests pass; 495 texts in both languages

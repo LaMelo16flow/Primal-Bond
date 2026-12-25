@@ -9,7 +9,7 @@ let prev = [], navHold = 0, lastNav = '';
 // button index -> key code (read each time so rebinding keys also changes the controller)
 const keyFor = i => ({
   0: 'Enter', 1: BINDS.dodge, 2: BINDS.m1, 3: BINDS.m2, 4: BINDS.m3, 5: BINDS.m4,
-  6: BINDS.back, 7: BINDS.tether, 8: 'KeyV', 9: BINDS.menu, 11: BINDS.echo,
+  6: BINDS.back, 7: BINDS.tether, 8: 'KeyV', 9: BINDS.menu, 10: BINDS.jump, 11: BINDS.echo,
   12: 'KeyH', 13: 'KeyG', 14: 'KeyB', 15: 'KeyJ',
 })[i];
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Enter' ? 'Enter' : code === 'Escape' ? 'Escape' : '', bubbles: true }));
@@ -77,7 +77,7 @@ export function pollPad(dt) {
     if (PAD.uiFocus) focusBtn(null);
     // play mode: sticks and keys
     const mx = ax(0), my = ax(1);
-    input.pad = { x: mx, y: my, run: Math.hypot(mx, my) > 0.92 || down[10] };
+    input.pad = { x: mx, y: my, run: Math.hypot(mx, my) > 0.92 };
     const rx = ax(2), ry = ax(3);
     if (rx || ry) { input.camDX += rx * 320 * dt; input.camDY += ry * 200 * dt; input.camManual = 0; }
     for (let i = 0; i < down.length; i++) {

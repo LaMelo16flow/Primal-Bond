@@ -37,3 +37,16 @@
 - Built: `js/gamepad.js` reads a standard controller. In play the left stick moves (pushed fully or L3 runs), the right stick turns the camera, and buttons act as their keyboard keys (so rebinding keys moves them too): A talk, B dodge, X Y LB RB moves 1-4, LT call back, RT Tether Strike, R3 Echo, Start menu, Select ride, D-pad berry, potion, Burst, fishing. On any screen with buttons (title, slots, menus, settings, dialogue choices) the D-pad or stick moves a yellow focus ring to the nearest button, A presses, sliders change with left and right, B uses the screen's Back or Close button, Start closes the menu. The button list is in Settings > Controls in both languages.
 - Tests: `pad.py` with a simulated controller: title focus starts on New Game, A opens the slot list, A starts the creator; the stick moved the hero 5.5 m in 1.2 s; the right stick turned the camera 1.4 rad in 0.7 s; X Y LB RB B RT sent Digit1-4, Space, KeyF; Start opened the menu with focus on its first tab; B closed it. Regression `monkey.py` ERRORS 0; texts 493/493.
 - Not tested: a real controller (owner's device), vibration (not built).
+
+## Stage 1 pass check (2026-12-24, on v0.34.0)
+
+Pass conditions and evidence: stable start and loading (`failsafe.py`: missing model, lost 3D, missing script all handled), stable loop and scene changes (`monkey.py` ERRORS 0 across 11 places), input abstraction (keyboard, touch, controller: `pad.py`, `ui1.py`), saves (`save_test.mjs` 19/19, `slots.py`). **Stage 1 passed.**
+Carried forward (not a pass condition): splitting `main.js` into modules; it is done as code is touched in later stages.
+
+## Iteration 5 — Stage 2: jump (2026-12-24, v0.34.0)
+
+- Problem: the hero could not jump (Stage 2.2 requires it).
+- Built: jump on C (rebindable), the Jump touch button, and L3 on a controller. The jump goes about 1 m high: fast rise, short float, quicker fall. The shadow stays on the ground. The legs tuck in the air, posed from the rig with the same leg-direction check the seated pose uses (no new animation file, no credits). The hero dips slightly on landing, with a step sound and a small dust ring. No jumping while riding, sitting or in a dialogue. Controller run is now the fully pushed stick only.
+- Tests: `jump.py`: peak 1.05 m, lands back at 0, tuck 1.0 at the top, a running jump lands, no jump while riding. Regression `monkey.py` ERRORS 0, `failsafe.py`, `slots.py`, `pad.py` passed, texts 495/495.
+- Screenshot: `screenshots/0.34_jump.png`.
+- Limits: no real jump animation clip (Tripo has jump motions, but making them costs credits, so the owner must approve first). Jumping does not cross fences or water: the same walk checks apply.

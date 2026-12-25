@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.34.0 (2026-12-24)
+
+- The hero can jump: C on the keyboard, the Jump button on phones, L3 on a controller.
+
 ## 0.33.0 (2026-12-23)
 
 - Controller support: play with a standard controller (Xbox or PlayStation layout). Menus show a yellow focus ring you move with the D-pad. The full button list is in Settings > Controls.
