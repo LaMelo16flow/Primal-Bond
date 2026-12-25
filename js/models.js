@@ -97,6 +97,10 @@ function envMaterial(src, hasColor) {
     : painterly(new THREE.MeshToonMaterial({ color: hasColor ? 0xffffff : hex, vertexColors: hasColor, gradientMap: grad() }));
   envMats.set(key, m); return m;
 }
+// True sizes. The hero is 1.75 m tall; the models came in at whatever size they were made. [width, height] factors.
+const SIZE = { oak0: [1.45, 1.5], oak1: [1.45, 1.5], oak2: [1.55, 1.65], pine0: [1.6, 1.9], palm0: [1.4, 1.6], deadtree0: [1.35, 1.5], deadtree1: [1.35, 1.5], bush0: [0.9, 1],
+  cottage0: [1.35, 1.38], cottage1: [1.12, 1.15], cottage2: [1.3, 1.36], lighthouse: [1.12, 1.5], lamp: [1.2, 1.3], fence: [1, 0.82], brazier: [0.55, 0.55], boat0: [1.3, 1.25], boat1: [1.3, 1.25], cwall: [1.1, 1.4], shroom0: [0.8, 0.8], shroom1: [0.8, 0.8] };
+export const sizeOf = n => SIZE[n] || [1, 1];
 // brighten glowing windows, lanterns and runes at night
 export function setGlowBoost(k) { envMats.forEach((m, key) => { if (key[0] === 'g') m.emissiveIntensity = 1.6 * k; }); }
 export async function loadEnv() {
@@ -107,7 +111,8 @@ export async function loadEnv() {
   await Promise.all(ENV_NAMES.map(async n => {
     const [b, a] = await Promise.all([ld(`models/env/${n}.glb`), (TRIPO_PRESENT.has(TRIPO_ALIAS[n] || n)) ? ld(`models/tripo/env/${TRIPO_ALIAS[n] || n}.glb`) : null]);
     if (b) b.traverse(o => { if (o.isMesh) { o.material = envMaterial(o.material, !!o.geometry.attributes.color); o.castShadow = true; o.receiveShadow = true; } });
-    ENV[n] = a ? fitEnv(a, b) : b;
+    const e = a ? fitEnv(a, b) : b, S = SIZE[n]; if (!e || !S) { ENV[n] = e; return; }
+    const w = new THREE.Group(); e.scale.set(e.scale.x * S[0], e.scale.y * S[1], e.scale.z * S[0]); w.add(e); ENV[n] = w;
   }));
 }
 // Tripo-made scenery (models/tripo/env/<name>.glb): low-poly, hand-painted textures. It takes the place, size and facing
@@ -570,7 +575,7 @@ function tripoHuman(id, scale = 1) {
   // full-body one-shots (hurt, fall, cast, throw) and held poses (sit) replace walking while they last
   ['hit_to_body', 'fall', 'cast_a_spell', 'pitch_baseball', 'sit', 'dive', 'look_around'].forEach(k => { if (acts[k]) { acts[k].setLoop(THREE.LoopOnce, 1); acts[k].clampWhenFinished = true; } });
   let oneShot = null, oneT = 0;
-  root.userData.has = k => !!acts[k];
+  root.userData.has = k => !!acts[k]; root.userData.cycleTime = k => (acts[k] ? acts[k].getClip().duration / (acts[k].timeScale || 1) : 1);
   root.userData.animState = () => ({ one: oneShot, pose: root.userData.pose, w: Object.fromEntries(Object.entries(W).filter(([, v]) => v > 0.05).map(([k, v]) => [k, +v.toFixed(2)])) });
   const W = {}, TW = {}; let stillT = 0, lookAt = 8 + Math.random() * 8, lookT = 0;
   root.userData.act = (k, dur) => { const a = acts[k]; if (!a) return false; if (oneShot === k && oneT > 0.25) return true; oneShot = k; oneT = Math.min(dur ?? 9, a.getClip().duration); a.reset(); a.play(); return true; };
@@ -586,9 +591,43 @@ function tripoHuman(id, scale = 1) {
     for (const [t, py, hy] of samples) if (py < low + 0.04) { const sc = hy; if (sc < bestScore) { bestScore = sc; best = t; } }
     s2.stop(); m2.uncacheRoot(g); return (R.sitT = best);
   };
+  // a bent arm: the upper arm points at the elbow spot, the forearm at the hand spot (both in the body's own space)
+  const foreB = [B('L_Forearm'), B('R_Forearm')], _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
+  const bendArm = (i, ex, ey, ez, hx, hy, hz, w) => { if (w < 0.01 || !arms[i] || !foreB[i] || !hands[i]) return; root.updateMatrixWorld(true); aimBone(arms[i], foreB[i], root.localToWorld(_e1.set(ex, ey, ez)), w); aimBone(foreB[i], hands[i], root.localToWorld(_e2.set(hx, hy, hz)), w); };
   let life = Math.random() * 10, seatW = 0, legSign = null, dropY = null;
   const gY0 = g.position.y, _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sq = new THREE.Quaternion(), _sp = new THREE.Quaternion(), _rt = new THREE.Vector3(), _fw = new THREE.Vector3();
   const rotW = (bone, axis, ang) => { bone.parent.getWorldQuaternion(_sp); _sq.setFromAxisAngle(axis, ang); bone.quaternion.premultiply(_sp.clone().invert().multiply(_sq).multiply(_sp)); bone.updateMatrixWorld(true); };
+  const thighB = [B('L_Thigh'), B('R_Thigh')], footB = [B('L_Foot'), B('R_Foot')], gX0 = g.position.x, gZ0 = g.position.z, _a = new THREE.Vector3(), _b = new THREE.Vector3(); let rolled = false, swimPh = 0;
+  const axisR = () => { root.updateMatrixWorld(true); root.getWorldQuaternion(_sq); return _rt.set(1, 0, 0).applyQuaternion(_sq); };
+  const lowFoot = () => Math.min(...footB.map(f => f.getWorldPosition(_a).y));
+  // longer steps for faster travel: each leg swings further along the way it already swings; the body sinks as the legs spread
+  const longStride = k => {
+    if (!thighB[0] || !footB[0] || k < 1.02) return; axisR(); const y0 = lowFoot(), ax = _rt.clone(), inv = root.getWorldQuaternion(new THREE.Quaternion()).invert();
+    thighB.forEach((t, i) => { _a.copy(footB[i].getWorldPosition(_a)).sub(t.getWorldPosition(_b)).applyQuaternion(inv); rotW(t, ax, -Math.atan2(_a.z, -_a.y) * (k - 1)); });
+    g.position.y = gY0 - (lowFoot() - y0) / root.scale.x;
+  };
+  // a real jump: arms swing up on the way up, spread for balance on the way down
+  const airArms = (w, rise) => { const up = Math.max(0, rise), dn = Math.max(0, -rise), t = {};
+    for (const [k, s] of [['L', 1], ['R', -1]]) t[k] = root.localToWorld(new THREE.Vector3(s * (0.34 + 0.24 * dn), 1.2 + 0.55 * up + 0.15 * dn, 0.34 - 0.24 * dn)); reachArms(root, t, 0.85 * w); };
+  // front crawl while moving, sculling hands and cycling legs while treading water
+  const swimBody = (lean, dt) => {
+    const go = Math.max(0, Math.min(1, (lean - 0.35) / 0.6)); swimPh += dt * (2.2 + go * 1.9); axisR(); const ax = _rt.clone(), q = root.getWorldQuaternion(new THREE.Quaternion()), cs = Math.cos(lean), sn = Math.sin(lean);
+    if (legSign === null) { seatBody(0); axisR(); }
+    thighB.forEach((b, i) => { const s = Math.sin(swimPh * (go > 0.5 ? 2.6 : 1.3) + i * Math.PI); rotW(b, ax, legSign * (go * s * 0.3 + (1 - go) * (0.45 + s * 0.4))); if (calves[i]) rotW(calves[i], ax, -legSign * (go * (0.12 + Math.max(0, -s) * 0.3) + (1 - go) * (0.75 + s * 0.35))); });
+    const t = {}; arms.forEach((b, i) => { if (!b) return; const s = i ? -1 : 1, p = swimPh + i * Math.PI, c = Math.cos(p), d = Math.sin(p), R = 0.5 * root.scale.x; b.getWorldPosition(_a);
+      const fwd = c * R, belly = (d > 0 ? d : d * 0.55) * R;   // pull down through the water, recover low over the back
+      _b.set(s * 0.05, cs * fwd - sn * belly, sn * fwd + cs * belly).multiplyScalar(go).add(new THREE.Vector3(s * (0.3 + 0.1 * Math.sin(swimPh * 2)), -0.22, 0.3 + 0.1 * Math.cos(swimPh * 2)).multiplyScalar((1 - go) * root.scale.x)).applyQuaternion(q);
+      t[i ? 'R' : 'L'] = _a.clone().add(_b); });
+    reachArms(root, t, 0.95); if (head) rotW(head, ax, -lean * 0.62);   // face forward, out of the water
+  };
+  // shoulder roll: the body curls into a ball and turns round its own middle, close to the ground
+  const rollBody = k => {
+    rolled = true; const e = k * k * (3 - 2 * k), curl = Math.min(1, Math.sin(Math.PI * k) * 1.7), a = e * Math.PI * 2, C = 0.86, cy = C - 0.27 * curl; axisR(); const ax = _rt.clone(); if (legSign === null) { seatBody(0); axisR(); }
+    thighB.forEach((b, i) => { rotW(b, ax, legSign * (i ? 2.1 : 1.85) * curl); if (calves[i]) rotW(calves[i], ax, -legSign * 2.2 * curl); });
+    spine.forEach(b => b && rotW(b, ax, 0.5 * curl)); if (head) rotW(head, ax, 0.7 * curl);
+    g.rotation.x = a; const ry = C - gY0, rz = -gZ0; g.position.set(gX0, cy - (Math.cos(a) * ry - Math.sin(a) * rz), -(Math.sin(a) * ry + Math.cos(a) * rz)); root.updateMatrixWorld(true);
+    const t = {}; ['L', 'R'].forEach((s, i) => { if (calves[i]) t[s] = calves[i].getWorldPosition(new THREE.Vector3()).addScaledVector(ax, i ? -0.08 : 0.08); }); reachArms(root, t, 0.8 * curl);   // hands hold the shins
+  };
   // in the air: knees drawn up, shins folded back, arms a little out for balance (w 0..1)
   const tuckBody = w => {
     const th = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), ca = calves; if (!th[0] || !ca[0] || !pelvis) return;
@@ -630,9 +669,8 @@ function tripoHuman(id, scale = 1) {
     if (head) { rotW(head, _up, lookY * 0.55 + talkW * Math.sin(talkPh * 1.3) * 0.06); rotW(head, ax, lookP * 0.8 + nod); }
     if (talkW > 0.02 && seatW < 0.1 && !root.userData.pose) {   // one hand leads, the other answers; they rest between phrases
       const lead = Math.max(0, Math.sin(talkPh * 0.9)), ans = Math.max(0, Math.sin(talkPh * 0.9 - 2.2)), beat = Math.sin(talkPh * 5.1);
-      _hr.R.set(-0.24 - lead * 0.08, 0.98 + lead * 0.2 + beat * 0.03 * lead, 0.2 + lead * 0.14); _hr.L.set(0.24 + ans * 0.06, 0.96 + ans * 0.16 + beat * 0.03 * ans, 0.2 + ans * 0.12);
-      root.localToWorld(_hr.R); root.localToWorld(_hr.L);
-      const k = talkW * 0.8; if (lead > 0.02) reachArms(root, { R: _hr.R }, k * Math.min(1, lead * 2)); if (ans > 0.02) reachArms(root, { L: _hr.L }, k * Math.min(1, ans * 2));
+      _hr.R.set(-0.22 - lead * 0.12, 1.0 + lead * 0.26 + beat * 0.045 * lead, 0.26 + lead * 0.16); _hr.L.set(0.22 + ans * 0.1, 1.0 + ans * 0.2 + beat * 0.04 * ans, 0.26 + ans * 0.14);
+      const k = talkW * 0.95; bendArm(1, -0.27, 0.86, 0.02 + lead * 0.06, _hr.R.x, _hr.R.y, _hr.R.z, k * Math.min(1, lead * 2)); bendArm(0, 0.27, 0.86, 0.02 + ans * 0.05, _hr.L.x, _hr.L.y, _hr.L.z, k * Math.min(1, ans * 2));
     }
   };
   const thighs = ['L_Thigh', 'R_Thigh'].map(n => g.getObjectByName(n)), pelvis = g.getObjectByName('Pelvis');
@@ -644,8 +682,9 @@ function tripoHuman(id, scale = 1) {
   root.userData.tripo = true;
   root.userData.express = () => {};
   let gAct = null;
-  root.userData.gesture = (name, dur = 0.9) => { const k = name === 'cheer' ? 'cheer' : 'wave'; const a = acts[k]; if (!a) return;
-    if (gAct && gAct !== a) gAct.fadeOut(0.15); gAct = a; a.reset().setEffectiveWeight(1).fadeIn(0.15).play();   // layered on top
+  let waveT = 0, waveW = 0;
+  root.userData.gesture = (name, dur = 0.9) => { if (name === 'wave') { waveT = Math.max(1.5, dur); return; } if (name === 'talk') return; const k = name === 'cheer' ? 'cheer' : 'wave'; const a = acts[k]; if (!a) return;
+    if (gAct && gAct !== a) gAct.fadeOut(0.15); gAct = a; a.reset().setEffectiveWeight(14).fadeIn(0.15).play();   // far heavier than the stance, so the arm really lifts (it has no leg tracks)
     gT = Math.min(dur, a.getClip().duration); };
   root.userData.anim = (dt, speed) => {
     if (gT > 0) { gT -= dt; if (gT <= 0 && gAct) { gAct.fadeOut(0.25); gAct = null; } }
@@ -665,7 +704,7 @@ function tripoHuman(id, scale = 1) {
       if (ht !== null && a.time >= ht) { a.time = ht; a.paused = true; }
     } else {
       const sm = (a0, b0, x) => { const t = Math.min(1, Math.max(0, (x - a0) / (b0 - a0))); return t * t * (3 - 2 * t); };
-      const wi = 1 - sm(0.15, 1.6, speed), wr = acts.run ? sm(5.6, 7.6, speed) : 0;
+      const wi = 1 - sm(0.1, 0.9, speed), wr = acts.run ? sm(2.0, 3.4, speed) : 0;   // the walk clip is a stroll (about 1 m/s); from 3 m/s on, people jog and run
       TW[idleK] = wi; TW.walk = Math.max(0, 1 - wi - wr); TW.run = wr;
       if (!acts.walk) { TW[idleK] = 1; TW.walk = TW.run = 0; }   // never fall back to the bare rest pose (arms straight out)
       if (lookT > 0 && acts.look_around && speed < 0.2) { TW.look_around = TW[idleK]; TW[idleK] = 0; }
@@ -682,16 +721,24 @@ function tripoHuman(id, scale = 1) {
       a.setEffectiveWeight(w);
     }
     // play the steps as fast as the body moves, so feet don't slide, and keep walk and run in step
-    if (acts.walk) acts.walk.timeScale = Math.min(1.45, Math.max(0.6, speed / 3.8));
-    if (acts.run) acts.run.timeScale = Math.min(1.3, Math.max(0.75, speed / 7.8));
+    // measured from the clips: at normal rate the walk covers 1.05 m/s and the run 3.5 m/s. Faster than that: quicker and longer steps, half each
+    const rw = Math.max(0.6, speed / 1.05 / scale), rr = Math.max(0.7, speed / 3.5 / scale), running = (W.run || 0) > 0.5, rq = running ? rr : rw;
+    if (acts.walk) acts.walk.timeScale = Math.min(1.8, rw > 1 ? Math.pow(rw, 0.62) : rw);
+    if (acts.run) acts.run.timeScale = Math.min(2, rr > 1 ? Math.pow(rr, 0.7) : rr);
+    const strideGo = speed > 0.3 && rq > 1 ? Math.min(1.5, Math.pow(rq, 0.38)) : 1;
     if (acts.walk && acts.run && W.walk > 0.05 && W.run > 0.05) acts.run.time = acts.walk.time / acts.walk.getClip().duration * acts.run.getClip().duration;
     mixer.update(dt);
     life += dt;
     // seated: bend hips and knees from the relaxed stand, lower the body onto the seat, rest the hands on the thighs
     seatW += ((pose === 'sit' && acts.standing_relax && !oneShot ? 1 : 0) - seatW) * Math.min(1, dt * 8);
     if (seatW > 0.002) seatBody(seatW); else if (g.position.y !== gY0) g.position.y = gY0;
-    if (root.userData.tuck > 0.01 && seatW < 0.01) tuckBody(root.userData.tuck);
+    const free = seatW < 0.01 && !oneShot;
+    if (free && !(root.userData.swimLean > 0.05) && strideGo > 1.02) longStride(strideGo * (1 - (root.userData.tuck || 0)) + (root.userData.tuck || 0));
+    if (free && root.userData.squat > 0.01) { const rh = root.userData.rideHold; root.userData.rideHold = 1; seatBody(root.userData.squat); root.userData.rideHold = rh; }   // knees give on landing
+    if (root.userData.tuck > 0.01 && seatW < 0.01) { tuckBody(root.userData.tuck); airArms(root.userData.tuck, root.userData.rise || 0); }
     const lean = root.userData.swimLean || 0; if (lean || g.rotation.x) g.rotation.x = lean > 0.005 ? lean : 0;   // swimming lean (set by the game)
+    if (lean > 0.05 && seatW < 0.01) swimBody(lean, dt);
+    if (root.userData.roll > 0) rollBody(root.userData.roll); else if (rolled) { rolled = false; g.position.set(gX0, gY0, gZ0); g.rotation.x = 0; }
     // a held body is never fully still: breathing, a slow look around, small weight shifts of the arms and legs
     if (((pose && acts[pose] && acts[pose].paused) || seatW > 0.9) && !oneShot) {
       const br = Math.sin(life * 1.7) * 0.025;
@@ -701,6 +748,9 @@ function tripoHuman(id, scale = 1) {
       calves.forEach((b, i) => { if (b) b.rotation.x += Math.max(0, Math.sin(life * (root.userData.straddle ? 2.4 : 0.8) + i * 3)) * (root.userData.straddle ? 0.05 : 0.12); });
     }
     lookAndTalk(dt);
+    // a wave: the right hand goes up beside the head and swings from the elbow
+    if (waveT > 0) waveT -= dt; waveW += ((waveT > 0.25 && !oneShot && !pose ? 1 : 0) - waveW) * Math.min(1, dt * 9);
+    if (waveW > 0.02) bendArm(1, -0.6, 1.2, 0.06, -0.5 + Math.sin(life * 9) * 0.22, 1.75, 0.14, waveW * 0.96);
     // riding: open the legs to the sides so the hero sits astride the Kin instead of on an invisible chair
     const st = root.userData.straddle || 0;
     if (st && thighs[0] && thighs[1]) {
@@ -1076,7 +1126,7 @@ export function propShape(o) {
 // long props (fences, walls, boats, houses) get a row of circles along their length, so their ends block you too
 export function propColliders(name, o, r) {
   const X = o.position.x, Z = o.position.z;
-  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp/.test(name)) return [{ x: X, z: Z, r }];
+  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp/.test(name)) return [{ x: X, z: Z, r: r * sizeOf(name)[0] }];
   const s = propShape(o), c = Math.cos(s.rot), sn = Math.sin(s.rot), w = (lx, lz) => ({ x: X + lx * c + lz * sn, z: Z - lx * sn + lz * c });
   const L = Math.max(s.sx, s.sz), W = Math.min(s.sx, s.sz), alongX = s.sx >= s.sz;
   if (L < W * 1.6) { const p = w(s.cx, s.cz); return [{ x: p.x, z: p.z, r: Math.max(r, 0.42 * W) }]; }
@@ -1085,7 +1135,7 @@ export function propColliders(name, o, r) {
   return out;
 }
 export function solidRadius(name, o, r) {
-  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp|fence/.test(name)) return r;
+  if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp|fence/.test(name)) return r * sizeOf(name)[0];
   _bx.setFromObject(o); return Math.max(r, 0.42 * Math.min(_bx.max.x - _bx.min.x, _bx.max.z - _bx.min.z));
 }
 
@@ -1166,7 +1216,7 @@ const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rw = new THREE.Vect
 function aimBone(bone, child, target, w) {
   bone.getWorldPosition(_ra); child.getWorldPosition(_rb);
   _rb.sub(_ra).normalize(); _rw.copy(target).sub(_ra).normalize();
-  _rq.setFromUnitVectors(_rb, _rw); if (w < 1) _rq.slerpQuaternions(_rI, _rq, w);
+  _rq.setFromUnitVectors(_rb, _rw); if (w < 1) _rq.copy(_rI.identity().slerp(_rq, w));   // (blending into itself used to cancel every partial reach)
   bone.parent.getWorldQuaternion(_rp); bone.quaternion.premultiply(_rp.clone().invert().multiply(_rq).multiply(_rp)); bone.updateMatrixWorld(true);
 }
 export function reachArms(root, targets, w) {   // targets: { L: Vector3, R: Vector3 } in world space

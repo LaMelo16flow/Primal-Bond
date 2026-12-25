@@ -66,3 +66,11 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - Connecting narration in the Choir scene (five short lines) is new; the spoken line is from the Bible. The owner should review it.
 - Still not in line with the Bible: Corin's partner is Stormrend, not Grimfang (needs a new Kin model); Bastion can be freed in Act 2 (the Bible has it in the true ending).
 - Screenshots: `screenshots/0.36_*`.
+
+## Iteration 8 — owner request: free world, autonomous Kin, index, sizes, action animation (2026-12-25, v0.38.0)
+
+- Built: see `DEVLOG.md` v0.38.
+- Tests: `story.py` finished all 18 steps with no move key pressed; `auto.py` 14 species and both bosses calmed with 0 move keys (before the boss health increase); boss fights in the story run: Sylvara 30 s, Bastion 44 s, Kharnox 34 s. In one earlier run the bot lost to Kharnox, so the fight can be lost. `roam.py`: every camp and Kin area reachable, no height seams. `monkey.py` ERRORS 0; arena, cave, swim, jump, controller, slot and save tests pass; texts 539/539.
+- Foot slide (m/s): stroll 3.6 to 0.2, jog about 1.0, sprint about 2.6 (a sprint this fast has no matching clip).
+- Animations were compared with standard key poses by eye, frame by frame. They were not compared with a video file.
+- Kin clips were not calibrated this way yet.

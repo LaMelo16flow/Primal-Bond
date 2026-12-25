@@ -1,15 +1,13 @@
 # Next iteration
 
-**Iteration 7 — Stage 2 pass check and fixes**
+**Iteration 9 — PC pass**
 
-Check each Stage 2 pass condition with a test, fix what fails, then record the result:
-- Responsive movement: time from key press to full speed and to stop (target under 0.3 s).
-- Stable collisions: walk the hero along every building, fence and pier on the coast and in Thornwood (bot), count times stuck or inside a model.
-- No major camera clipping: sample camera positions in towns and under the pier; the camera must not sit inside a wall or the pier.
-- Animations synchronised: foot sliding check at walk and run speed.
-- Desktop and phone controls: touch joystick, buttons and tap-to-walk on a phone-size page.
+- The owner decided on 2026-12-25: PC only. Interface at 1280x720, 1920x1080 and 2560x1440, mouse over states, keyboard hints; no new touch work.
+- Calibrate the Kin walk and run clips to their ground speed the way the hero's were (`tests/browser/strips.py`).
+- Camera inside the pier when swimming under it.
+- A check on a real Windows PC by the owner.
 
-Questions waiting for the owner (do not build before an answer):
-- Stonecrown Highlands and Mirrormere are not in the Story Bible. Keep them as side lands, or turn one into the Shrieking Peaks?
+Questions waiting for the owner:
+- Stonecrown Highlands and Mirrormere are not in the Story Bible. Keep them, or turn one into the Shrieking Peaks?
 - Acts 2 (second half) to 4 need dialogue that is not written in the Bible. Write it and show the owner first?
-- May Tripo credits be used for jump and swim animation clips for the 6 player looks?
+- May Tripo credits be used for a sprint clip and for Grimfang, Corin's real partner in the Bible?

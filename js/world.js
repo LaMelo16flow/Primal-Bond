@@ -19,22 +19,40 @@ function addGrid(cz, sx, sz, segx, segz, fn, cx = 0) {
 function gridsReady() {
   if (GRIDS.length) return;
   addGrid(0, 170, 170, 140, 140, coastHeight); addGrid(-400, 160, 160, 100, 100, thornHeight); addGrid(-780, 160, 160, 110, 110, ashHeight);
-  for (const R of ROADS) addGrid((R.z0 + R.z1) / 2, ROAD_W, R.z0 - R.z1, ROAD_W / 2, Math.round((R.z0 - R.z1) / 2.4), roadHeight);
+  for (const R of ROADS) addGrid((R.z0 + R.z1) / 2, WILD_W, R.z0 - R.z1, WILD_W / 3, Math.round((R.z0 - R.z1) / 3), wildHeight);
   for (const G of REGIONS2) addGrid(G.cz, G.size, G.size, G.seg, G.seg, G.h, G.cx);
-  for (const R of XROADS) addGrid(R.cz, Math.abs(R.x1 - R.x0), ROAD_W, Math.round(Math.abs(R.x1 - R.x0) / 2.4), ROAD_W / 2, xroadHeight, (R.x0 + R.x1) / 2);
+  for (const R of XROADS) addGrid(R.cz, Math.abs(R.x1 - R.x0), WILD_X, Math.round(Math.abs(R.x1 - R.x0) / 3), Math.round(WILD_X / 3), wildHeight, (R.x0 + R.x1) / 2);
 }
 function rawHeight(x, z) {
-  const xr = xroadHeight(x, z); if (xr !== null) return xr;
-  const G = region2At(x, z); if (G) return G.h(x, z);
-  const r = roadHeight(x, z); if (r !== null) return r;
-  if (inAshveil(z)) return ashHeight(x, z);
-  if (inThornwood(z)) return thornHeight(x, z);
-  return coastHeight(x, z);
+  for (const r of RECTS) if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r.h(x, z);
+  if (xroadAt(x, z) || (roadAt(z) && Math.abs(x) <= WILD_W / 2)) return wildHeight(x, z);
+  return -7;   // open sea
 }
 
 // ---------- roads: walk from the coast to the Thornwood and on to the Ashveil, no loading ----------
 // Each road is a valley between hills. Its ends blend into the region it joins, so there is no seam.
-export const ROAD_W = 90;
+// The lands between the regions are open: walk off the road in any direction, over hills, round ponds, to the sea.
+export const WILD_W = 240, WILD_X = 160;   // the wilds along the north road are 240 m wide; those east and west of the Thornwood 160 m
+const RECTS = [   // the regions' own ground; the wilds melt into it over the last 18 m
+  { x0: -85, x1: 85, z0: -85, z1: 85, h: (x, z) => coastHeight(x, z) }, { x0: -80, x1: 80, z0: -480, z1: -320, h: (x, z) => thornHeight(x, z) }, { x0: -80, x1: 80, z0: -860, z1: -700, h: (x, z) => ashHeight(x, z) },
+  { x0: -385, x1: -215, z0: -485, z1: -315, h: (x, z) => highHeight(x, z) }, { x0: 215, x1: 385, z0: -485, z1: -315, h: (x, z) => lakeHeight(x, z) },
+];
+export const WILD_CAMPS = [{ x: 62, z: -170 }, { x: -78, z: -262 }, { x: 72, z: -575 }, { x: -140, z: -352 }, { x: 150, z: -446 }];
+function pathDist(x, z) {   // metres to the nearest road
+  let d = 1e9; for (const R of ROADS) if (z < R.z0 + 12 && z > R.z1 - 12) d = Math.min(d, Math.abs(x - roadCenter(R, Math.max(R.z1, Math.min(R.z0, z)))));
+  for (const R of XROADS) if ((x - R.x0) * (x - R.x1) < 0) d = Math.min(d, Math.abs(z - xroadCenter(R, x)));
+  return d;
+}
+function wildHeight(x, z) {
+  const d = pathDist(x, z), far = smooth(5, 26, d);
+  let h = 2.3 + Math.sin(x * 0.13 + z * 0.21) * Math.sin(z * 0.17) * 0.3
+    + ((Math.sin(x * 0.034 + 1.7) * Math.cos(z * 0.029) + Math.sin(x * 0.055 - z * 0.043) * 0.55) * 3.1 + Math.abs(Math.sin(x * 0.085 + z * 0.06)) * 1.5 + 0.7) * far;
+  for (const c of WILD_CAMPS) h = THREE.MathUtils.lerp(h, 2.6, 1 - smooth(6, 13, Math.hypot(x - c.x, z - c.z)));
+  const inner = Math.max(WILD_W / 2 - Math.abs(x), Math.min(WILD_X / 2 - Math.abs(z + 400), 400 - Math.abs(x)));   // metres to the coast of the wilds
+  h -= (1 - smooth(3, 22, inner)) * 9;
+  for (const r of RECTS) { const nx = Math.max(r.x0 + 0.5, Math.min(r.x1 - 0.5, x)), nz = Math.max(r.z0 + 0.5, Math.min(r.z1 - 0.5, z)), e = Math.hypot(x - nx, z - nz); if (e < 18) h = THREE.MathUtils.lerp(r.h(nx, nz), h, smooth(0, 18, e)); }
+  return h;
+}
 
 // ---------- open world: the Stonecrown Highlands (west of the Thornwood) and Mirrormere lake (east) ----------
 const HI = { x: -300, z: -400 }, LK = { x: 300, z: -400 };
@@ -43,7 +61,7 @@ function highHeight(x, z) {
   let h = 3 + Math.sin(lx * 0.045) * Math.cos(lz * 0.05) * 4 + Math.abs(Math.sin(lx * 0.09 + lz * 0.07)) * 2.2
     + smooth(20, 45, Math.hypot(lx + 28, lz - 22)) * -3 + (1 - smooth(10, 22, Math.hypot(lx + 30, lz + 30))) * 5;   // a mesa
   h = THREE.MathUtils.lerp(h, 3.2, 1 - smooth(9, 15, Math.hypot(lx - 20, lz - 10)));                                     // camp clearing
-  h -= smooth(62, 78, r) * 12;
+  h -= smooth(62, 78, r) * 12 * (1 - smooth(10, 45, lx));   // open to the wilds in the east
   if (lx > 40) h = THREE.MathUtils.lerp(h, 3, (1 - smooth(10, 22, Math.abs(lz))) * smooth(40, 60, lx));                 // road east
   return h;
 }
@@ -51,7 +69,7 @@ function lakeHeight(x, z) {
   const lx = x - LK.x, lz = z - LK.z, r = Math.hypot(lx, lz * 1.1);
   let h = 1.4 + Math.sin(lx * 0.07) * Math.cos(lz * 0.06) * 0.8 - (1 - smooth(22, 40, r)) * 4.2;                        // the lake bowl
   h += (1 - smooth(4, 9, Math.hypot(lx - 8, lz + 6))) * 4.3 + (1 - smooth(3, 7, Math.hypot(lx + 14, lz - 10))) * 3.6;    // two islands
-  h -= smooth(64, 78, r) * 9;
+  h -= smooth(64, 78, r) * 9 * (1 - smooth(10, 45, -lx));   // open to the wilds in the west
   if (lx < -40) h = THREE.MathUtils.lerp(h, 1.4, (1 - smooth(10, 22, Math.abs(lz))) * smooth(40, 60, -lx));            // road west
   return h;
 }
@@ -65,19 +83,9 @@ export const XROADS = [
   { x0: -79.5, x1: -215.5, cz: -400, wig: 8, A: (x, z) => thornHeight(x, z), B: highHeight, trees: ['pine0', 'rock0', 'oak1', 'stone0', 'bush1'] },
   { x0: 79.5, x1: 215.5, cz: -400, wig: 8, A: (x, z) => thornHeight(x, z), B: lakeHeight, trees: ['oak0', 'bush0', 'palm0', 'shroom0', 'oak1'] },
 ];
-export function xroadAt(x, z) { for (const R of XROADS) if (Math.abs(z - R.cz) < ROAD_W / 2 && (x - R.x0) * (x - R.x1) < 0) return R; return null; }
+export function xroadAt(x, z) { for (const R of XROADS) if (Math.abs(z - R.cz) < WILD_X / 2 && (x - R.x0) * (x - R.x1) < 0) return R; return null; }
 export function xroadCenter(R, x) { const t = (x - R.x0) / (R.x1 - R.x0); return R.cz + Math.sin(t * Math.PI * 2) * R.wig; }
-function xroadHeight(x, z) {
-  const R = xroadAt(x, z); if (!R) return null;
-  const L = Math.abs(R.x1 - R.x0), t = (x - R.x0) / (R.x1 - R.x0), d = Math.abs(z - xroadCenter(R, x));
-  const hA = R.A(R.x0 - Math.sign(R.x1 - R.x0), R.cz), hB = R.B(R.x1 + Math.sign(R.x1 - R.x0), R.cz);
-  let h = hA + (hB - hA) * (t * t * (3 - 2 * t)) + Math.sin(t * Math.PI) * 1.8 + Math.sin(x * 0.13 + z * 0.21) * Math.sin(x * 0.17) * 0.35;
-  h += smooth(8, 24, d) * 7 + Math.max(0, d - 24) * 0.35;
-  const ea = 1 - smooth(0, 18, t * L), eb = 1 - smooth(0, 18, (1 - t) * L);
-  if (ea > 0) h += (R.A(R.x0 - Math.sign(R.x1 - R.x0) * 0.5, z) - h) * ea;
-  if (eb > 0) h += (R.B(R.x1 + Math.sign(R.x1 - R.x0) * 0.5, z) - h) * eb;
-  return h;
-}
+function xroadHeight(x, z) { return xroadAt(x, z) ? wildHeight(x, z) : null; }
 function buildOpenWorld(scene, put, colliders, updaters) {
   const dirt = new THREE.Color().setRGB(0.7, 0.56, 0.4, THREE.SRGBColorSpace), c = new THREE.Color();
   for (const G of REGIONS2) {
@@ -111,19 +119,14 @@ function buildOpenWorld(scene, put, colliders, updaters) {
   }
   for (const R of XROADS) {
     const L = Math.abs(R.x1 - R.x0), cxm = (R.x0 + R.x1) / 2;
-    const gg = new THREE.PlaneGeometry(L, ROAD_W, Math.round(L / 2.4), ROAD_W / 2).rotateX(-Math.PI / 2), pos = gg.attributes.position, cols = [];
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i) + cxm, z = pos.getZ(i) + R.cz; pos.setY(i, xroadHeight(x, z) ?? 0);
-      c.setRGB(0.4, 0.58, 0.3, THREE.SRGBColorSpace).lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(z - xroadCenter(R, x)))) * 0.7); cols.push(c.r, c.g, c.b);
-    }
-    gg.translate(cxm, 0, R.cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
-    const rm = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture('grass', L), gradientMap: toon('#fff').gradientMap }))); rm.receiveShadow = true; scene.add(rm);
+    scene.add(wildGround(cxm, R.cz, L, WILD_X, Math.round(L / 3), Math.round(WILD_X / 3), () => [0.43, 0.63, 0.3], 'grass'));
     let k = 11; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
     for (let x = Math.min(R.x0, R.x1) + 20; x < Math.max(R.x0, R.x1) - 20; x += 6.5) for (const side of [-1, 1]) {
       const name = R.trees[(rnd() * R.trees.length) | 0];
       if (rnd() < 0.75) put(name, x + (rnd() - 0.5) * 4, xroadCenter(R, x) + side * (11 + rnd() * 18), rnd() * 6.28, 0.8 + rnd() * 0.5, /rock|stone/.test(name) ? 1.2 : 0.5);
     }
   }
+  buildWilds(scene, put, updaters);
   // scenery in the new lands (placed only on dry, fairly flat ground)
   const scatter = (G, names, n, seed, minH = WATER_Y + 0.8) => {
     let k = seed; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
@@ -141,10 +144,11 @@ function buildOpenWorld(scene, put, colliders, updaters) {
     const gt = grassField(scene, n, pick, cols, tall, true); updaters.push((dt, t) => gt(t));
     if (flowers) flowerField(scene, flowers, pick, ['#ffe070', '#ffffff', '#b08aff', '#ff9a5a']);
   };
-  { const R = ROADS[0]; for (let z = R.z0; z > R.z1; z -= 40) { const k = (R.z0 - z) / (R.z0 - R.z1), z1 = Math.max(R.z1, z - 40);
-    patch(4200, -26, 26, z1, z, (x, zz) => Math.abs(x - roadCenter(R, zz)) > 2.6 + Math.random() * 1.4, k < 0.6 ? ['#4a8a3e', '#a8d06a'] : ['#2f6a3a', '#7ab070'], 1, k < 0.6 ? 60 : 0); } }
-  for (const R of XROADS) { const a = Math.min(R.x0, R.x1), b = Math.max(R.x0, R.x1); for (let x = a; x < b; x += 40) { const x1 = Math.min(b, x + 40);
-    patch(3400, x, x1, R.cz - 22, R.cz + 22, (xx, z) => Math.abs(z - xroadCenter(R, xx)) > 2.6 + Math.random() * 1.4, ['#4a8a3e', '#a8d06a'], 1, 50); } }
+  for (const [x0, x1, z0, z1] of [[-80, 0, -480, -400], [0, 80, -480, -400], [-80, 0, -400, -320], [0, 80, -400, -320]]) patch(5200, x0, x1, z0, z1, (x, z) => Math.hypot(x, (z + 400) * 0.85) > 50 && pathDist(x, z) > 3 && (Math.abs(x) > 4 || Math.abs(z + 400) < 60), ['#1f4a3a', '#6aaa7a'], 1.2, 0);   // the forest's outskirts
+  const offPath = (x, z) => pathDist(x, z) > 2.6 + Math.random() * 1.4;
+  for (let z = -86; z > -690; z -= 40) for (let x = -120; x < 120; x += 40) { if (z < -320 && z > -479 && Math.abs(x + 20) < 80) continue; const z1 = z - 40, k = (-86 - z) / 230;
+    const ash = z < -590; patch(ash ? 900 : 4200, x, x + 40, z1, z, (a, b) => offPath(a, b) && !(b < -320 && b > -480 && Math.abs(a) < 80), ash ? ['#4a4238', '#8a7a52'] : k < 0.6 ? ['#4a8a3e', '#a8d06a'] : ['#2f6a3a', '#7ab070'], ash ? 0.8 : 1, ash ? 0 : k < 0.6 ? 34 : 12); }
+  for (const sx of [-1, 1]) for (let x = 0; x < 3; x++) for (let z = 0; z < 4; z++) { const x0 = sx * (80 + x * 45), z0 = -480 + z * 40; patch(3900, Math.min(x0, x0 + sx * 45), Math.max(x0, x0 + sx * 45), z0, z0 + 40, offPath, ['#4a8a3e', '#a8d06a'], 1, 24); }
   for (const G of [hi, lk]) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const s = 34, x = G.cx - 68 + i * s, z = G.cz - 68 + j * s;
     patch(2600, x, x + s, z, z + s, () => true, G === hi ? ['#4a7a40', '#b0c070'] : ['#3f8a50', '#a0dc8a'], 1.1, G === hi ? 20 : 70); }
   scatter(hi, ['pine0', 'pine0', 'rock0', 'rock1', 'stone0', 'bush1', 'oak1'], 130, 17);
@@ -159,43 +163,53 @@ function buildOpenWorld(scene, put, colliders, updaters) {
   put('tent', LK.x + 26, LK.z - 30, -0.8, 1, 1.6); put('brazier', LK.x + 22, LK.z - 27, 0, 1, 0.5);  // lakeside camp
   put('pillar0', LK.x + 8, LK.z - 6, 0, 1.2, 1); put('stone0', LK.x - 14, LK.z + 10, 0, 1.1, 0.8);   // island shrines
 }
-export const CAMPS = [{ x: HI.x + 20, z: HI.z + 11 }, { x: LK.x + 24, z: LK.z - 28 }, { x: 14, z: -380 }, { x: 18, z: -730 }];
+export const CAMPS = [{ x: HI.x + 20, z: HI.z + 11 }, { x: LK.x + 24, z: LK.z - 28 }, { x: 14, z: -380 }, { x: 18, z: -730 }, ...WILD_CAMPS];
 export const ROADS = [
   { z0: -84.5, z1: -320.5, wig: 9, colA: [0.43, 0.62, 0.3], colB: [0.3, 0.46, 0.24], A: (x, z) => coastHeight(x, z), B: (x, z) => thornHeight(x, z), trees: ['pine0', 'oak0', 'oak1', 'rock0', 'bush0', 'bush1'] },
   { z0: -479.5, z1: -700.5, wig: 7, colA: [0.3, 0.46, 0.24], colB: [0.36, 0.27, 0.24], A: (x, z) => thornHeight(x, z), B: (x, z) => ashHeight(x, z), trees: ['deadtree0', 'pine0', 'rock1', 'lavarock0', 'obsidian0', 'deadtree0'] },
 ];
 export function roadAt(z) { for (const R of ROADS) if (z < R.z0 && z > R.z1) return R; return null; }
 export function roadCenter(R, z) { const t = (R.z0 - z) / (R.z0 - R.z1); return Math.sin(t * Math.PI * 2) * R.wig; }
-function roadHeight(x, z) {
-  const R = roadAt(z); if (!R || Math.abs(x) > ROAD_W / 2) return null;
-  const L = R.z0 - R.z1, t = (R.z0 - z) / L, cx = roadCenter(R, z), d = Math.abs(x - cx);
-  const hA = R.A(0, R.z0 + 1), hB = R.B(0, R.z1 - 1);
-  let h = hA + (hB - hA) * (t * t * (3 - 2 * t)) + Math.sin(t * Math.PI) * 2.2
-    + Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17) * 0.35;                     // gentle rolls on the path
-  h += smooth(8, 24, d) * 7 + Math.max(0, d - 24) * 0.35;                           // hills on both sides
-  // the last 18 m at each end melt into the region's own ground
-  const ea = 1 - smooth(0, 18, R.z0 - z), eb = 1 - smooth(0, 18, z - R.z1);
-  if (ea > 0) h += (R.A(x, R.z0 + 0.5) - h) * ea;
-  if (eb > 0) h += (R.B(x, R.z1 - 0.5) - h) * eb;
-  return h;
+function roadHeight(x, z) { return roadAt(z) && Math.abs(x) <= WILD_W / 2 ? wildHeight(x, z) : null; }
+// one piece of open country: grass, worn path, sandy shores, bare rock on the steeps
+function wildGround(cx, cz, w, l, sx, sz, tint, tex) {
+  const gg = new THREE.PlaneGeometry(w, l, sx, sz).rotateX(-Math.PI / 2), pos = gg.attributes.position, cols = [], c = new THREE.Color(), dirt = new THREE.Color().setRGB(0.7, 0.56, 0.4, THREE.SRGBColorSpace), sand = new THREE.Color('#dbcc9e'), dry = new THREE.Color('#b9a75a'), forest = new THREE.Color('#2f5a3a');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + cx, z = pos.getZ(i) + cz, h = wildHeight(x, z); pos.setY(i, h);
+    c.setRGB(...tint(z), THREE.SRGBColorSpace); const nz = Math.sin(x * 0.09 + Math.sin(z * 0.05) * 2) * Math.cos(z * 0.08 - x * 0.03);
+    c.multiplyScalar(0.92 + nz * 0.14); if (nz > 0.5 && tex === 'grass') c.lerp(dry, (nz - 0.5) * 0.4);
+    { const e = Math.hypot(Math.max(0, Math.abs(x) - 80), Math.max(0, Math.abs(z + 400) - 80)); if (e < 34) c.lerp(forest, 1 - smooth(0, 34, e)); }   // the grass darkens toward the Thornwood
+    c.lerp(dirt, (1 - smooth(1.5, 3.5, pathDist(x, z))) * 0.75);
+    c.lerp(sand, 0.85 * (1 - smooth(WATER_Y + 0.15, WATER_Y + 0.6, h)));
+    cols.push(c.r, c.g, c.b);
+  }
+  gg.translate(cx, 0, cz); gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
+  const m = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(tex, w), gradientMap: toon('#fff').gradientMap }))); m.receiveShadow = true; return m;
 }
 function buildRoads(scene) {
   for (const R of ROADS) {
-    const L = R.z0 - R.z1, segz = Math.round(L / 2.4);
-    const gg = new THREE.PlaneGeometry(ROAD_W, L, ROAD_W / 2, segz).rotateX(-Math.PI / 2);
-    const pos = gg.attributes.position, cols = [], c = new THREE.Color(), dirt = new THREE.Color().setRGB(0.7, 0.56, 0.4, THREE.SRGBColorSpace);
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), z = pos.getZ(i) + (R.z0 + R.z1) / 2, t = (R.z0 - z) / L;
-      pos.setZ(i, pos.getZ(i)); pos.setY(i, roadHeight(x, z) ?? 0);
-      c.setRGB(R.colA[0] + (R.colB[0] - R.colA[0]) * t, R.colA[1] + (R.colB[1] - R.colA[1]) * t, R.colA[2] + (R.colB[2] - R.colA[2]) * t, THREE.SRGBColorSpace);
-      c.lerp(dirt, (1 - smooth(1.5, 3.5, Math.abs(x - roadCenter(R, z)))) * 0.7);   // worn footpath
-      cols.push(c.r, c.g, c.b);
-    }
-    gg.translate(0, 0, (R.z0 + R.z1) / 2);
-    gg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); gg.computeVertexNormals(); slopeTint(gg, '#7a6a58');
-    const m = new THREE.Mesh(gg, groundFx(new THREE.MeshToonMaterial({ vertexColors: true, map: groundTexture(R.trees[0] === 'deadtree0' ? 'ash' : 'grass', L), gradientMap: toon('#fff').gradientMap })));
-    m.receiveShadow = true; scene.add(m);
+    const L = R.z0 - R.z1, mix = z => { const t = (R.z0 - z) / L; return [0, 1, 2].map(i => R.colA[i] + (R.colB[i] - R.colA[i]) * t); };
+    scene.add(wildGround(0, (R.z0 + R.z1) / 2, WILD_W, L, WILD_W / 3, Math.round(L / 3), mix, R.trees[0] === 'deadtree0' ? 'ash' : 'grass'));
   }
+}
+// groves, boulders, ruins and camps in the open country (called with the same 'put' as the rest of the scenery)
+function buildWilds(scene, put, updaters) {
+  let k = 4177; const rnd = () => ((k = (k * 16807) % 2147483647) / 2147483647);
+  const ok = (x, z) => height(x, z) > WATER_Y + 0.8 && pathDist(x, z) > 7 && !WILD_CAMPS.some(c => Math.hypot(c.x - x, c.z - z) < 8);
+  const grove = (x0, x1, z0, z1, n, sets) => { for (let i = 0; i < n; i++) { const gx = x0 + rnd() * (x1 - x0), gz = z0 + rnd() * (z1 - z0), S = sets[(rnd() * sets.length) | 0], m = 3 + (rnd() * 5 | 0);
+    for (let j = 0; j < m; j++) { const a = rnd() * 6.28, r = 2 + rnd() * 9, x = gx + Math.cos(a) * r, z = gz + Math.sin(a) * r, name = S[(rnd() * S.length) | 0]; if (ok(x, z)) put(name, x, z, rnd() * 6.28, 0.8 + rnd() * 0.6, /rock|stone|obsid|lava/.test(name) ? 1.2 : 0.5); } } };
+  const green = [['oak0', 'oak1', 'bush0'], ['pine0', 'pine0', 'rock0'], ['oak2', 'bush1', 'bush2'], ['rock0', 'rock1', 'bush0']], ash = [['deadtree0', 'rock1', 'deadtree0'], ['pine0', 'deadtree0', 'bush1'], ['lavarock0', 'obsidian0', 'rock0']];
+  grove(-108, 108, -312, -92, 34, green); grove(-108, 108, -580, -488, 13, green); grove(-108, 108, -692, -580, 15, ash);
+  grove(-208, -88, -472, -328, 15, [['pine0', 'pine0', 'rock1'], ['oak1', 'bush1', 'stone0']]); grove(88, 208, -472, -328, 15, [['oak0', 'bush0', 'shroom0'], ['palm0', 'bush1', 'rock0']]);
+  // old ruins to find: rings of pillars with a broken arch
+  for (const [x, z] of [[-72, -132], [88, -262], [-88, -540], [96, -640], [-168, -452], [172, -350]]) { for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28, px = x + Math.cos(a) * 6, pz = z + Math.sin(a) * 6; if (i !== 1 && height(px, pz) > WATER_Y + 0.6) put(i % 3 ? 'pillar' + (i % 3) : 'stone0', px, pz, rnd() * 6.28, 0.9 + rnd() * 0.3, 0.8); } if (height(x, z) > WATER_Y + 0.6) put('arch', x, z - 6.5, 0, 1, 0); }
+  for (const c of WILD_CAMPS) { put('tent', c.x - 3, c.z - 3, 0.7, 1, 1.6); put('brazier', c.x + 1.5, c.z + 1, 0, 1, 0.5); }
+  // one sea for all of the wilds, with the same shallows and foam as the coast
+  const A = [-235, -704, 470, 620], DN = 256, dd = new Uint8Array(DN * DN * 4);
+  for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const q = (j * DN + i) * 4; dd[q] = dd[q + 1] = dd[q + 2] = Math.min(1, Math.max(0, (WATER_Y - height(A[0] + (i + 0.5) / DN * A[2], A[1] + (j + 0.5) / DN * A[3])) / 3.2)) * 255; dd[q + 3] = 255; }
+  const tx = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
+  const wm = waterMaterial(tx, A); wm.depthWrite = false; const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 615, 60, 42), wm); sea.rotation.x = -Math.PI / 2; sea.position.set(0, WATER_Y - 0.03, -85 - 307.5); sea.renderOrder = -1; scene.add(sea);
+  updaters.push((dt, t) => (wm.uniforms.time.value = t));
 }
 export const PADS = [], DECKS = [];   // DECKS: walkable dock tops over water
 function addDeck(o) {   // the walkable top of a dock: measured by rays on its planks (median, so posts and rails don't count)
@@ -275,6 +289,13 @@ export const ZONES = [
   // along the roads
   { species: 'fawnroot', x: 4, z: -200, r: 10, levels: [6, 8], max: 2 },
   { species: 'mossgrim', x: 0, z: -590, r: 10, levels: [10, 12], max: 2 },
+  // out in the open country
+  { species: 'vaelynx', x: -66, z: -150, r: 13, levels: [5, 7], max: 2 }, { species: 'fawnroot', x: 78, z: -128, r: 13, levels: [5, 7], max: 2 },
+  { species: 'solflare', x: 74, z: -232, r: 12, levels: [7, 9], max: 1 }, { species: 'gloamkit', x: -70, z: -296, r: 12, levels: [8, 10], max: 2 },
+  { species: 'mossgrim', x: 84, z: -300, r: 11, levels: [8, 10], max: 1 }, { species: 'quartzback', x: -148, z: -440, r: 13, levels: [12, 15], max: 1 },
+  { species: 'vaelynx', x: -130, z: -360, r: 12, levels: [11, 14], max: 2 }, { species: 'geyserpup', x: 140, z: -362, r: 12, levels: [9, 12], max: 2 },
+  { species: 'solflare', x: 160, z: -440, r: 12, levels: [10, 12], max: 1 }, { species: 'gloamkit', x: -84, z: -520, r: 12, levels: [10, 12], max: 2 },
+  { species: 'thornling', x: 80, z: -612, r: 12, levels: [11, 13], max: 2 }, { species: 'magmaw', x: -76, z: -650, r: 12, levels: [12, 14], max: 2 },
 ];
 
 // ---------- shared painterly pieces: sky, grass, water ----------
@@ -312,7 +333,7 @@ void main(){
 export const GRASS = [];   // every grass/flower field, so the quality setting can thin them out
 export function grassField(scene, count, pick, colors, tall = 1, cull = false) {
   const g = new THREE.BufferGeometry();
-  const w = 0.055, hgt = 0.62 * tall;
+  const w = 0.042, hgt = 0.44 * tall;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w * 0.6, hgt * 0.5, 0, w * 0.6, hgt * 0.5, 0, 0, hgt, 0], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3, 0, 1, 0.3], 3));
   const lo = new THREE.Color(colors[0]), hi = new THREE.Color(colors[1]);
@@ -348,16 +369,23 @@ export function grassField(scene, count, pick, colors, tall = 1, cull = false) {
 }
 
 // Flowers: small instanced heads in a few colours
+// a small flower: a thin stem, a leaf and five petals round a yellow heart (about 30 cm)
+function flowerGeo(hex) {
+  const P = [], C = [], col = new THREE.Color(hex), pale = col.clone().lerp(new THREE.Color('#ffffff'), 0.35), stem = new THREE.Color('#4a8a3e'), heart = new THREE.Color('#ffd24a');
+  const tri = (p, c) => { P.push(...p.flat()); c.forEach(k => C.push(k.r, k.g, k.b)); }, H = 0.3, R = 0.075;
+  tri([[-0.008, 0, 0], [0.008, 0, 0], [0, H, 0]], [stem, stem, stem]); tri([[0, 0.05, 0], [0.07, 0.13, 0.02], [0.02, 0.12, 0]], [stem, stem, stem]);
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, w = 0.5, p = (r, t, y) => [Math.cos(t) * r, H + y, Math.sin(t) * r]; tri([p(0.012, a, 0), p(R, a + w, 0.022), p(R * 1.15, a, 0.03)], [col, pale, pale]); tri([p(0.012, a, 0), p(R * 1.15, a, 0.03), p(R, a - w, 0.022)], [col, pale, pale]); }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, q = a + 1.257; tri([[0, H + 0.025, 0], [Math.cos(q) * 0.022, H + 0.012, Math.sin(q) * 0.022], [Math.cos(a) * 0.022, H + 0.012, Math.sin(a) * 0.022]], [heart, heart, heart]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); return g;
+}
 export function flowerField(scene, count, pick, palette) {
-  const geo = new THREE.IcosahedronGeometry(0.08, 0);
-  const updaters = [];
-  palette.forEach((c, k) => {
-    const im = new THREE.InstancedMesh(geo, new THREE.MeshToonMaterial({ color: c, emissive: new THREE.Color(c), emissiveIntensity: 0.15, gradientMap: toon('#fff').gradientMap }), Math.ceil(count / palette.length));
-    const m = new THREE.Matrix4(); let n = 0, tries = 0;
-    while (n < im.count && tries < im.count * 8) { tries++; const r = pick(); if (!r) continue; m.makeTranslation(r[0], r[1] + 0.35 + Math.random() * 0.2, r[2]); im.setMatrixAt(n++, m); }
-    im.count = n; scene.add(im); GRASS.push({ im, full: n });
+  palette.forEach(c => {
+    const im = new THREE.InstancedMesh(flowerGeo(c), new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: new THREE.Color(c), emissiveIntensity: 0.12, gradientMap: toon('#fff').gradientMap }), Math.ceil(count / palette.length));
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3(); let n = 0, tries = 0;
+    while (n < im.count && tries < im.count * 8) { tries++; const r = pick(); if (!r) continue; e.set((Math.random() - 0.5) * 0.5, Math.random() * 6.28, (Math.random() - 0.5) * 0.5); sc.setScalar(0.8 + Math.random() * 0.7); m.compose(p.set(r[0], r[1] - 0.02, r[2]), q.setFromEuler(e), sc); im.setMatrixAt(n++, m); }
+    im.count = n; im.computeBoundingSphere(); scene.add(im); GRASS.push({ im, full: n });
   });
-  return updaters;
+  return [];
 }
 
 function waterMaterial(depthTex, area) {
@@ -450,8 +478,8 @@ export function buildWorld(scene) {
   }
   const depthTex = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.needsUpdate = true;
   const waterMat = waterMaterial(depthTex, AREA);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(700, 700, 140, 140), waterMat);
-  water.rotation.x = -Math.PI / 2; water.position.y = WATER_Y; scene.add(water);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(900, 435, 140, 80), waterMat);
+  water.rotation.x = -Math.PI / 2; water.position.set(0, WATER_Y, 132.5); scene.add(water);
   updaters.push((dt, t) => (waterMat.uniforms.time.value = t));
 
   // ---------- village: plaza, well, cottages, lamps, fences ----------
@@ -481,7 +509,7 @@ export function buildWorld(scene) {
 
   // ---------- lighthouse knoll ----------
   put('lighthouse', -30, 22, 0.5, 1, 2.2, -0.1);
-  const lampGlow = new THREE.PointLight(0xffd080, 2, 30); lampGlow.position.set(-30, height(-30, 22) + 11.6, 22); scene.add(lampGlow);
+  const lampGlow = new THREE.PointLight(0xffd080, 2, 30); lampGlow.position.set(-30, height(-30, 22) + 17.4, 22); scene.add(lampGlow);
   const beamM = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending });
   const beamC = new THREE.Mesh(new THREE.ConeGeometry(3, 26, 16, 1, true), beamM); beamC.rotation.z = Math.PI / 2; beamC.position.x = 13;
   const beamPivot = new THREE.Group(); beamPivot.userData.dynamic = true; beamPivot.position.set(-30, height(-30, 22) + 11.6, 22); beamPivot.add(beamC); scene.add(beamPivot);

@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.38.0 (2026-12-25)
+
+- Explore freely: open country between all regions, new camps, ruins, chests and Kin, and travel between camps.
+- Your Kin chooses its own moves, in boss fights too. You move, dodge and use Tether attacks.
+- Kin Index with goals for every creature, and an Achievements tab.
+- Trees, houses and objects have true sizes. Walking, running, jumping, rolling, swimming and waving are rebuilt.
+
 ## 0.36.0 (2026-12-24)
 
 - Richer, more even colours on every quality level, grass and flowers along the roads, wind, drifting cloud shadows.

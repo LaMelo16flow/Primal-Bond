@@ -4,13 +4,14 @@ Read this first. Last updated: 2026-12-25.
 
 ## Now
 
-- Version 0.37.0 (2026-12-25) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.38.0 (2026-12-25) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
 
+- 0.38: open country between all regions, Kin fight by themselves (bosses too), Kin Index with goals and achievements, true object sizes, action animations rebuilt, fast travel between camps; the game is now PC only
 - 0.37: creations from My workplace: the game reads `models/workplace/list.json` (thing, friend or enemy) and `places.json` (where they can stand), code in `js/creations.js`. The app adds and removes them without code. `window.__try` starts beside one for a test
 - 0.36: graphics, animation and story pass: one colour curve on all levels, grass on the roads, wind and cloud shadows; villagers walk; conversation camera; masked Choir scene, act cards; Voss follows the Story Bible
 - 0.35: wading and swimming near the shore (to 2.2 m deep), swim lean with head above water
@@ -37,7 +38,7 @@ Read this first. Last updated: 2026-12-25.
 
 ## Next
 
-- Following the master directive in `development/`: next is the Stage 2 pass check (movement, collisions, camera, controls) (see `development/NEXT_ITERATION.md`)
+- Following the master directive in `development/`: next is a larger-screen interface pass and a check on a real Windows PC (see `development/NEXT_ITERATION.md`)
 - Owner to decide: keep Stonecrown Highlands and Mirrormere (not in the Story Bible) or turn one into the Shrieking Peaks
 - All 11 fun ideas are built. Melo still has to approve the 4 new creature designs and the Chapter 3 outline
 - Not yet run on the owner's Windows PC (it has no separate graphics card: Auto should settle on Minimum or Low)
@@ -49,6 +50,7 @@ Read this first. Last updated: 2026-12-25.
 
 | Date | Change |
 |---|---|
+| 2026-12-25 | 0.38: open country, Kin fight by themselves, Kin Index, true sizes, rebuilt action animations; PC only |
 | 2026-12-25 | 0.37: creations from My workplace |
 | 2026-12-24 | 0.36: graphics, animation and story pass: one colour curve on all levels, grass on the roads, wind and cloud shadows |
 | 2026-12-24 | 0.35: wading and swimming |

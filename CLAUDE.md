@@ -1,6 +1,6 @@
 # Primal Bond
 
-A 3D anime-style monster-taming game for the browser, on desktop and phones. Three.js, no build step.
+A 3D anime-style monster-taming game for PC (Windows app and desktop browser). Three.js, no build step. The owner decided on 2026-12-25: PC only; keep the touch code but do not develop it further.
 
 ## Every time
 
@@ -25,7 +25,7 @@ A 3D anime-style monster-taming game for the browser, on desktop and phones. Thr
 
 ## Check before pushing
 
-Serve the folder (`python3 -m http.server`) and open it in a real browser at phone and desktop size. No console errors. Add an entry to `DEVLOG.md` for each version.
+Serve the folder (`python3 -m http.server`) and open it in a real browser at desktop size (1280x720 and 1920x1080). No console errors. Add an entry to `DEVLOG.md` for each version.
 
 ## Save tokens
 

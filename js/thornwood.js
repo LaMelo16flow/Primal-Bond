@@ -26,7 +26,7 @@ export function thornHeight(x, z) {
   const lz = z - TW_Z;
   let h = 1.2 + Math.sin(x * 0.08) * Math.cos(lz * 0.07) * 1.1 + Math.sin(x * 0.17 + 2) * Math.sin(lz * 0.13) * 0.4;
   const r = Math.hypot(x, lz * 0.85);
-  h -= smooth(54, 68, r) * 9;                                                     // the forest ends in a drop
+  h += smooth(54, 68, r) * 0.7;                                                   // the forest runs on into the open country around it
   const flat = (cx, cz, r0, r1, to) => { h = THREE.MathUtils.lerp(h, to, 1 - smooth(r0, r1, Math.hypot(x - cx, z - cz))); };
   flat(TW_PLACES.shrine.x, TW_PLACES.shrine.z, 11, 16, 1.6);
   flat(TW_PLACES.camp.x, TW_PLACES.camp.z, 8, 13, 1.3);

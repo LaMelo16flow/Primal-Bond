@@ -4,7 +4,7 @@ import { t, getLang } from './i18n.js';
 import { BINDS, setBind, resetBinds, setCapture } from './input.js';
 import * as SFX from './audio.js';
 
-export const SETTINGS = { sens: 1, invertY: false, showFps: false, renderScale: 1, shake: true, textSize: 1, contrast: false };
+export const SETTINGS = { sens: 1, invertY: false, showFps: false, renderScale: 1, shake: true, textSize: 1, contrast: false, autoMoves: true };
 try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem('pb_settings') || '{}')); } catch (e) {}
 const saveS = () => { try { localStorage.setItem('pb_settings', JSON.stringify(SETTINGS)); } catch (e) {} };
 // Text size and high contrast act on the page itself, so they apply at once and on load.
@@ -50,7 +50,7 @@ function render() {
     body = slider('s-master', t('set_master'), V.master, 0, 1, 0.05, pct) + slider('s-music', t('set_music'), V.music, 0, 1, 0.05, pct) +
       slider('s-sfx', t('set_sfx'), V.sfx, 0, 1, 0.05, pct) + toggle('s-mute', t('set_mute'), SFX.isMuted());
   } else if (tab === 'controls') {
-    body = slider('s-sens', t('set_sens'), SETTINGS.sens, 0.3, 2.5, 0.1, v => v.toFixed(1) + '×') + toggle('s-inv', t('set_invert'), SETTINGS.invertY) +
+    body = toggle('s-auto', t('set_auto'), SETTINGS.autoMoves) + `<p class="snote">${t('set_autoNote')}</p>` + slider('s-sens', t('set_sens'), SETTINGS.sens, 0.3, 2.5, 0.1, v => v.toFixed(1) + '×') + toggle('s-inv', t('set_invert'), SETTINGS.invertY) +
       `<h3>${t('set_keys')}</h3><div class="skeys">` + KEY_ACTIONS.map(a => `<div class="srow key"><label>${t('act_' + a)}</label><button class="skey" data-a="${a}">${keyName(BINDS[a])}</button></div>`).join('') +
       `</div><button class="sreset" id="s-reset">${t('set_resetKeys')}</button><p class="snote">${t('set_pad')}</p>`;
   } else if (tab === 'display') {
@@ -70,6 +70,7 @@ function render() {
     el.querySelectorAll('#s-text button').forEach(b => (b.onclick = () => { SETTINGS.textSize = +b.dataset.v; saveS(); applyDisplay(); render(); }));
     $('s-hc').onclick = () => { SETTINGS.contrast = !SETTINGS.contrast; saveS(); applyDisplay(); render(); };
   }
+  if (tab === 'controls') $('s-auto').onclick = () => { SETTINGS.autoMoves = !SETTINGS.autoMoves; saveS(); document.body.classList.toggle('automoves', SETTINGS.autoMoves); render(); };
   if (tab === 'graphics') {
     el.querySelectorAll('#s-q button').forEach(b => (b.onclick = () => { hooks.setGraphics(b.dataset.v); render(); }));
     onRange('s-res', v => { SETTINGS.renderScale = v; saveS(); hooks.applyGraphics(); });

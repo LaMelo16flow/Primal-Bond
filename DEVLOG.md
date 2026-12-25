@@ -472,3 +472,14 @@ First playable build.
 - Test `tests/browser/creations.py` (needs three test models in the list, see its first line)
 
 **Checked**: enemy fights, falls and leaves; friend walks; thing is solid; empty list changes nothing
+
+## v0.38 — 2026-12-25: open country, Kin that fight by themselves, Kin Index
+
+- World (`world.js`): `wildHeight` replaces the road valleys. The roads are paths through 240 m wide open country, and 160 m wide east and west of the Thornwood, that melts into every region; no walk limits except the sea. `buildWilds`: groves, six ruins, five camps, one sea; 12 new Kin areas, 8 chests. About 22 ha can be reached on foot. Camps are found by walking up to them; any camp fire can take you to a found camp
+- Combat (`autoFight` in `main.js`): the partner picks moves by distance, Lineage, its health and the enemy's wind-up, dodges more often with more trust, and calls the Echo. Setting in Controls (on by default); 1-4 still give an order. Bosses have 2.6 times the health, other Kin 1.25 times
+- Kin Index: a page per creature (home, stats, moves, goals), mastery reward, Achievements tab with stars
+- Sizes (`SIZE` in `models.js`): trees, houses, lighthouse, lamps, braziers, boats, walls set against the 1.75 m hero; colliders follow; shorter grass; real flowers instead of balls; Bastion is larger
+- Animation: steps matched to ground speed (hero 4.6 and 7.6 m/s), front crawl and treading water, curled roll round the body's middle, jump with arm swing and landing bend, wave, talking hands
+- Fixed: partial arm reaches were cancelled by a maths slip (seated hands, riding grip, talking); the roll went under the ground; rival Kael blocked Corin's fight; a berry bush beside Tavi took the talk button; villagers walked through water; benches and chests inside props
+- Tests: `story.py` (New Game to the end of Chapter 2), `auto.py`, `roam.py`, `strips.py`
+- Owner's decision: the game is for PC. Touch controls stay in the code but are no longer developed or tested

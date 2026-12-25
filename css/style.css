@@ -330,3 +330,20 @@ body.touch #items .item { font-size: 16px; }
 #hud.dim ~ #touch * { pointer-events: none !important; }
 button.big:disabled { opacity: .62; filter: grayscale(.7); }
 #tbuttons button[data-k="jump"], #tbuttons button[data-k="back"] { font-size: 12px; padding: 2px; }
+
+/* Kin fight by themselves: their moves become a small status row; phones drop the four move buttons */
+body.automoves #moves { transform: translateX(-50%) scale(.74); transform-origin: 50% 100%; opacity: .85; }
+body.automoves #tbuttons button.mv { display: none; }
+/* Kin Index */
+.dexgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 8px; }
+.dexcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.85); color: #2a1a24; font: inherit; text-align: center; cursor: pointer; }
+.dexcard.unk { opacity: .55; cursor: default; } .dexcard.gold { background: linear-gradient(180deg, #fff3c4, #f4cf72); }
+.dexcard .dexpic, .dexhead .dexpic { float: none; margin: 0; } .dexcard b { font-size: calc(13px * var(--ts, 1)); }
+.gbar { display: block; width: 100%; height: 6px; border-radius: 4px; background: rgba(60,36,20,.22); overflow: hidden; margin-top: 3px; } .gbar i { display: block; height: 100%; background: linear-gradient(90deg, #d99a2b, #ffcf5a); }
+.dexhead { display: flex; gap: 12px; align-items: center; border: 2px solid; border-radius: 14px; padding: 10px; margin: 8px 0; background: rgba(255,250,238,.85); } .dexhead h3 { margin: 2px 0; } .dexpic.big { width: 92px; height: 92px; flex: none; }
+.medal { font-size: calc(13px * var(--ts, 1)); color: #8a5608; } .dexback { padding: 6px 12px; min-height: 40px; border-radius: 9px; border: 2px solid #c9a75a; background: #2a2238; color: #f3e6c4; }
+.goal { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 10px; margin: 5px 0; border-radius: 9px; background: rgba(0,0,0,.07); } .goal .gbar { grid-column: 1 / -1; } .goal.ok { background: rgba(120,170,70,.28); } .feat.ok { background: linear-gradient(180deg, #fff3c4, #f4cf72); }
+.mtabs { flex-wrap: wrap; } .mtab { min-height: 36px; }
+#dialogue .choices { max-height: 46vh; overflow-y: auto; }
+#menu .panel { width: min(620px, 94vw); box-sizing: border-box; }
+.lin { display: inline-block; margin: 4px 2px 0 0; padding: 1px 7px; border: 2px solid; border-radius: 9px; color: #2a1a24; background: rgba(255,255,255,.6); }
