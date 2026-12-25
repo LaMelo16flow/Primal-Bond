@@ -43,12 +43,15 @@ export function painterly(m, amt = 1) {
 }
 // ---- shared light effects, all driven by a few numbers the world sets each frame ----
 export const LIGHTFX = { uT: { value: 0 }, uCloud: { value: 0 }, uRim: { value: new THREE.Color(1, 0.85, 0.65) }, uSunV: { value: new THREE.Vector3(0, 1, 0) },
+  sunDir: { value: new THREE.Vector3(0, 1, 0) }, uMirror: { value: 0 }, uDay: { value: 1 }, tMirror: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uSunC: { value: new THREE.Color(1, 0.9, 0.75) },
   uFeet: { value: Array.from({ length: 8 }, () => new THREE.Vector3(1e5, 1e5, 1)) } };   // x, z and size of the nearest characters: grass bends away from them
 const CLOUD_GLSL = `uniform float uT, uCloud;
   float cfH(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float cfN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(cfH(i), cfH(i+vec2(1,0)), f.x), mix(cfH(i+vec2(0,1)), cfH(i+vec2(1,1)), f.x), f.y); }
   float cloudShade(vec2 p){ vec2 q = p * 0.028 + vec2(uT * 0.03, uT * 0.012); return 1.0 - uCloud * smoothstep(0.5, 0.72, cfN(q) * 0.7 + cfN(q * 2.3) * 0.3); }
 `;
+// sharper textures at a slant (ground, roofs, walls): costs nothing on a graphics card
+export function setAniso(scene, n) { scene.traverse(o => { const m = o.material && o.material.map; if (m && m.anisotropy !== n) { m.anisotropy = n; m.needsUpdate = true; } }); }
 // ground: soft cloud shadows drift over the land, and broad warm and cool patches break up flat colour
 export function groundFx(m) {
   if (!PAINTERLY) return m;

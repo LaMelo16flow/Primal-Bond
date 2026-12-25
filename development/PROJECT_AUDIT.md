@@ -20,7 +20,7 @@ Story reference: the Story Bible doc "Monster-taming game — Story bible" (rev 
 | `js/models.js` | Loading Tripo models, people animation, Kin animation, materials |
 | `js/data.js` | Kin species, moves, Lineages, Awakening rules, stats |
 | `js/ui.js`, `js/settings.js`, `js/i18n.js` | HUD, menus, settings, English and French texts |
-| `js/input.js` | Keyboard, mouse, touch, rebinding |
+| `js/input.js` | Keyboard, mouse, rebinding |
 | `js/audio.js`, `js/fx.js` | Music and sound, visual effects |
 
 ## Assets

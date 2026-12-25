@@ -116,8 +116,6 @@ export function renderMoves(kin) {
   const L = getLang();
   el.innerHTML = kinMoves(kin).map((m, i) => {
     const mv = MOVES[m];
-    const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
-    if (tb) { tb.classList.add('mv'); tb.innerHTML = `<span class="micon">${moveIcons(mv)}</span><br>${mv[L]}`; tb.style.borderColor = TYPES[mv.type].color; }
     return `<div class="move" style="border-color:${TYPES[mv.type].color}"><span class="key">${i + 1}</span><div class="micon">${moveIcons(mv)}</div><div class="mname">${mv[L]}</div><div style="opacity:.7">${TYPES[mv.type][L]}</div><div class="cd" id="cd${i}" style="height:0%"></div></div>`;
   }).join('');
 }
@@ -126,8 +124,6 @@ export function updateCooldowns(kin, cds) {
   kinMoves(kin).forEach((m, i) => {
     const el = $('cd' + i); if (!el) return;
     el.style.height = Math.max(0, (cds[m] || 0) / MOVES[m].cd * 100) + '%';
-    const tb = document.querySelector(`#tbuttons button[data-k="${i + 1}"]`);
-    if (tb) tb.classList.toggle('cool', (cds[m] || 0) > 0);
   });
 }
 export function setTether(v) {
@@ -202,9 +198,9 @@ export function flash(color, strength = 0.5) {
 
 // first fight: the attack buttons glow and a hand points at them for a few seconds
 export function showMoveHint() {
-  const m = $('moves'), tb = document.getElementById('tbuttons'); [m, tb].forEach(e => e && e.classList.add('glow'));
+  const m = $('moves'); m.classList.add('glow');
   const h = document.createElement('div'); h.className = 'hand'; h.innerHTML = icon('hand', '#ffd24a', '56px'); document.body.appendChild(h);
-  setTimeout(() => { [m, tb].forEach(e => e && e.classList.remove('glow')); h.remove(); }, 6000);
+  setTimeout(() => { m.classList.remove('glow'); h.remove(); }, 6000);
 }
 
 // the hero's own health bar (under the party)

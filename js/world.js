@@ -114,7 +114,7 @@ function buildOpenWorld(scene, put, colliders, updaters) {
     const dt2 = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); dt2.magFilter = dt2.minFilter = THREE.LinearFilter; dt2.needsUpdate = true;
     const wmat = waterMaterial(dt2, AREA);
     const wm = new THREE.Mesh(new THREE.PlaneGeometry(G.size + 120, G.size + 120, 60, 60), wmat);
-    wm.rotation.x = -Math.PI / 2; wm.position.set(G.cx, WATER_Y, G.cz); scene.add(wm);
+    wm.rotation.x = -Math.PI / 2; wm.position.set(G.cx, WATER_Y, G.cz); scene.add(wm); WATERS.push(wm);
     updaters.push((dt, t) => (wmat.uniforms.time.value = t));
   }
   for (const R of XROADS) {
@@ -179,6 +179,7 @@ function wildGround(cx, cz, w, l, sx, sz, tint, tex) {
     c.setRGB(...tint(z), THREE.SRGBColorSpace); const nz = Math.sin(x * 0.09 + Math.sin(z * 0.05) * 2) * Math.cos(z * 0.08 - x * 0.03);
     c.multiplyScalar(0.92 + nz * 0.14); if (nz > 0.5 && tex === 'grass') c.lerp(dry, (nz - 0.5) * 0.4);
     { const e = Math.hypot(Math.max(0, Math.abs(x) - 80), Math.max(0, Math.abs(z + 400) - 80)); if (e < 34) c.lerp(forest, 1 - smooth(0, 34, e)); }   // the grass darkens toward the Thornwood
+    c.multiplyScalar(1 + 0.6 * smooth(0, 26, Math.min(w / 2 - Math.abs(x - cx), l / 2 - Math.abs(z - cz))));   // sunnier in the open, same colour as the neighbour region at the border
     c.lerp(dirt, (1 - smooth(1.5, 3.5, pathDist(x, z))) * 0.75);
     c.lerp(sand, 0.85 * (1 - smooth(WATER_Y + 0.15, WATER_Y + 0.6, h)));
     cols.push(c.r, c.g, c.b);
@@ -208,7 +209,7 @@ function buildWilds(scene, put, updaters) {
   const A = [-235, -704, 470, 620], DN = 256, dd = new Uint8Array(DN * DN * 4);
   for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const q = (j * DN + i) * 4; dd[q] = dd[q + 1] = dd[q + 2] = Math.min(1, Math.max(0, (WATER_Y - height(A[0] + (i + 0.5) / DN * A[2], A[1] + (j + 0.5) / DN * A[3])) / 3.2)) * 255; dd[q + 3] = 255; }
   const tx = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
-  const wm = waterMaterial(tx, A); wm.depthWrite = false; const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 615, 60, 42), wm); sea.rotation.x = -Math.PI / 2; sea.position.set(0, WATER_Y - 0.03, -85 - 307.5); sea.renderOrder = -1; scene.add(sea);
+  const wm = waterMaterial(tx, A); wm.depthWrite = false; const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 615, 60, 42), wm); sea.rotation.x = -Math.PI / 2; sea.position.set(0, WATER_Y - 0.03, -85 - 307.5); sea.renderOrder = -1; scene.add(sea); WATERS.push(sea);
   updaters.push((dt, t) => (wm.uniforms.time.value = t));
 }
 export const PADS = [], DECKS = [];   // DECKS: walkable dock tops over water
@@ -331,6 +332,7 @@ void main(){
 
 // Grass blades: one instanced mesh, swaying in the wind in the vertex shader
 export const GRASS = [];   // every grass/flower field, so the quality setting can thin them out
+let DENSE = 1;   // more blades on PCs with a graphics card
 export function grassField(scene, count, pick, colors, tall = 1, cull = false) {
   const g = new THREE.BufferGeometry();
   const w = 0.042, hgt = 0.44 * tall;
@@ -353,7 +355,7 @@ export function grassField(scene, count, pick, colors, tall = 1, cull = false) {
       float hy = transformed.y; transformed.y *= 1.0 - flatK * 0.72; transformed.xz += push * hy * 0.5;
       transformed.x += sway * transformed.y * 0.35; transformed.z += sway * transformed.y * 0.2;`);
   };
-  const im = new THREE.InstancedMesh(g, mat, count);
+  count = Math.round(count * DENSE); const im = new THREE.InstancedMesh(g, mat, count);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), p = new THREE.Vector3();
   let n = 0, tries = 0;
   while (n < count && tries < count * 6) {
@@ -391,12 +393,12 @@ export function flowerField(scene, count, pick, palette) {
 function waterMaterial(depthTex, area) {
   return new THREE.ShaderMaterial({
     transparent: true, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, depth: { value: depthTex }, area: { value: new THREE.Vector4(...area) } }]),
+    uniforms: Object.assign(THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { time: { value: 0 }, depth: { value: depthTex }, area: { value: new THREE.Vector4(...area) } }]), { uMirror: LIGHTFX.uMirror, uDay: LIGHTFX.uDay, tMirror: LIGHTFX.tMirror, uRes: LIGHTFX.uRes, uSun: LIGHTFX.sunDir, uSunC: LIGHTFX.uSunC }),
     vertexShader: `uniform float time; varying vec2 wuv; varying vec3 wpos; #include <fog_pars_vertex>
       void main(){ vec3 p = position; vec4 w = modelMatrix * vec4(p,1.0);
         w.y += sin(w.x*0.25 + time*1.2)*0.05 + cos(w.z*0.3 + time*0.9)*0.05; wpos = w.xyz;
         vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition; #include <fog_vertex> }`.replace(/#include <fog_pars_vertex>/, '\n#include <fog_pars_vertex>\n').replace(/#include <fog_vertex>/, '\n#include <fog_vertex>\n'),
-    fragmentShader: `uniform float time; uniform sampler2D depth; uniform vec4 area; varying vec3 wpos; #include <fog_pars_fragment>
+    fragmentShader: `uniform float uMirror, uDay; uniform sampler2D tMirror; uniform vec2 uRes; uniform vec3 uSun, uSunC; uniform float time; uniform sampler2D depth; uniform vec4 area; varying vec3 wpos; #include <fog_pars_fragment>
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
       void main(){
@@ -406,16 +408,28 @@ function waterMaterial(depthTex, area) {
         vec3 c = mix(shallow, deep, smoothstep(0.0, 0.55, d));
         float ripple = n(wpos.xz * 0.6 + vec2(time * 0.25, time * 0.18)) * n(wpos.xz * 1.3 - vec2(time * 0.2, 0.0));
         c += vec3(1.0, 0.95, 0.85) * smoothstep(0.42, 0.6, ripple) * 0.25;                     // sparkles
+        if (uMirror > 0.5) {   // Ultra: the sky, trees and hills mirrored in moving water, and the sun glittering on it
+          float cd = distance(cameraPosition, wpos), wv = 1.0 / (1.0 + cd * 0.02); vec2 g = vec2(0.0); vec2 q = wpos.xz;
+          g += vec2(n(q * 1.1 + time * 0.5) - n(q * 1.1 + vec2(0.35, 0.0) + time * 0.5), n(q * 1.1 + time * 0.5) - n(q * 1.1 + vec2(0.0, 0.35) + time * 0.5)) * 1.1;
+          g += vec2(n(q * 3.1 - time * 0.7) - n(q * 3.1 + vec2(0.3, 0.0) - time * 0.7), n(q * 3.1 - time * 0.7) - n(q * 3.1 + vec2(0.0, 0.3) - time * 0.7)) * 0.5;
+          vec3 N = normalize(vec3(g.x * wv, 1.0, g.y * wv)), V = normalize(cameraPosition - wpos);
+          vec3 refl = texture2D(tMirror, clamp(vec2(gl_FragCoord.x / uRes.x, 1.0 - gl_FragCoord.y / uRes.y) + N.xz * 0.055 * wv, 0.002, 0.998)).rgb;
+          float fr = 0.06 + 0.74 * pow(1.0 - max(dot(N, V), 0.0), 3.0);
+          c = mix(c, refl / mix(vec3(0.3, 0.36, 0.5), vec3(1.0), uDay), fr * smoothstep(0.0, 0.05, d));
+          c += uSunC * pow(max(dot(N, normalize(V + uSun)), 0.0), 260.0) * 2.2;
+        }
         float shore = 1.0 - smoothstep(0.0, 0.08, d);
         float foam = shore * smoothstep(0.35, 0.65, sin(d * 90.0 - time * 2.2) * 0.5 + 0.5 + n(wpos.xz * 2.0) * 0.4);
         c = mix(c, vec3(1.0), clamp(foam + shore * 0.35, 0.0, 1.0));
-        gl_FragColor = vec4(c, mix(0.72, 0.92, smoothstep(0.0, 0.4, d)));
+        gl_FragColor = vec4(c * mix(vec3(0.12, 0.17, 0.32), vec3(1.0), uDay), mix(0.72, 0.92, smoothstep(0.0, 0.4, d)));   // dark blue at night
         #include <fog_fragment>
       }`.replace(/#include <fog_pars_fragment>/, '\n#include <fog_pars_fragment>\n').replace(/#include <fog_fragment>/, '\n#include <fog_fragment>\n'),
   });
 }
 
-export function buildWorld(scene) {
+const WATERS = [];
+export function buildWorld(scene, dense = 1) {
+  DENSE = dense;
   const colliders = [];
   const updaters = [];
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -479,7 +493,7 @@ export function buildWorld(scene) {
   const depthTex = new THREE.DataTexture(dd, DN, DN, THREE.RGBAFormat); depthTex.magFilter = depthTex.minFilter = THREE.LinearFilter; depthTex.needsUpdate = true;
   const waterMat = waterMaterial(depthTex, AREA);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(900, 435, 140, 80), waterMat);
-  water.rotation.x = -Math.PI / 2; water.position.set(0, WATER_Y, 132.5); scene.add(water);
+  water.rotation.x = -Math.PI / 2; water.position.set(0, WATER_Y, 132.5); scene.add(water); WATERS.push(water);
   updaters.push((dt, t) => (waterMat.uniforms.time.value = t));
 
   // ---------- village: plaza, well, cottages, lamps, fences ----------
@@ -623,18 +637,18 @@ export function buildWorld(scene) {
   return {
     colliders, sun, tw,
     setQuality(q) {
-      const k = { min: 0, low: 0.15, medium: 0.45, high: 0.85, ultra: 1 }[q] ?? 1;
+      const k = { min: 0, low: 0.15, medium: 0.45, high: 0.75, ultra: 1 }[q] ?? 1;
       GRASS.forEach(g => { g.im.count = Math.floor(g.full * k); g.im.visible = g.im.count > 0; });
       sun.castShadow = q !== 'low' && q !== 'min';
       const big = q === 'high' || q === 'ultra', size = q === 'ultra' ? 4096 : big ? 2048 : 1024;
-      const sr = q === 'ultra' ? 55 : big ? 40 : 28; sun.shadow.camera.left = sun.shadow.camera.bottom = -sr; sun.shadow.camera.right = sun.shadow.camera.top = sr; sun.shadow.camera.updateProjectionMatrix();
+      const sr = q === 'ultra' ? 64 : big ? 40 : 28; sun.shadow.camera.left = sun.shadow.camera.bottom = -sr; sun.shadow.camera.right = sun.shadow.camera.top = sr; sun.shadow.camera.updateProjectionMatrix();
       if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
-      coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : q === 'ultra' ? 270 : 190; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : q === 'ultra' ? 120 : 90;
+      coastFog.far = q === 'min' ? 58 : q === 'low' ? 115 : q === 'medium' ? 160 : q === 'ultra' ? 400 : 220; coastFog.near = q === 'ultra' ? 90 : 50; twFog.far = q === 'min' ? 50 : q === 'low' ? 65 : q === 'ultra' ? 160 : 100; avFog.far = q === 'min' ? 58 : q === 'ultra' ? 170 : 95;
     },
     // the sky dome must sit inside the camera's view distance (on Minimum it is short), or it disappears
-    get sun() { return sun; }, get hemi() { return hemi; },
+    get waters() { return WATERS; }, get sun() { return sun; }, get hemi() { return hemi; },
     setSkyCenter(p) { sky.position.copy(p); },   // around the camera, so no side of it is ever cut off
-    setSkyRadius(r) { sky.scale.setScalar(Math.min(1, r / 300)); },
+    setSkyRadius(r) { sky.scale.setScalar(r / 300); },
     openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },
     setRain(v) { rain = rainGoal = v; weatherT = 200; },
@@ -668,9 +682,13 @@ export function buildWorld(scene) {
       const lightDir = night > 0.5 ? sunDir.clone().multiply(new THREE.Vector3(-1, -1, 1)) : sunDir;   // the moon casts the shadows at night
       sun.position.set(focus.x + lightDir.x * 60, Math.max(8, lightDir.y * 60), focus.z + lightDir.z * 60);
       sun.target.position.set(focus.x, 0, focus.z);
+      if (sun.castShadow) {   // move the shadow picture in whole pixels, so shadow edges stay still while you walk
+        const px = (sun.shadow.camera.right * 2) / sun.shadow.mapSize.x, R = new THREE.Vector3(-lightDir.z, 0, lightDir.x).normalize(), D = lightDir.clone(), U = new THREE.Vector3().crossVectors(D, R).normalize(), T = sun.target.position;
+        const a = T.dot(R), b = T.dot(U), da = Math.round(a / px) * px - a, db = Math.round(b / px) * px - b; T.addScaledVector(R, da).addScaledVector(U, db); sun.position.addScaledVector(R, da).addScaledVector(U, db);
+      }
       setGlowBoost(1 + night * 1.6);
       LIGHTFX.uCloud.value = 0.3 * (1 - night) * (1 - rain * 0.7) * (inAv ? 0.5 : inTw ? 0.7 : 1);
-      LIGHTFX.uRim.value.copy(sunCol).multiplyScalar(1 - rain * 0.5); LIGHTFX.uSunV.value.copy(lightDir); if (cam) LIGHTFX.uSunV.value.transformDirection(cam.matrixWorldInverse);
+      LIGHTFX.uRim.value.copy(sunCol).multiplyScalar(1 - rain * 0.5); LIGHTFX.sunDir.value.copy(lightDir); LIGHTFX.uDay.value = (1 - night) * (1 - rain * 0.3); LIGHTFX.uSunC.value.copy(sunCol).multiplyScalar(1 - rain * 0.8); LIGHTFX.uSunV.value.copy(lightDir); if (cam) LIGHTFX.uSunV.value.transformDirection(cam.matrixWorldInverse);
       // fireflies near the player at night
       ffMat.opacity = night * (1 - rain) * 0.75;
       flies.forEach(fl => { const u = fl.userData; fl.position.set(focus.x + Math.cos(t * 0.2 + u.o) * u.r, height(focus.x, focus.z) + 0.6 + Math.sin(t * 0.9 + u.o * 2) * 0.6 + (u.o % 1.5), focus.z + Math.sin(t * 0.17 + u.o * 1.3) * u.r); });

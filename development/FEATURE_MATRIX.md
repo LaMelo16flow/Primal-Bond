@@ -12,7 +12,7 @@ Last full check: 2026-12-23 on v0.29.0.
 | Scene / state management | Partial | ui1 | phases in one variable, no separate scene objects |
 | Rendering pipeline, quality levels, Auto quality | Done | perfa | Minimum to Ultra |
 | Camera | Done | nat, hero | collision with trees, auto-follow |
-| Input (keys, mouse, touch, rebinding, controller) | Done | ui1, pad | |
+| Input (keys, mouse, rebinding, controller) | Done | ui1, pad | |
 | Physics and collision | Done | pier, cave2 | circles; long props get rows |
 | Animation management | Done | loco | weight blending |
 | Asset loading, loading messages | Done | err | |

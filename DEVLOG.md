@@ -483,3 +483,12 @@ First playable build.
 - Fixed: partial arm reaches were cancelled by a maths slip (seated hands, riding grip, talking); the roll went under the ground; rival Kael blocked Corin's fight; a berry bush beside Tavi took the talk button; villagers walked through water; benches and chests inside props
 - Tests: `story.py` (New Game to the end of Chapter 2), `auto.py`, `roam.py`, `strips.py`
 - Owner's decision: the game is for PC. Touch controls stay in the code but are no longer developed or tested
+
+## v0.39.0 — 2026-12-25: graphics for real graphics cards, touch version removed
+
+- Auto looks at the graphics card before the world is built: separate NVIDIA, Radeon RX/Pro or Intel Arc cards start on Ultra (it steps down below 48 FPS), built-in laptop chips on Low, no card on Minimum as before. Settings > Graphics shows what was found
+- `js/cine.js`, High and Ultra: contact shadows (violet, from the depth), sun rays, soft background while talking. Ultra: the world mirrored in the sea and lakes, sun glitter on the water
+- Ultra also: 4-sample edges, view to 430 m, people and Kin to 150 m, shadows to 64 m that stay still while you walk, sharp textures at a slant, 1.6 times more grass on PCs with a card
+- All levels: water is dark at night, open country is brighter, cave rock has texture and smooth glowing veins, the puzzle block is carved stone
+- Removed: joystick, touch buttons, touch camera and their styles and texts
+- Tests: `ultra.py` pictures with `pb_force_gpu` in software 3D. Not tested on a real graphics card: its frame rate is unknown

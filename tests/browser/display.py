@@ -1,6 +1,6 @@
 # Text size and high contrast: screenshots of settings, slot list, HUD and dialogue at each size.
 CASES = [(1, False), (1.2, False), (1.4, True)]
-SIZES = [(390, 760, 'phone'), (844, 390, 'land')] if __import__('os').environ.get('PB_TOUCH') else [(1280, 720, 'desk')]
+SIZES = [(1280, 720, 'desk'), (1920, 1080, 'full')]
 page.set_default_timeout(8000)
 import json
 for vw, vh, tag in SIZES:

@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.39.0 (2026-12-25)
+
+- The best graphics switch on by themselves on PCs with a graphics card: reflections, contact shadows, sun rays, longer view, denser grass
+- Better caves, night water and open country on every PC
+- The touch (mobile) version is removed
+
 ## 0.38.0 (2026-12-25)
 
 - Explore freely: open country between all regions, new camps, ruins, chests and Kin, and travel between camps.

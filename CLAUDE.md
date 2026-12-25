@@ -1,6 +1,6 @@
 # Primal Bond
 
-A 3D anime-style monster-taming game for PC (Windows app and desktop browser). Three.js, no build step. The owner decided on 2026-12-25: PC only; keep the touch code but do not develop it further.
+A 3D anime-style monster-taming game for PC (Windows app and desktop browser). Three.js, no build step. The owner decided on 2026-12-25: PC only. The touch version was removed in 0.39: do not add it back.
 
 ## Every time
 

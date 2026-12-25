@@ -17,7 +17,7 @@ const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: c
 // buttons the player can reach on screen outside the play HUD
 function uiButtons() {
   return [...document.querySelectorAll('button, input[type=range], .schoice button')].filter(b => {
-    if (b.disabled || b.closest('#hud, #touch, #skipcut, .hidden')) return false;
+    if (b.disabled || b.closest('#hud, #skipcut, .hidden')) return false;
     const r = b.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(b); return s.visibility !== 'hidden' && s.display !== 'none' && b.offsetParent !== null;
   });

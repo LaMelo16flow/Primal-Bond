@@ -74,3 +74,8 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - Foot slide (m/s): stroll 3.6 to 0.2, jog about 1.0, sprint about 2.6 (a sprint this fast has no matching clip).
 - Animations were compared with standard key poses by eye, frame by frame. They were not compared with a video file.
 - Kin clips were not calibrated this way yet.
+
+## Iteration: 0.39.0 (2026-12-25), graphics card level and PC only
+
+- Tests: story.py all 18 steps passed; it showed one page error (the act card had been removed with the touch block), fixed after that run and checked by itself; monkey.py 0 errors; speed at Minimum in software 3D 35.5 and 33.6 FPS; display.py at 1280x720 and 1920x1080 no text overflow; controller and save tests passed; texts 536/536
+- Limits: no graphics card on the test machine, so Ultra was checked by pictures only, not by frame rate

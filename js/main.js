@@ -5,11 +5,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PADS, DECKS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS } from './world.js';
+import { PADS, DECKS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS, GRASS } from './world.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { bakeStatic, cullBaked } from './bake.js';
-import { setGroundDetail, envObj, reachArms, hasArms, LIGHTFX } from './models.js';
+import { groundTexture, setGroundDetail, envObj, reachArms, hasArms, LIGHTFX, setAniso } from './models.js';
 import { initMinimap, drawMinimap } from './minimap.js';
 import { speak } from './voice.js';
 import { icon } from './icons.js';
@@ -19,6 +19,7 @@ import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } fro
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
 import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, AWAKEN_NAMES, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
+import { CinePass, Mirror } from './cine.js';
 import { pollPad } from './gamepad.js';
 import { SLOTS, readSlot, writeSlot, deleteSlot, slotInfo, latestSlot, migrateOld } from './save.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
@@ -34,12 +35,16 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const canvas = $('game');
 initInput(canvas);
 // Edge smoothing (MSAA) is very slow without a graphics card, so it is off for software drivers and the Low/Minimum levels
-const SOFT_GPU = (() => { try { const gl = document.createElement('canvas').getContext('webgl'); const e = gl && gl.getExtension('WEBGL_debug_renderer_info');
+const FORCE_GPU = (() => { try { return !!localStorage.getItem('pb_force_gpu'); } catch (e) { return false; } })();   // tests only: behave as if a graphics card was found
+let GPU_NAME = '';
+const SOFT_GPU = (() => { try { const gl = document.createElement('canvas').getContext('webgl', { powerPreference: 'high-performance' }); const e = gl && gl.getExtension('WEBGL_debug_renderer_info');
   const n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; gl && gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return /swiftshader|llvmpipe|basic render|software|warp/i.test(n); } catch { return false; } })();
+  GPU_NAME = n; return !FORCE_GPU && /swiftshader|llvmpipe|basic render|software|warp/i.test(n); } catch { return false; } })();
+// a separate graphics card (NVIDIA, AMD Radeon RX/Pro, Intel Arc): Auto starts on Ultra instead of climbing up from Low
+const BIG_GPU = FORCE_GPU || !SOFT_GPU && /nvidia|geforce|rtx|gtx|quadro|radeon\s*(\(tm\)\s*)?(rx|pro|vii|r9)|\barc\b.*[ab]\d{3}/i.test(GPU_NAME);
 const SAVED_Q = (() => { try { return localStorage.getItem('pb_quality'); } catch { return null; } })();
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !input.touch && !SOFT_GPU && SAVED_Q !== 'min' && SAVED_Q !== 'low', powerPreference: 'high-performance' });
-// the graphics card or browser dropped the 3D context (often low memory on phones): save and offer a reload
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+// the graphics card or browser dropped the 3D context (often low memory): save and offer a reload
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   try { save(); } catch (er) {}
@@ -64,8 +69,11 @@ renderer.toneMappingExposure = 1.05;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 210);   // far plane follows the fog per quality: other regions are culled
 // painterly glow: bright things (lanterns, runes, crystals, the sun) softly bleed light
-const composer = new EffectComposer(renderer);
+// the picture keeps its depth for the cinema pass, and edges are smoothed by the graphics card (4 samples a pixel)
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: SOFT_GPU ? 0 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }));
 composer.addPass(new RenderPass(scene, camera));
+const cine = new CinePass(camera); cine.enabled = false; composer.addPass(cine);
+const mirror = new Mirror(WATER_Y);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.55, 0.92);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -74,30 +82,30 @@ const smaa = new SMAAPass(innerWidth, innerHeight); smaa.enabled = false; compos
 let quality = 'high';
 // 'auto' (default): the game picks Low/Medium/High and the render resolution by itself from the measured frame rate
 let autoMode = true;
-try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (SOFT_GPU ? 'min' : 'low'); } catch (e) { quality = 'medium'; }
+try { autoMode = localStorage.getItem('pb_quality_mode') !== 'manual'; quality = (!autoMode && localStorage.getItem('pb_quality')) || (SOFT_GPU ? 'min' : BIG_GPU ? 'ultra' : 'low'); } catch (e) { quality = 'medium'; }
 let resScale = 1;
 if (!autoMode && !['min', 'low', 'medium', 'high', 'ultra'].includes(quality)) quality = 'low';   // auto mode fine-tunes resolution between levels
 function applyQuality() {
   setOutlines(quality !== 'min');
   setGroundDetail(scene, quality !== 'min');
-  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5), ultra: Math.min(devicePixelRatio, 2) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
+  renderer.setPixelRatio({ min: 0.5, low: Math.min(devicePixelRatio, 1) * 0.7, medium: Math.min(devicePixelRatio, 1), high: Math.min(devicePixelRatio, 1.5), ultra: Math.min(devicePixelRatio, 2.5) }[quality] * (autoMode ? resScale : 1) * SETTINGS.renderScale);
   $('fpsbox').classList.toggle('hidden', !SETTINGS.showFps);
-  VIS_D = { min: 24, low: 40, medium: 70, high: 70, ultra: 110 }[quality];
-  camera.far = { min: 62, low: 125, medium: 170, high: 210, ultra: 290 }[quality]; camera.updateProjectionMatrix();
+  VIS_D = { min: 24, low: 40, medium: 70, high: 85, ultra: 150 }[quality];
+  camera.far = { min: 62, low: 125, medium: 170, high: 240, ultra: 430 }[quality]; camera.updateProjectionMatrix();
   world.setSkyRadius(camera.far * 0.92);
   const hiQ = quality === 'high' || quality === 'ultra';
-  bloom.enabled = quality === 'medium' || hiQ; bloom.strength = quality === 'ultra' ? 0.5 : hiQ ? 0.45 : 0.35; smaa.enabled = quality === 'ultra';
+  bloom.enabled = quality === 'medium' || hiQ; bloom.strength = quality === 'ultra' ? 0.5 : hiQ ? 0.45 : 0.35; smaa.enabled = quality === 'ultra'; cine.enabled = hiQ; cine.scale = quality === 'ultra' ? 0.75 : 0.5; mirror.on = quality === 'ultra'; LIGHTFX.uMirror.value = mirror.on ? 1 : 0; setAniso(scene, hiQ ? renderer.capabilities.getMaxAnisotropy() : 2);
   renderer.toneMappingExposure = quality === 'ultra' ? 1.05 : 1;
   if (world) world.setQuality(quality);
   try { BLOB_MAT.opacity = world.sun.castShadow ? 0.2 : 0.32; } catch (e) {}   // with real shadows on, only a light touch under the feet
   resize();
 }
-function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { renderer.setSize(innerWidth, innerHeight, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight); { const b = renderer.getDrawingBufferSize(new THREE.Vector2()); mirror.setSize(b.x, b.y); LIGHTFX.uRes.value.copy(b); LIGHTFX.tMirror.value = mirror.rt.texture; } camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 { const L = $('loading'), M = THREE.DefaultLoadingManager; let top = 0; M.onProgress = (u, n) => { if (n > top) { top = n; if (L.isConnected) L.textContent = t('loading') + ' ' + n; } }; }
 await loadEnv();
-setPainterly(quality !== 'min' && quality !== 'low');
-const world = buildWorld(scene);
+setPainterly(BIG_GPU || quality !== 'min' && quality !== 'low');
+const world = buildWorld(scene, SOFT_GPU ? 1 : 1.6);   // a graphics card carries much denser grass
 // where the story lets you go: the north gate opens the road to the Thornwood; the road to the Ashveil opens after Sylvara
 // open world: you can go anywhere from the start; only the road valleys keep you on the path
 function canWalkZ(x, z) {
@@ -1209,7 +1217,7 @@ function updateComp(dt) {
       comp.yaw = Math.atan2(engaged.pos.x - comp.pos.x, engaged.pos.z - comp.pos.z);
     } else {
       const back = V(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-      const side = innerWidth < innerHeight ? 1.2 : 1.9;   // beside the hero, closer on a narrow screen
+      const side = 1.9;   // beside the hero
       goal = player.pos.clone().addScaledVector(back, 0.5).add(V(Math.cos(player.yaw) * side, 0, -Math.sin(player.yaw) * side)); stop = 0.6;
     }
     if (engaged) comp.yaw = Math.atan2(engaged.pos.x - comp.pos.x, engaged.pos.z - comp.pos.z);   // always look at the foe in a fight
@@ -1297,6 +1305,8 @@ function buildCave(D) {
   if (D.room) return; const g = new THREE.Group(), y = DG_Y, fire = D.puzzle === 'fire', R = DG_R;
   const P = fire ? { base: [0.12, 0.07, 0.08], mid: [0.27, 0.15, 0.13], top: [0.42, 0.24, 0.17], vein: [1, 0.42, 0.1], glow: '#ff7a2a', glow2: '#ffb04a' }
                  : { base: [0.1, 0.13, 0.17], mid: [0.26, 0.3, 0.33], top: [0.42, 0.44, 0.4], vein: [0.2, 0.55, 0.32], glow: '#58e0ff', glow2: '#9a7aff' };
+  const lin = v => new THREE.Color().setRGB(...v, THREE.SRGBColorSpace).toArray(), grad = toon('#fff').gradientMap, rock = m => { const x = groundTexture('ash', m); return x; };
+  for (const k of ['base', 'mid', 'top', 'vein']) P[k] = lin(P[k].map(v => Math.min(1, v * 1.45)));   // real rock colours: dark and rich, not a grey wash
   const col = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   const nz = (x, z) => Math.sin(x * 0.7 + 1.3) * Math.cos(z * 0.6) * 0.5 + Math.sin(x * 1.7 + z * 1.3) * 0.25 + Math.sin(z * 2.3 - x * 0.4) * 0.15;
   // floor: a grid shaped by the same height the game walks on, with rock colours and veins
@@ -1306,11 +1316,18 @@ function buildCave(D) {
     const x = fp.getX(k), z = fp.getZ(k); fp.setY(k, caveFloor(x, z));
     const n = nz(x * 1.9, z * 1.9), r = Math.hypot(x, z);
     let c = col(P.base, P.mid, 0.5 + n * 0.5); if (r > R - 2) c = col(c, P.top, Math.min(1, (r - R + 2) / 4));
-    if (Math.abs(nz(x * 0.9 + 3, z * 0.9)) < 0.03) c = col(c, P.vein, 0.65);   // thin veins: lava cracks or moss lines
     fc.push(...c);
   }
   fg.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3)); fg.computeVertexNormals();
-  g.add(new THREE.Mesh(fg, new THREE.MeshToonMaterial({ vertexColors: true })));
+  const floorM = new THREE.MeshToonMaterial({ vertexColors: true, map: rock(2 * R + 6), gradientMap: grad });
+  floorM.onBeforeCompile = sh => {   // thin glowing veins, drawn per pixel so they stay smooth: lava cracks or shining moss
+    sh.uniforms.uVein = { value: new THREE.Color(...P.vein) };
+    sh.vertexShader = 'varying vec2 vCp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCp = position.xz;');
+    sh.fragmentShader = `varying vec2 vCp; uniform vec3 uVein; float cvn(vec2 p){ return sin(p.x * 0.7 + 1.3) * cos(p.y * 0.6) * 0.5 + sin(p.x * 1.7 + p.y * 1.3) * 0.25 + sin(p.y * 2.3 - p.x * 0.4) * 0.15; }\n` + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec2 q = vCp * 0.9 + vec2(3.0, 0.0) + 0.12 * vec2(sin(vCp.y * 6.0), cos(vCp.x * 5.0)); float v = cvn(q), w = abs(v) / max(0.05, length(vec2(cvn(q + vec2(0.05, 0.0)) - v, cvn(q + vec2(0.0, 0.05)) - v)) * 20.0);
+        totalEmissiveRadiance += uVein * (0.85 * (1.0 - smoothstep(0.03, 0.09, w)) + 0.16 * (1.0 - smoothstep(0.05, 0.5, w))); }`);
+  };
+  g.add(new THREE.Mesh(fg, floorM));
   // walls and roof: a lumpy dome with rock layers
   const dg = new THREE.SphereGeometry(R + 2.5, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2), dp = dg.attributes.position, dc = [];
   for (let k = 0; k < dp.count; k++) {
@@ -1320,7 +1337,7 @@ function buildCave(D) {
     dc.push(...col(col(P.base, P.mid, band), P.top, Math.max(0, 0.4 - e) * 0.8));
   }
   dg.setAttribute('color', new THREE.Float32BufferAttribute(dc, 3)); dg.computeVertexNormals();
-  const dome = new THREE.Mesh(dg, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.BackSide })); dome.position.y = y - 0.6; g.add(dome);
+  const dome = new THREE.Mesh(dg, new THREE.MeshToonMaterial({ vertexColors: true, map: rock(60), gradientMap: grad, side: THREE.BackSide })); dome.position.y = y - 0.6; g.add(dome);
   // stalactites from the roof; stalagmites, crystals and pools near the walls
   const rnd = (() => { let s = fire ? 7 : 3; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); })();
   const stoneM = new THREE.MeshToonMaterial({ color: new THREE.Color(...P.mid) }), tipM = new THREE.MeshToonMaterial({ color: new THREE.Color(...P.top) });
@@ -1350,13 +1367,16 @@ function buildCave(D) {
     const pool = new THREE.Mesh(new THREE.CircleGeometry(pr, 20), new THREE.MeshBasicMaterial(fire ? { color: '#ff6a1a' } : { color: '#2a7a9a', transparent: true, opacity: 0.85 }));
     pool.rotation.x = -Math.PI / 2; pool.position.set(x, caveFloor(x, z) + 0.06, z); g.add(pool); D.cols.push({ x: D.x + x, z: D.z + z, r: pr + 0.3 });
   }
-  for (const [x, z, c] of [[-6, -6, P.glow], [6, 4, P.glow2], [0, 9, P.glow]]) { const l = new THREE.PointLight(c, 16, 22, 1.5); l.position.set(x, y + 3.5, z); g.add(l); }
+  for (const [x, z, c] of [[-6, -6, P.glow], [6, 4, P.glow2], [0, 9, P.glow]]) { const l = new THREE.PointLight(new THREE.Color(c).lerp(new THREE.Color('#ffe9d0'), fire ? 0.55 : 0.25), 13, 20, 1.5); l.position.set(x, y + 3.5, z); g.add(l); }
   const exit = envObj('arch', 0, caveFloor(0, R - 1.2), R - 1.2, 0, 1.2); if (exit) g.add(exit);
   D.cols.push({ x: D.x - 1.9, z: D.z + R - 1.2, r: 0.55 }, { x: D.x + 1.9, z: D.z + R - 1.2, r: 0.55 });
   g.position.set(D.x, 0, D.z); scene.add(g); D.room = g;
   const st = (state.dungeons || {})[D.id] || {};
   if (D.puzzle === 'stone') {
-    D.stone = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), new THREE.MeshToonMaterial({ color: '#9a9488' }));
+    const bg = new THREE.BoxGeometry(1.5, 1.5, 1.5, 6, 6, 6), bp = bg.attributes.position;   // a worn block: rounded edges, chipped faces, a rune that matches the plate
+    for (let k = 0; k < bp.count; k++) { const v = new THREE.Vector3().fromBufferAttribute(bp, k), m = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)), q = v.clone().normalize().multiplyScalar(0.98), e = [v.x, v.y, v.z].filter(t => Math.abs(t) > 0.7).length; v.lerp(q, e > 1 ? 0.22 : 0.04); v.multiplyScalar(1 + Math.sin(v.x * 9 + v.y * 7) * Math.cos(v.z * 8) * 0.018 * m); bp.setXYZ(k, v.x, v.y, v.z); }
+    bg.computeVertexNormals(); D.stone = new THREE.Mesh(bg, new THREE.MeshToonMaterial({ color: '#b3a68e', map: rock(6), gradientMap: grad }));
+    for (let k = 0; k < 4; k++) { const ru = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.36, 4), new THREE.MeshBasicMaterial({ color: '#7ad0ff' })), an = k * Math.PI / 2; ru.position.set(Math.sin(an) * 0.775, 0, Math.cos(an) * 0.775); ru.rotation.y = an; D.stone.add(ru); }
     D.plate = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.12, 24), new THREE.MeshBasicMaterial({ color: '#7ad0ff' }));
     D.sx = st.solved ? 3 : -4; D.sz = st.solved ? -3 : 2; D.plate.position.set(D.x + 3, y + 0.06, D.z - 3);
     scene.add(D.stone, D.plate);
@@ -2438,7 +2458,6 @@ function startPlay(isNew = false) {
   { const d = state.dex || (state.dex = { seen: {}, bonded: {} }); state.party.forEach(k => { d.seen[k.species] = d.bonded[k.species] = 1; }); }
   phase = 'play';
   $('hud').classList.remove('hidden');
-  if (input.touch) $('touch').classList.remove('hidden');
   if (state.party.length) { if (!activeKin() || activeKin().hp <= 0) state.active = Math.max(0, state.party.findIndex(k => k.hp > 0)); spawnCompanion(); }
   else UI.renderMoves(null);
   if (state.flags.metMaren && !state.flags.hollowDone) spawnStoryHollow();
@@ -2509,7 +2528,7 @@ function setGraphicsMode(v) {
   applyQuality();
 }
 initSettings({
-  getGraphics: () => ({ mode: autoMode ? 'auto' : quality, level: quality }),
+  getGraphics: () => ({ mode: autoMode ? 'auto' : quality, level: quality, gpu: SOFT_GPU ? '' : GPU_NAME.replace(/^ANGLE \([^,]*, */, '').replace(/ (Direct3D|vs_|\(0x|OpenGL).*$/, '').replace(/, or similar.*/, '').replace(/[<>&]/g, '').slice(0, 60) }),
   setGraphics: setGraphicsMode, applyGraphics: () => applyQuality(),
   setLang: l => { setLang(l); refreshTexts(); }, canFullscreen: () => !!document.fullscreenEnabled,
   onClose: () => { if (phase === 'menu') renderMenu(); },
@@ -2873,7 +2892,7 @@ function autoQuality(raw) {
   if (perfT < 2) return;
   const fps = perfN / perfT; perfT = perfN = 0;
   const i = LEVELS.indexOf(quality), now = performance.now();
-  if (fps < 32) {   // keep a little above 30
+  if (fps < (BIG_GPU && i > 2 ? 48 : 32)) {   // keep a little above 30, or near 60 with a graphics card
     goodT = 0;
     if (resScale > 0.71) { resScale = Math.max(0.7, resScale - 0.15); applyQuality(); }
     else if (i === 0 && resScale > 0.56) { resScale = 0.55; applyQuality(); }   // last step on Minimum: fewer pixels
@@ -2946,6 +2965,11 @@ function frame() {
   renderer.toneMappingExposure = 1.05;
   updateConvo(dt); updateCamera(dt); world.setSkyCenter(camera.position);
   cullBaked(camera.position, camera.far * 0.85);
+  if (cine.enabled) {   // sun rays by day, faint moon rays at night, none in caves; soft background while talking
+    cine.sunDir.copy(LIGHTFX.sunDir.value); const I = dgn ? 0 : world.sun.intensity / 2.6; cine.sunCol.copy(world.sun.color).multiplyScalar(0.3 * I); cine.rays = world.raining || dgn ? 0 : 1;
+    cine.dof = convoK > 0 && convoE && !convoE.boss ? convoK : 0; if (cine.dof) cine.focus = Math.max(1.2, camera.position.distanceTo(convoLook));
+  }
+  if (mirror.on && !dgn && phase !== 'creator' && camera.position.y > WATER_Y + 0.1) mirror.render(renderer, scene, camera, world.waters.concat(GRASS.map(g => g.im)));
   const _t1 = performance.now(); if (bloom.enabled) composer.render(); else renderer.render(scene, camera);   // Low: no post-processing passes at all
   if (window.__prof) { const p = window.__prof; p.u = (p.u || 0) + _t1 - _t0; p.r = (p.r || 0) + performance.now() - _t1; p.n = (p.n || 0) + 1; p.calls = renderer.info.render.calls; p.tris = renderer.info.render.triangles; }
   endFrame();
@@ -2975,7 +2999,7 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { cine, mirror, jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
 // "Try it" in My workplace opens the game with window.__try = { name }: it starts at once beside that creation. Nothing is saved.
 if (window.__try) {
   const c = creations.find(q => q && q.home && q.e.name === window.__try.name) || null;

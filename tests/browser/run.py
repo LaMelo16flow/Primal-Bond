@@ -13,8 +13,7 @@ async def main(script):
     try:
         async with async_playwright() as p:
             b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-            mob = 's3' in script or bool(os.environ.get('PB_TOUCH'))
-            ctx = await b.new_context(**({'is_mobile': True, 'has_touch': True, 'viewport': {'width': 844, 'height': 390}} if mob else {'viewport': {'width': 1280, 'height': 720}}))
+            ctx = await b.new_context(**{'viewport': {'width': 1280, 'height': 720}})
             page = await ctx.new_page()
             page.on('console', lambda m: errors.append(f'[{m.type}] {m.text}') if m.type in ('error', 'warning') else None)
             page.on('pageerror', lambda e: errors.append(f'[pageerror] {e}'))

@@ -42,6 +42,7 @@ function render() {
   if (tab === 'graphics') {
     body = choice('s-q', t('set_quality'), [['auto', t('q_auto')], ['min', t('q_min')], ['low', t('q_low')], ['medium', t('q_med')], ['high', t('q_high')], ['ultra', t('q_ultra')]], g.mode) +
       `<p class="snote">${g.mode === 'auto' ? t('set_autoNote', { q: t('q_' + ({ medium: 'med' }[g.level] || g.level)) }) : ''}</p>` +
+      `<p class="snote">${g.gpu ? t('set_gpu', { n: g.gpu }) : t('set_noGpu')}</p>` +
       slider('s-res', t('set_res'), SETTINGS.renderScale, 0.5, 1, 0.05, pct) +
       toggle('s-fps', t('set_fps'), SETTINGS.showFps) +
       toggle('s-shake', t('set_shake'), SETTINGS.shake) +

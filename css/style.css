@@ -1,6 +1,6 @@
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #0d1426; font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
-#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 button { font-family: inherit; cursor: pointer; }
 
@@ -87,22 +87,6 @@ button.lang.on { background: #ffe7a8; color: #2a1340; }
 .res-pips { display: flex; gap: 10px; font-size: calc(26px * var(--ts, 1)); }
 .res-hint { margin-top: 10px; opacity: .85; }
 
-#touch { position: fixed; inset: 0; pointer-events: none; z-index: 11; }
-#stick { position: absolute; left: 24px; bottom: 30px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.3); pointer-events: auto; touch-action: none; }
-#knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,231,168,.7); }
-#tbuttons { position: absolute; right: 14px; bottom: 20px; display: grid; grid-template-columns: repeat(4, 54px); gap: 8px; pointer-events: auto; }
-#tbuttons button { height: 50px; border-radius: 12px; border: 2px solid #ffe7a8; background: rgba(20,16,45,.75); color: #ffe7a8; font-size: calc(16px * var(--ts, 1)); font-weight: bold; touch-action: none; }
-#tbuttons button.wide { grid-column: span 2; font-size: calc(13px * var(--ts, 1)); }
-#tbuttons button.accent { background: rgba(255,211,110,.85); color: #2a1340; }
-body.touch #moves { display: none; }
-body.touch #objective { font-size: calc(12px * var(--ts, 1)); max-width: 46vw; padding: 5px 10px; }
-body.touch #tether { bottom: 74px; width: min(240px, 40vw); }
-body.touch #prompt { bottom: 22px; }
-body.touch #enemy-bar { top: 48px; font-size: calc(12px * var(--ts, 1)); }
-body.touch #hudl { top: 64px; }
-#tbuttons button.mv { font-size: calc(10px * var(--ts, 1)); line-height: 1.1; padding: 2px; position: relative; overflow: hidden; }
-#tbuttons button.mv.cool { opacity: .45; }
-body.touch .pmem { width: 150px; font-size: calc(11px * var(--ts, 1)); }
 
 #menu-party { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; min-width: 280px; }
 .mrow { background: #1c1640; border: 2px solid #6b5ca8; border-radius: 10px; padding: 8px; font-size: calc(14px * var(--ts, 1)); }
@@ -167,10 +151,6 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 
 #resonance { background: radial-gradient(circle, rgba(40,80,120,.35), rgba(10,14,30,.65)); }
 .res-title { color: #dff6ff; text-shadow: 0 0 18px #5fc8ff; letter-spacing: 6px; }
-#tbuttons button { background: radial-gradient(circle at 50% 20%, rgba(90,70,120,.85), rgba(28,22,44,.85)); border-color: rgba(255,231,160,.7); border-radius: 16px; }
-#tbuttons button.accent { background: linear-gradient(180deg, #fff0c0, #f4c66a); color: #3a1e10; }
-#stick { background: radial-gradient(circle, rgba(255,240,200,.18), rgba(255,240,200,.05)); border-color: rgba(255,231,160,.5); }
-#knob { background: radial-gradient(circle at 40% 35%, #fff6d8, #e0a84a); }
 #loading { background: #1c1430; font-family: Georgia, serif; color: #ffe7a0; letter-spacing: 3px; }
 
 /* cutscene letterbox */
@@ -252,27 +232,10 @@ button.lang.on { background: var(--gold2); color: var(--ink); }
 #moves.glow { animation-name: glowMoves; }
 /* messages stay readable on a bright sky and wrap on small screens */
 #toast { width: max-content; max-width: 86vw; white-space: normal; box-sizing: border-box; padding: 6px 22px; border-radius: 14px; background: rgba(24,16,38,.62); }
-body.touch #toast { font-size: calc(18px * var(--ts, 1)); }
 /* the loading text shows above the studio intro */
 #loading { z-index: 250; background: #07050c; padding: 24px; box-sizing: border-box; text-align: center; line-height: 1.6; }
-/* phones: every item button stays on screen and nothing sits under the joystick or the action buttons */
-body.touch .title-box .hint { display: none; }
-body.touch #items { flex-wrap: wrap; gap: 4px; }
-body.touch #items .item { padding: 3px 6px; }
-body.touch #items .item small { display: none; }
-@media (orientation: portrait) {
-  body.touch #items { max-width: 190px; }
-  body.touch #tether { bottom: 200px; }
-  body.touch #prompt { bottom: 236px; }
-  body.touch #enemy-bar { top: 300px; }
-  body.touch #toast { top: 44%; }
-}
-@media (orientation: landscape) {
-  body.touch #items { position: fixed; top: 64px; left: 170px; max-width: 116px; }
-}
 /* the item buttons take taps and clicks (the rest of the HUD lets them through to the world) */
 #items .item { pointer-events: auto; }
-@media (orientation: landscape) { body.touch #enemy-bar { width: 230px; min-width: 0; } }
 /* save slots */
 #slot-box { display: none; width: min(560px, 94vw); }
 #title.slots-open .title-box { display: none; }
@@ -298,15 +261,10 @@ body.hc #dialogue .choices button:hover, body.hc #dialogue .choices button:focus
 body.hc #dialogue .speaker { background: #000; color: #ffe14d; border-color: #000; }
 body.hc #dialogue .next { color: #000; }
 body.hc .slot-row { background: #eee; border: 2px solid #000; }
-body.hc #items .item, body.hc #tbuttons button { background: #000; color: #fff; border: 2px solid #ffe14d; }
 body.hc .bar { outline: 2px solid #fff; }
-/* large text: names stay on one line; touch controls keep their size so they stay under the thumb */
+/* large text: names stay on one line */
 .pmem { width: calc(190px * var(--ts, 1)); }
-body.touch .pmem { width: calc(150px * var(--ts, 1)); }
 .pmem .row { white-space: nowrap; gap: 10px; }
-body.touch #tbuttons, body.touch #moves, body.touch #items .item { --ts: 1; }
-body.touch #items .item { font-size: 16px; }
-@media (orientation: landscape) { body.touch #items { left: calc(20px + 150px * var(--ts, 1)); } }
 /* startup or 3D failure: message with a Reload button */
 #pb-fail { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(7,5,12,.92); padding: 24px; box-sizing: border-box; }
 .failbox { max-width: 520px; text-align: center; color: #ffe7a0; font-family: Georgia, serif; font-size: calc(20px * var(--ts, 1)); line-height: 1.5; letter-spacing: 1px; }
@@ -326,14 +284,9 @@ body.touch #items .item { font-size: 16px; }
 #title { background: linear-gradient(180deg, rgba(24,18,46,.42) 0%, rgba(24,18,46,.12) 38%, rgba(24,18,46,.18) 62%, rgba(24,18,46,.55) 100%); }
 @media (prefers-reduced-motion: reduce) { #actcard.show { animation-timing-function: step-end; } }
 #hud.dim ~ #minimap, #hud.dim #minimap, #hud.dim #mapwrap { opacity: 0; }
-#hud.dim ~ #touch { opacity: 0; pointer-events: none; transition: opacity .3s; }
-#hud.dim ~ #touch * { pointer-events: none !important; }
 button.big:disabled { opacity: .62; filter: grayscale(.7); }
-#tbuttons button[data-k="jump"], #tbuttons button[data-k="back"] { font-size: 12px; padding: 2px; }
 
-/* Kin fight by themselves: their moves become a small status row; phones drop the four move buttons */
 body.automoves #moves { transform: translateX(-50%) scale(.74); transform-origin: 50% 100%; opacity: .85; }
-body.automoves #tbuttons button.mv { display: none; }
 /* Kin Index */
 .dexgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-top: 8px; }
 .dexcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 6px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.85); color: #2a1a24; font: inherit; text-align: center; cursor: pointer; }
