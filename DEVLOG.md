@@ -442,3 +442,13 @@ First playable build.
 - Test `tests/browser/jump.py`
 
 **Checked**: peak 1.05 m and landing, tuck at the top, running jump, blocked while riding; random-input ERRORS 0; failure, slot and controller tests pass; 495 texts in both languages
+
+## v0.35 — 2026-12-24: wading and swimming
+
+- `main.js`: `heroWater` lets the hero enter water down to 2.2 m below the water line (deeper stays closed; riding still uses its own rule); wading 0.65 times speed, swimming 0.55 (0.42 running); splash rings drawn on the surface (`ringFx` takes an optional height)
+- Swimming: the body leans forward 1.1 rad while moving (0.22 treading), feet set so the head is about 0.3 m above the surface; walk clip slowed; no jump or roll in water deeper than 0.5 m
+- `models.js`: the lean is applied to the inner model group, so it turns with the hero
+- Fixed: the strip right at the waterline blocked the hero
+- Test `tests/browser/swim.py`
+
+**Checked**: swim on, depth limit 2.2 m held, no jump while swimming, back to shore; random-input ERRORS 0; jump and cave tests pass

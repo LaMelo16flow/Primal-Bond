@@ -31,7 +31,8 @@ Last full check: 2026-12-23 on v0.29.0.
 | Walk, run, sprint, acceleration | Done | loco | |
 | Jump | Done | jump | rig-posed tuck, no clip yet (0.34) |
 | Dodge roll | Done | monkey | |
-| Climb, swim | Missing | none | water blocks the hero |
+| Swim, wade | Done | swim | near shore to 2.2 m depth (0.35) |
+| Climb | Missing | none | no climbable places in the current regions |
 | Interaction prompts | Done | bot | |
 | Damage, knockback, recovery, faint | Done | bot | |
 | Riding (per creature), sitting | Done | ride3, bench | |

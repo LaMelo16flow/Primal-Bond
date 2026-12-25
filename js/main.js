@@ -282,9 +282,9 @@ function removeWild(w) {
 }
 
 // ---------- effects ----------
-function ringFx(pos, radius, color, dur = 0.45) {
+function ringFx(pos, radius, color, dur = 0.45, y = null) {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, height(pos.x, pos.z) + 0.15, pos.z); scene.add(m);
+  m.rotation.x = -Math.PI / 2; m.position.set(pos.x, y ?? height(pos.x, pos.z) + 0.15, pos.z); scene.add(m);
   effects.push({ m, t: 0, dur, up: k => { m.scale.setScalar(0.3 + k * radius); m.material.opacity = 0.9 * (1 - k); } });
 }
 function burstFx(pos, color, n = 8, size = 0.09) {
@@ -1040,6 +1040,8 @@ function updateProjectiles(dt) {
 // ---------- companion ----------
 // ---------- riding: a strong partner (level 12+) carries you; fire Kin cross lava, tide Kin swim ----------
 let riding = false;
+// the hero may wade and swim near the shore; deep sea stays closed (depth below the water line, metres)
+function heroWater(x, z) { const d = WATER_Y - height(x, z); return d > -0.2 && d <= 2.2 && !riding; }
 function rideCanCross(x, z) {
   if (!riding || !comp) return false; const ty = SPECIES[comp.kin.species].type, h = height(x, z);
   return (ty === 'tide' && h > WATER_Y - 6) || (ty === 'forge' && inAshveil(z) && h > WATER_Y + 0.15);
@@ -2523,7 +2525,9 @@ function updatePlayer(dt) {
   if (tapMark.visible) tapMark.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
-  const sp = (mv.run ? 8.5 : 4.8) * (riding ? 1.75 : 1) * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
+  const depth = WATER_Y - height(player.pos.x, player.pos.z), swim = depth > 1.0 && !riding;
+  const waterK = riding ? 1 : swim ? (mv.run ? 0.42 : 0.55) : depth > 0.25 ? 0.65 : 1;   // wading and swimming are slower
+  const sp = (mv.run ? 8.5 : 4.8) * (riding ? 1.75 : 1) * waterK * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
   if (player.sitOn) {   // sitting: any move stands you up
     const S = player.sitOn;
     if (dir.lengthSq() > 0.01 || engaged || input.pressed.has('moveTap')) { S.st.who = null; player.sitOn = null; player.obj.userData.pose = null; player.pos.x += Math.sin(S.b.yaw) * 0.7; player.pos.z += Math.cos(S.b.yaw) * 0.7; }
@@ -2535,7 +2539,7 @@ function updatePlayer(dt) {
   player.speed = vel.length(); if (player.speed < 0.15) { vel.set(0, 0, 0); player.speed = 0; }
   if (player.speed > 0) {
     const next = player.pos.clone().addScaledVector(vel, dt);
-    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next); else vel.multiplyScalar(0.5);
+    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z) || heroWater(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next); else vel.multiplyScalar(0.5);
     if (want.lengthSq() > 0) player.yaw = Math.atan2(want.x, want.z);
   }
   resolveCollisions(player.pos, 0.4, world.colliders);
@@ -2548,8 +2552,15 @@ function updatePlayer(dt) {
   const ud = player.obj.userData, tuckWant = player.jy > 0.08 ? 1 : 0;
   ud.tuck += (tuckWant - ud.tuck) * Math.min(1, dt * (tuckWant ? 14 : 18));
   if (player.landT > 0) player.landT -= dt;
-  place(player, dt, (player.jy || 0) - (player.landT > 0 ? Math.sin((player.landT / 0.18) * Math.PI) * 0.06 : 0));
-  ud.anim(dt, player.jy ? Math.min(player.speed, 2) : player.speed);
+  // swimming: the body leans forward so the walk becomes a kick, head just above the surface; treading water when still
+  const leanWant = swim ? (player.speed > 0.3 ? 1.1 : 0.22) : 0;
+  ud.swimLean = (ud.swimLean || 0) + (leanWant - (ud.swimLean || 0)) * Math.min(1, dt * 4);
+  player.swim = swim;
+  let lift = (player.jy || 0) - (player.landT > 0 ? Math.sin((player.landT / 0.18) * Math.PI) * 0.06 : 0);
+  if (ud.swimLean > 0.01 || swim) { const sea = height(player.pos.x, player.pos.z), feet = WATER_Y + 0.3 - 1.62 * Math.cos(ud.swimLean); lift = Math.max(0, feet - sea); }
+  if (depth > 0.15 && player.speed > 0.6 && (player.splashT = (player.splashT || 0) - dt) <= 0) { player.splashT = swim ? 0.5 : 0.35; ringFx(player.pos, swim ? 1.1 : 0.7, '#e8f6ff', 0.6, WATER_Y + 0.03); }
+  place(player, dt, lift);
+  ud.anim(dt, player.jy ? Math.min(player.speed, 2) : swim ? Math.max(player.speed * 0.6, 1.2) : player.speed);
 }
 
 function updateNpcs(dt) {
@@ -2614,8 +2625,8 @@ function handleActions() {
   if (P.has('treat')) useItem('treat');
   if (P.has('berry')) useItem('berry');
   if (P.has('potion')) useItem('potion');
-  if (P.has('jump') && !player.jy && !riding && !player.sitOn && !UI.isBusy()) { player.jv = 6.4; player.jy = 0.001; SFX.play('step'); }   // jump: about a metre high
-  if (P.has('dodge') && (player.rollT || 0) <= -0.35) {   // the hero rolls too: quick, safe, in the way you're moving
+  if (P.has('jump') && !player.jy && !riding && !player.sitOn && !UI.isBusy() && WATER_Y - height(player.pos.x, player.pos.z) < 0.5) { player.jv = 6.4; player.jy = 0.001; SFX.play('step'); }   // jump: about a metre high
+  if (P.has('dodge') && (player.rollT || 0) <= -0.35 && !player.swim) {   // the hero rolls too: quick, safe, in the way you're moving
     player.invT = Math.max(player.invT || 0, 0.45); player.rollT = 0.32;
     const mv = moveVector(); const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     player.rollDir = (mv.x || mv.y) ? V(rx * mv.x - fx * mv.y, 0, rz * mv.x - fz * mv.y).normalize() : V(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)).multiplyScalar(-1);

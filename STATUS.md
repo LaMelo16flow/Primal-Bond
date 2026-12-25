@@ -4,13 +4,14 @@ Read this first. Last updated: 2026-12-24.
 
 ## Now
 
-- Version 0.34.0 (2026-12-24) on `main`; every push to main builds a public GitHub release (Windows + web zips)
+- Version 0.35.0 (2026-12-24) on `main`; every push to main builds a public GitHub release (Windows + web zips)
 - Regions: the Drowned Coast (Brinehollow), the Thornwood (Sylvara boss), the Ashveil Wastes (Kharnox boss, `js/ashveil.js`)
 - Windows PC app: `desktop/` (Electron). Build the Windows zip with `cd desktop && npx electron-builder --win zip -c.win.signAndEditExecutable=false` after copying the game into `desktop/game/`. A GitHub Actions build could not be added: the push token is not allowed to write workflow files. Three.js is bundled in `vendor/`, so the game runs offline
 - 10 Kin now use Tripo AI sculpts from `models/tripo/` (loaded first in `models.js`, Blender models are the fallback)
 
 ## Done
 
+- 0.35: wading and swimming near the shore (to 2.2 m deep), swim lean with head above water
 - 0.34: jump (C, phone button, L3), legs tuck in the air; Stage 1 of the master directive passed
 - 0.33: controller support (`js/gamepad.js`), menus navigable with the D-pad
 - 0.32: Reload screen when the game cannot start or the 3D display stops (game saved first); failed model files fall back to simpler shapes and are logged
@@ -34,7 +35,7 @@ Read this first. Last updated: 2026-12-24.
 
 ## Next
 
-- Following the master directive in `development/`: next is wading and swimming at the beach (Stage 2) (see `development/NEXT_ITERATION.md`)
+- Following the master directive in `development/`: next is the Stage 2 pass check (movement, collisions, camera, controls) (see `development/NEXT_ITERATION.md`)
 - Owner to decide: keep Stonecrown Highlands and Mirrormere (not in the Story Bible) or turn one into the Shrieking Peaks
 - All 11 fun ideas are built. Melo still has to approve the 4 new creature designs and the Chapter 3 outline
 - Not yet run on the owner's Windows PC (it has no separate graphics card: Auto should settle on Minimum or Low)
@@ -46,6 +47,7 @@ Read this first. Last updated: 2026-12-24.
 
 | Date | Change |
 |---|---|
+| 2026-12-24 | 0.35: wading and swimming |
 | 2026-12-24 | 0.34: jump; Stage 1 passed |
 | 2026-12-23 | 0.33: controller support |
 | 2026-12-23 | 0.32: failure screens with Reload, saves on 3D loss, model fallbacks logged |

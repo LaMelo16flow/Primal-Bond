@@ -50,3 +50,11 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - Tests: `jump.py`: peak 1.05 m, lands back at 0, tuck 1.0 at the top, a running jump lands, no jump while riding. Regression `monkey.py` ERRORS 0, `failsafe.py`, `slots.py`, `pad.py` passed, texts 495/495.
 - Screenshot: `screenshots/0.34_jump.png`.
 - Limits: no real jump animation clip (Tripo has jump motions, but making them costs credits, so the owner must approve first). Jumping does not cross fences or water: the same walk checks apply.
+
+## Iteration 6 — Stage 2: wading and swimming (2026-12-24, v0.35.0)
+
+- Problem: the sea was a wall; the hero stopped at the waterline.
+- Built: the hero can wade into shallow water (slower, splash rings on the surface) and swim near the shore down to 2.2 m depth (slower still). Deeper sea stays closed. Swimming leans the body forward so the walk clip becomes a kick, with the head and shoulders above the surface; standing still treads water. No jumping or rolling in deep water. The partner Kin follows through the shallows.
+- Fixed on the way: a 0.15 m strip at the waterline was neither land nor water and blocked the hero.
+- Tests: `swim.py` at the Brinehollow beach on a path clear of the pier: depth went 0 to 1.54 m with swimming on; a path toward the deep sea stopped at exactly 2.2 m; no jump while swimming; walking back lowers the depth and ends the swim lean. Regression `monkey.py` ERRORS 0, `jump.py`, `bot4.py` cave run passed.
+- Limits: no swim animation clip (Tripo credits need the owner's approval); the camera can sit inside the pier when swimming under it.

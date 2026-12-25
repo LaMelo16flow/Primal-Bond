@@ -1,5 +1,9 @@
 # Release notes
 
+## 0.35.0 (2026-12-24)
+
+- Wade into the sea and swim near the shore. Your Kin follows through the shallows.
+
 ## 0.34.0 (2026-12-24)
 
 - The hero can jump: C on the keyboard, the Jump button on phones, L3 on a controller.

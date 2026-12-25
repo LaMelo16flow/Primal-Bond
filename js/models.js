@@ -565,6 +565,7 @@ function tripoHuman(id, scale = 1) {
     seatW += ((pose === 'sit' && acts.standing_relax && !oneShot ? 1 : 0) - seatW) * Math.min(1, dt * 8);
     if (seatW > 0.002) seatBody(seatW); else if (g.position.y !== gY0) g.position.y = gY0;
     if (root.userData.tuck > 0.01 && seatW < 0.01) tuckBody(root.userData.tuck);
+    const lean = root.userData.swimLean || 0; if (lean || g.rotation.x) g.rotation.x = lean > 0.005 ? lean : 0;   // swimming lean (set by the game)
     // a held body is never fully still: breathing, a slow look around, small weight shifts of the arms and legs
     if (((pose && acts[pose] && acts[pose].paused) || seatW > 0.9) && !oneShot) {
       const br = Math.sin(life * 1.7) * 0.025;

@@ -1,12 +1,13 @@
 # Next iteration
 
-**Iteration 6 — Stage 2: wading and swimming**
+**Iteration 7 — Stage 2 pass check and fixes**
 
-- Today the sea blocks the hero. Let the hero wade into shallow water (slower, splash rings, water sound already exists) and swim in deeper water near the shore (body lowered, slower, no fighting or items while swimming), without letting the hero leave the playable area.
-- No new animation file: swimming uses the walk clip slowed down with the body sunk to the shoulders, unless the owner approves Tripo credits for a swim clip.
-- Acceptance: the hero can enter and leave the water at the Brinehollow beach; the partner Kin follows or waits on shore; deep sea still blocked; `monkey.py` ERRORS 0; screenshots at phone and desktop size.
-
-Then: Stage 2 pass check (movement, collisions, camera clipping, animation sync, desktop and phone controls).
+Check each Stage 2 pass condition with a test, fix what fails, then record the result:
+- Responsive movement: time from key press to full speed and to stop (target under 0.3 s).
+- Stable collisions: walk the hero along every building, fence and pier on the coast and in Thornwood (bot), count times stuck or inside a model.
+- No major camera clipping: sample camera positions in towns and under the pier; the camera must not sit inside a wall or the pier.
+- Animations synchronised: foot sliding check at walk and run speed.
+- Desktop and phone controls: touch joystick, buttons and tap-to-walk on a phone-size page.
 
 Questions waiting for the owner (do not build before an answer):
 - Stonecrown Highlands and Mirrormere are not in the Story Bible. Keep them as side lands, or turn one into the Shrieking Peaks?
