@@ -1,0 +1,169 @@
+{
+ "v": 1,
+ "about": "Where creations made in My workplace can stand. The app shows these places.",
+ "kinds": [
+  "thing",
+  "friend",
+  "enemy"
+ ],
+ "places": [
+  {
+   "id": "village",
+   "en": "Village",
+   "fr": "Village",
+   "x": 4,
+   "z": -6,
+   "r": 8,
+   "base": "fawnroot",
+   "levels": [
+    3,
+    5
+   ],
+   "safe": true
+  },
+  {
+   "id": "beach",
+   "en": "Beach",
+   "fr": "Plage",
+   "x": 16,
+   "z": 31,
+   "r": 8,
+   "base": "thalossk",
+   "levels": [
+    3,
+    5
+   ]
+  },
+  {
+   "id": "lighthouse",
+   "en": "Lighthouse",
+   "fr": "Phare",
+   "x": -27,
+   "z": 18,
+   "r": 8,
+   "base": "vaelynx",
+   "levels": [
+    3,
+    5
+   ],
+   "safe": true
+  },
+  {
+   "id": "meadow",
+   "en": "West meadow",
+   "fr": "Prairie ouest",
+   "x": -38,
+   "z": -8,
+   "r": 9,
+   "base": "fawnroot",
+   "levels": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "gate",
+   "en": "North gate",
+   "fr": "Porte nord",
+   "x": 2,
+   "z": -34,
+   "r": 7,
+   "base": "vaelynx",
+   "levels": [
+    4,
+    6
+   ]
+  },
+  {
+   "id": "thorn-entrance",
+   "en": "Thornwood entrance",
+   "fr": "Entrée du Thornwood",
+   "x": 0,
+   "z": -362,
+   "r": 9,
+   "base": "fawnroot",
+   "levels": [
+    7,
+    9
+   ]
+  },
+  {
+   "id": "thorn-hill",
+   "en": "Thornwood, mossy hill",
+   "fr": "Thornwood, colline moussue",
+   "x": -26,
+   "z": -420,
+   "r": 10,
+   "base": "mossgrim",
+   "levels": [
+    8,
+    11
+   ]
+  },
+  {
+   "id": "thorn-deep",
+   "en": "Thornwood, deep woods",
+   "fr": "Thornwood, bois profonds",
+   "x": 26,
+   "z": -430,
+   "r": 10,
+   "base": "gloamkit",
+   "levels": [
+    8,
+    11
+   ]
+  },
+  {
+   "id": "ash-plain",
+   "en": "Ashveil Wastes, ash plain",
+   "fr": "Terres d’Ashveil, plaine de cendre",
+   "x": -8,
+   "z": -770,
+   "r": 10,
+   "base": "magmaw",
+   "levels": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "ash-springs",
+   "en": "Ashveil Wastes, hot springs",
+   "fr": "Terres d’Ashveil, sources chaudes",
+   "x": -20,
+   "z": -795,
+   "r": 7,
+   "base": "geyserpup",
+   "levels": [
+    12,
+    14
+   ]
+  },
+  {
+   "id": "highlands",
+   "en": "Stonecrown Highlands",
+   "fr": "Hautes terres de Stonecrown",
+   "x": -320,
+   "z": -380,
+   "r": 12,
+   "base": "quartzback",
+   "levels": [
+    15,
+    18
+   ]
+  },
+  {
+   "id": "mirrormere",
+   "en": "Mirrormere",
+   "fr": "Mirrormere",
+   "x": 290,
+   "z": -360,
+   "r": 10,
+   "base": "thalossk",
+   "levels": [
+    10,
+    13
+   ]
+  }
+ ]
+}

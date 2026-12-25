@@ -23,6 +23,7 @@ import { pollPad } from './gamepad.js';
 import { SLOTS, readSlot, writeSlot, deleteSlot, slotInfo, latestSlot, migrateOld } from './save.js';
 import { input, initInput, moveVector, endFrame } from './input.js';
 import * as UI from './ui.js';
+import { initCreations, updateCreations, creations } from './creations.js';
 
 const $ = id => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -113,6 +114,7 @@ applyQuality();
 await loadKinModels();
 await loadPeople();
 await loadTripoPeople();
+await initCreations(scene, world.colliders);
 
 // ---------- state ----------
 let phase = 'title';
@@ -262,7 +264,7 @@ function spawnCompanion() {
 function spawnWild(species, level, x, z, opts = {}) {
   const st = statsFor(species, level);
   const hollow = !!opts.hollow;
-  const obj = buildKin(species, { hollow, scale: opts.scale || 1, stage: opts.stage || 0, path: opts.path || null }); scene.add(obj);
+  const obj = buildKin(opts.look || species, { hollow, scale: opts.scale || 1, stage: opts.stage || 0, path: opts.path || null }); scene.add(obj);
   if (opts.chained) { // iron Chain collar and a grey, silent look
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.06, 6, 14), toon('#3a3d46')); ring.rotation.x = Math.PI / 2.2; ring.position.set(0, 0.75, 0.3); obj.add(ring);
     for (let i = 0; i < 4; i++) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.025, 4, 8), toon('#55596b')); l.position.set(0, 0.6 - i * 0.14, 0.42 + i * 0.05); l.rotation.y = i % 2 ? Math.PI / 2 : 0; obj.add(l); }
@@ -270,11 +272,11 @@ function spawnWild(species, level, x, z, opts = {}) {
   const w = {
     species, level, maxHp: Math.round(st.maxHp * (hollow ? 1.15 : 1)), atk: st.atk * (hollow ? 1.05 : 1), def: st.def, spd: st.spd, type: hollow ? 'shade' : SPECIES[species].type,
     obj, pos: V(x, 0, z), yaw: rand(0, 6), speed: 0, state: 'wander', hollow, story: !!opts.story, zone: opts.zone || null,
-    displayName: opts.displayName || null, boss: !!opts.boss, trainer: opts.trainer || null, chained: !!opts.chained, aggroRange: opts.aggroRange || 0,
+    displayName: opts.displayName || null, creation: opts.creation || null, boss: !!opts.boss, trainer: opts.trainer || null, chained: !!opts.chained, aggroRange: opts.aggroRange || 0,
     wanderTo: null, nextAtk: 1.5, wind: null, cds: {}, guardT: 0, action: null, fadeT: 0, telegraph: null,
   };
   w.hp = w.maxHp;
-  if (!opts.chained && !hollow && !opts.trainer) dexMark(species, false);
+  if (!opts.chained && !hollow && !opts.trainer && !opts.creation) dexMark(species, false);
   place(w, 1); wilds.push(w);
   return w;
 }
@@ -330,7 +332,7 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (comp && !w.boss) { const dx = w.pos.x - comp.pos.x, dz = w.pos.z - comp.pos.z, d = Math.hypot(dx, dz) || 1; w.kb = { x: dx / d * 0.45, z: dz / d * 0.45, t: 0.25 }; }
   const wasFighting = w.state !== 'calm';
   w.hp -= dmg;
-  if (wasFighting && w.hp <= 0) w.hp = 1; // a fighting Kin always gets a chance to calm down first
+  if (wasFighting && w.hp <= 0 && !w.creation) w.hp = 1; // a fighting Kin always gets a chance to calm down first
   const [sx, sy] = screenPos(w.pos);
   UI.floatText(sx, sy, dmg, mult > 1, mult > 1 ? null : '#fff');
   if (mult > 1) UI.floatText(sx, sy - 24, t('superEff'), true); else if (mult < 1) UI.floatText(sx, sy - 24, t('weakEff'), false, '#aaa');
@@ -342,14 +344,14 @@ function hitWild(w, power, moveType, atkOverride = null) {
   if (w.state === 'wander') engage(w);
   if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t(w.species === 'kharnox' ? 'bossPhase2k' : 'bossPhase2'), 2600); shake = 0.6; SFX.play('roar'); ringFx(w.pos, 9, w.species === 'kharnox' ? '#ff7a2a' : '#7be06a', 0.9); }
   if (!w.boss && !w.enraged && w.state === 'aggro' && w.hp <= w.maxHp * 0.45 && w.hp > w.maxHp * 0.25) { w.enraged = true; w.spd *= 1.25; }
-  if (w.state === 'aggro' && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
+  if (w.state === 'aggro' && !w.creation && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); }
   if (w.hp <= 0) {
     if (w.story) { w.hp = 1; w.state = 'calm'; return; }
     feat('knockout'); if (comp) setTimeout(() => { if (comp && !engaged) { comp.mood = { k: 'cheer', t: 1.3 }; SFX.play('quest'); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ffe08a'); } }, 1600);
     w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - from.x, 0, w.pos.z - from.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
     slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam');
     burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), TYPES[SPECIES[w.species].type]?.color || '#ffffff', 22, 0.14);
-    UI.toast(t('fled', { kin: SPECIES[w.species].name }));
+    UI.toast(t('fled', { kin: w.displayName || SPECIES[w.species].name }));
     if (w.elite) addShards(1);
     gainXP(Math.round((8 + w.level * 3) * 0.6));
     if (engaged === w) engaged = null;
@@ -676,7 +678,7 @@ function engage(w) {
   if (engaged && engaged !== w) return;
   engaged = w; w.state = 'aggro'; w.nextAtk = 1.2; SFX.play('warn');
   if (!state.flags.fightHint) { state.flags.fightHint = true; UI.showMoveHint(); }
-  UI.toast(t(w.hollow ? 'hollowAppears' : 'wildAppears', { kin: SPECIES[w.species].name }));
+  UI.toast(t(w.hollow ? 'hollowAppears' : 'wildAppears', { kin: w.creation ? w.displayName : SPECIES[w.species].name }));
 }
 
 function nearestTarget() {
@@ -2822,7 +2824,7 @@ function frame() {
     if (engaged && flat(engaged.pos, player.pos) > 28 && !engaged.boss) { const w = engaged; engaged = null; if (w.state === 'aggro') { w.state = 'wander'; w.hp = w.maxHp; w.wind = null; clearTelegraph(w); } }
     if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }
     wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) { if (w.blob) w.blob.visible = false; return; } wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); attackMotion(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(bodyS(w) * (1 + Math.max(0, w.flashT) * 0.9)); } } });
-    updateProjectiles(dt); updateSpawns(dt); updateShards(dt);
+    updateProjectiles(dt); updateSpawns(dt); updateCreations(dt, { player: player.pos, wilds, spawnWild, removeWild, ready: !!(state.flags.license && comp), far: visD() + 5 }); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
     const it = findInteract(); if (!it && race) UI.prompt(t('raceTime', { s: Math.ceil(race.t), i: race.i, n: race.rings.length }), 'dodge'); else UI.prompt(it ? it.label : '', it && promptIcon(it));
@@ -2878,3 +2880,15 @@ frame();
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
 window.__pb = { cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+// "Try it" in My workplace opens the game with window.__try = { name }: it starts at once beside that creation. Nothing is saved.
+if (window.__try) {
+  const c = creations.find(q => q && q.home && q.e.name === window.__try.name) || null;
+  state = freshState(); state.party = [{ species: 'kharnling', level: Math.max(8, c?.p.levels?.[1] || 8), xp: 0, hp: 9999, trust: 25, stage: 0, path: null }]; state.party[0].hp = maxHp(state.party[0]);
+  Object.assign(state.flags, { metMaren: true, hollowDone: true, license: true, twOpen: true, avOpen: true }); state.time = 11;
+  if (c) { const far = c.e.kind === 'enemy' ? 12.6 : 5 + c.m.size.y * 1.6; let q = null, best = 1e9;   // the clearest line of sight around it
+    for (let a = 0; a < 6.3; a += 0.4) { const x = c.home.x + Math.sin(a) * far, z = c.home.z + Math.cos(a) * far; if (!walkable(x, z)) continue; let hit = 0;
+      for (const o of world.colliders) { const k = Math.min(1.5, Math.max(0, ((o.x - c.home.x) * (x - c.home.x) + (o.z - c.home.z) * (z - c.home.z)) / (far * far))); if (Math.hypot(o.x - c.home.x - (x - c.home.x) * k, o.z - c.home.z - (z - c.home.z) * k) < (o.r || 0.5) + 0.8 && Math.hypot(o.x - c.home.x, o.z - c.home.z) > 0.1) hit++; }
+      if (hit < best) { best = hit; q = { x, z }; } }
+    state.pos = q || { ...c.home }; }
+  startPlay(); if (c) { player.yaw = Math.atan2(c.home.x - player.pos.x, c.home.z - player.pos.z); camYaw = player.yaw + Math.PI; }
+}

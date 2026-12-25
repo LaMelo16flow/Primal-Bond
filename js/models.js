@@ -159,12 +159,20 @@ export async function loadKinModels() {
     else if (a) KIN_AI[id] = prepAI(a, b);
   }));
 }
-function prepAI(a, ref, rigged = false) {
+// Creations of the owner (models/workplace/, made in My workplace): they face +Z already and have their height in metres.
+export async function loadCreation(id, url, height) {
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+  const g = await new Promise(res => loader.load(url, res, undefined, () => res(missed(url)))); if (!g) return null;
+  const scene = prepAI(g.scene, null, true, 0, height), size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
+  if (g.animations.length) KIN_RIG[id] = { scene, clips: g.animations };
+  return { scene, size, moves: g.animations.length > 0 };
+}
+function prepAI(a, ref, rigged = false, turn = -Math.PI / 2, tall = 0) {
   // size the sculpt like the Blender model (same longest side), feet on the ground, centred, facing +Z
   const rs = ref ? new THREE.Box3().setFromObject(ref).getSize(new THREE.Vector3()) : new THREE.Vector3(1, 1, 1), hb = Math.max(rs.x, rs.y, rs.z);
-  a.rotation.y = -Math.PI / 2; a.updateMatrixWorld(true);   // Tripo sculpts face +X; the game faces +Z
+  a.rotation.y = turn; a.updateMatrixWorld(true);   // Tripo sculpts face +X; the game faces +Z
   const box = new THREE.Box3().setFromObject(a), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-  const k = hb / Math.max(sz.x, sz.y, sz.z);
+  const k = tall ? tall / sz.y : hb / Math.max(sz.x, sz.y, sz.z);
   a.scale.setScalar(k); a.position.set(-c.x * k, -box.min.y * k, -c.z * k);
   const ms = []; a.traverse(o => { if (o.isMesh) ms.push(o); });
   ms.forEach(o => {

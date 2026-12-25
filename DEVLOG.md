@@ -462,3 +462,13 @@ First playable build.
 - Story: act title cards; the Thornwood and Ashveil opening scenes now also play when you walk in; the Story Bible's Act 1 hook (masked Choir member, "Go home, little one") is in the game; Voss's past matches the Bible; the end of Chapter 2 points to the Shrieking Peaks; Elara's journal uses the player's own name; "Pacte" everywhere in French
 - Fixed: characters who should be hidden were drawn in a T-pose
 - Test `tests/browser/looks.py`
+
+## v0.37 — 2026-12-25: creations from My workplace
+
+- `js/creations.js` reads `models/workplace/list.json` at the start. A **thing** stands still and is solid, a **friend** walks about and looks at you, an **enemy** is a wild creature with the moves and strength of its place. It is beaten at 0 health, returns after 45 s, and cannot be bonded with or enter the Kin Dex
+- `models/workplace/places.json` lists 12 places. Places marked `safe` take no enemies
+- Models face +Z, clips are named idle, walk, run, slash, hurt. A missing file is skipped
+- `window.__try = { name }` starts a game beside that creation, for the Try it button in My workplace
+- Test `tests/browser/creations.py` (needs three test models in the list, see its first line)
+
+**Checked**: enemy fights, falls and leaves; friend walks; thing is solid; empty list changes nothing
