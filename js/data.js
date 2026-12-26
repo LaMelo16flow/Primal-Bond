@@ -262,7 +262,9 @@ export function statsFor(speciesId, level, stage = 0, path = null) {
   const calm = path === 'calm' ? 1.15 : 1, fury = path === 'fury' ? 1.15 : 1;
   return { maxHp: Math.round(s.hp * g * calm), atk: s.atk * g * fury, def: s.def * g * calm, spd: s.spd + (path === 'fury' ? stage : stage * 0.4) };
 }
-export const kinStats = k => statsFor(k.species, k.level, kinStage(k), k.path || null);
+// every battle won makes a Kin 1% stronger for good (up to 30%), on top of its levels
+export const WIN_MAX = 30, winMult = k => 1 + Math.min(WIN_MAX, k.wins || 0) * 0.01;
+export const kinStats = k => { const s = statsFor(k.species, k.level, kinStage(k), k.path || null), m = winMult(k); return { maxHp: Math.round(s.maxHp * m), atk: s.atk * m, def: s.def * m, spd: s.spd }; };
 export function xpToNext(level) { return 20 + level * 15; }
 export function makeKin(speciesId, level = 5) {
   const st = statsFor(speciesId, level);

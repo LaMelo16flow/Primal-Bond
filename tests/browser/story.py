@@ -10,7 +10,7 @@ async def drain(n=200, pick=0):
         elif d['hid'] and d['ph'] == 'play':
             await page.wait_for_timeout(500)
             if await page.evaluate("document.getElementById('dialogue').classList.contains('hidden') && __pb.phase==='play'"): return True
-        elif d['ch']: await page.evaluate(f"document.querySelectorAll('#dialogue .choices button')[{pick}].click()")
+        elif d['ch']: await page.evaluate(f"document.querySelectorAll('#dialogue .choices button')[{pick}]?.click()")
         else: await page.evaluate("document.getElementById('dialogue').click()")
         await page.wait_for_timeout(170)
     log('  STUCK', await page.evaluate("({ph:__pb.phase, tx:document.querySelector('#dialogue .text').textContent, st:document.getElementById('starter').className})")); return False

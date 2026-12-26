@@ -314,3 +314,9 @@ body.automoves #moves { transform: translateX(-50%) scale(.74); transform-origin
 .bagdet { display: flex; gap: 12px; align-items: center; margin-top: 10px; padding: 10px 12px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.95); color: #2a1a24; text-align: left; font-size: calc(14px * var(--ts, 1)); position: sticky; top: 0; z-index: 2; } .bagdet p { margin: 3px 0 6px; }
 .bagbtn { margin: 2px 6px 2px 0; padding: 6px 12px; border-radius: 8px; border: 1px solid #a8641a; background: #a8641a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; } .bagbtn.alt { background: #fff8e4; color: #6a3a08; } .bagbtn.sel { background: #ffd36e; color: #2a1a24; } .bagbtn[disabled] { opacity: .4; cursor: default; }
 .recipe { display: flex; align-items: center; gap: 12px; margin-top: 7px; padding: 7px 10px; border: 2px solid #c8a870; border-radius: 12px; background: rgba(255,250,238,.85); color: #2a1a24; text-align: left; font-size: calc(14px * var(--ts, 1)); } .recipe > div { flex: 1; } .recipe small { opacity: .8; } .needs { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 3px; } .needs span { display: flex; align-items: center; gap: 3px; font-weight: 600; } .needs .no { color: #b8301c; }
+
+/* the way to the goal: an arrow and the distance, on the goal itself or at the edge of the screen */
+#mark { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; color: #ffd24a; font-size: calc(14px * var(--ts, 1)); text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; will-change: transform; text-align: center; }
+#mark svg { filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
+.pmem .xp { height: 4px; margin-top: 3px; border-radius: 3px; background: rgba(0,0,0,.45); overflow: hidden; }
+.pmem .xp i { display: block; height: 100%; background: #8fd8ff; }

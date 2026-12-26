@@ -247,6 +247,22 @@ function skinOutline() {
   _skinOut.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n transformed += normalize(objectNormal) * 0.012;'); };
   return _skinOut;
 }
+const NOPOSE = { a: 0, s: 0, side: 1, kind: '' }, FACTS = {};
+// measured once for each species from its own clips: how fast the feet carry it (so they do not slide),
+// and the moment in the long attack clip when the hand moves fastest (so the blow is shown, not the slow start)
+function rigFacts(species, R) {
+  if (FACTS[species]) return FACTS[species];
+  const g = SkeletonUtils.clone(R.scene), mx = new THREE.AnimationMixer(g), v = new THREE.Vector3(), F = (FACTS[species] = { stride: 0, runStride: 0, hit: 0, sink: 0, sinkRun: 0, half: 0.3 }), bones = []; g.traverse(o => { if (o.isBone || /Limb_|Foot|Toe|Hand/.test(o.name || '')) bones.push(o); });
+  g.updateMatrixWorld(true); let y0 = 1e9, zs0 = []; for (const b of bones) { b.getWorldPosition(v); y0 = Math.min(y0, v.y); zs0.push(v.z); } if (zs0.length) F.half = Math.min(1.2, (Math.max(...zs0) - Math.min(...zs0)) / 2);
+  const track = (clip, list, n) => { mx.stopAllAction(); const a = mx.clipAction(clip); a.reset().play(); const out = list.map(() => []); for (let i = 0; i <= n; i++) { mx.setTime(clip.duration * i / n * 0.9999); g.updateMatrixWorld(true); list.forEach((b, k) => out[k].push(b.getWorldPosition(v).toArray())); } return out; };
+  const clip = re => R.clips.find(c => re.test(c.name));
+  let lowest = 0;
+  const stride = c => { const n = 40, T = track(c, bones, n); lowest = Math.min(...T.flat().map(p => p[1])) - y0; const dt = c.duration / n, lo = Math.min(...T.flat().map(p => p[1])), sp = []; const top = Math.max(...T.flat().map(p => p[1])); T.forEach(P => { const m = Math.min(...P.map(p => p[1])); if (m > lo + (top - lo) * 0.12) return; const zs = P.map(p => p[2]); if (Math.max(...zs) - Math.min(...zs) < (top - lo) * 0.06) return; for (let i = 0; i < n; i++) if (P[i][1] < m + (top - lo) * 0.03 && P[i + 1][2] < P[i][2]) sp.push((P[i][2] - P[i + 1][2]) / dt); }); sp.sort((a, b) => a - b); return sp.length > 4 ? sp[Math.floor(sp.length * 0.6)] : 0; };
+  try { const w = clip(/walk|march/), r = clip(/run/), s = clip(/slash/); if (w) { F.stride = stride(w); F.sink = Math.max(0, -lowest); } if (r) { F.runStride = stride(r); F.sinkRun = Math.max(0, -lowest); }
+    if (s) { const hands = bones.filter(b => /Hand$|Forearm$/.test(b.name)), n = 160, T = track(s, hands, n); let best = 0; for (let i = 6; i < n - 8; i++) for (const P of T) { const d = Math.hypot(P[i + 1][0] - P[i - 1][0], P[i + 1][1] - P[i - 1][1], P[i + 1][2] - P[i - 1][2]); if (d > best) { best = d; F.hit = i / n * s.duration; } } }
+  } catch (e) { console.info('rig facts', species, e.message); }
+  mx.stopAllAction(); return F;
+}
 function fromRig(species) {
   const R = KIN_RIG[species]; if (!R) return null;
   const wrap = new THREE.Group(), g = SkeletonUtils.clone(R.scene); wrap.add(g);
@@ -265,21 +281,37 @@ function fromRig(species) {
   const _p = new THREE.Quaternion(), _t = new THREE.Quaternion(), _y = new THREE.Vector3(0, 1, 0), _x = new THREE.Vector3(), _l = new THREE.Vector3();
   const turn = (b, ax, a) => { b.parent.getWorldQuaternion(_p); _t.setFromAxisAngle(ax, a); b.quaternion.premultiply(_p.clone().invert().multiply(_t).multiply(_p)); b.updateMatrixWorld(true); };
   let ph = Math.random() * 9, walkW = 1, ly = 0, lp = 0;
+  // front legs or arms, for blows; the ones the clips do not move are put back to rest like the head
+  const limbs = [], gInv = new THREE.Matrix4(); g.updateMatrixWorld(true); gInv.copy(g.matrixWorld).invert(); const at = o => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).applyMatrix4(gInv);
+  g.traverse(o => { if (/^(tripo\d_(Left|Right)_Limb_0|[LR]_Upperarm)$/.test(o.name || '')) { let kids = 0, hd = false; o.traverse(c => { if (c.isBone) kids++; if (/Head|Spine/.test(c.name || '')) hd = true; }); if (/^tripo/.test(o.name) && (hd || kids > 7)) return;   // a 'limb' that carries the head is half the body, not a leg
+    let e = o; while (e.children.find(c => c.isBone || /Limb_\d$/.test(c.name || ''))) e = e.children.find(c => c.isBone || /Limb_\d$/.test(c.name || '')); const a = at(o), b = at(e); limbs.push({ o, x: a.x, z: b.z, y: b.y, rest: o.quaternion.clone(), clip: moved.has(o.name) }); } });
+  const arms = limbs.filter(l => /Upperarm/.test(l.o.name)), front = arms.length ? arms : limbs.sort((a, b) => b.z - a.z).slice(0, 2);
+  const M = rigFacts(species, R);
+  let habit = null, habitT = 3 + Math.random() * 6, tw = 0;
   const live = (dt, speed, root) => {
     ph += dt; const still = speed < 0.4;
     if (!acts.idle && acts.walk) { walkW += ((still && cur === acts.walk ? 0.001 : 1) - walkW) * Math.min(1, dt * 6); if (cur === acts.walk) acts.walk.setEffectiveWeight(walkW); }
     for (const b of heads) if (!b.clip) b.o.quaternion.copy(b.rest); for (const b of tails) if (!b.clip) b.o.quaternion.copy(b.rest);
-    if (!heads.length && !tails.length) return;
-    let wy = still ? Math.sin(ph * 0.45) * 0.3 * Math.max(0, Math.sin(ph * 0.17)) : 0, wp = Math.sin(ph * 1.6) * 0.02;
+    for (const l of front) if (!l.clip) l.o.quaternion.copy(l.rest);
+    const K = root.userData.atkPose || NOPOSE, A1 = K.a, S1 = K.s;
+    // small habits while standing: sniff the ground, look round, shake
+    if (still && !A1 && !S1) { if (!habit && (habitT -= dt) <= 0) { habit = { k: ['sniff', 'look', 'shake', 'sniff', 'look'][Math.random() * 5 | 0], t: 0, d: 0, s: Math.random() < 0.5 ? -1 : 1 }; habit.d = habit.k === 'shake' ? 0.7 : 1.6 + Math.random() * 1.4; } } else habit = null;
+    let hp = 0, hy = 0; root.userData.shake = 0;
+    if (habit) { habit.t += dt; const e = Math.sin(Math.min(1, habit.t / habit.d) * Math.PI); if (habit.k === 'sniff') { hp = 0.55 * Math.min(1, e * 1.6) + Math.sin(habit.t * 11) * 0.04 * e; hy = Math.sin(habit.t * 1.7) * 0.25; } else if (habit.k === 'look') hy = habit.s * 0.75 * Math.min(1, e * 1.7); else root.userData.shake = Math.sin(habit.t * 34) * 0.09 * e; if (habit.t >= habit.d) { habit = null; habitT = 4 + Math.random() * 8; } }
     root.updateMatrixWorld(true);
+    if (front.length && (A1 || S1) && K.kind !== 'proj' && K.kind !== 'dash') { root.getWorldQuaternion(_t); _x.set(1, 0, 0).applyQuaternion(_t); const both = K.kind === 'area', c = Math.min(front.length - 1, K.side > 0 ? 1 : 0); front.forEach((l, i) => { if (!both && i !== c) return; if (arms.length && acts.slash) return; turn(l.o, _x, -1.05 * A1 + 0.5 * S1); }); }
+    if (!heads.length && !tails.length) return;
+    let wy = still ? Math.sin(ph * 0.45) * 0.3 * Math.max(0, Math.sin(ph * 0.17)) : 0, wp = Math.sin(ph * 1.6) * 0.02 + hp; wy += hy;
     const T = root.userData.lookTo; if (T) { _l.copy(T); root.worldToLocal(_l); const y = Math.atan2(_l.x, _l.z), d = Math.hypot(_l.x, _l.z); if (Math.abs(y) < 1.9) { wy = Math.max(-0.85, Math.min(0.85, y)); wp += Math.max(-0.35, Math.min(0.35, Math.atan2(0.9 - _l.y, d) * 0.6)); } }
-    ly += (wy - ly) * Math.min(1, dt * 4); lp += (wp - lp) * Math.min(1, dt * 4);
+    const fast = A1 || S1 ? 26 : 4; if (A1 || S1) { wp = K.kind === 'proj' ? -0.6 * A1 + 0.45 * S1 : K.kind === 'dash' ? 0.35 * A1 + 0.1 * S1 : -0.42 * A1 + 0.62 * S1; wy = wy * 0.4 + (K.kind === 'melee' ? K.side * (0.4 * A1 - 0.35 * S1) : 0); } wp -= (root.userData.flinch || 0) * 1.5;
+    ly += (wy - ly) * Math.min(1, dt * fast); lp += (wp - lp) * Math.min(1, dt * fast);
     root.getWorldQuaternion(_t); _x.set(1, 0, 0).applyQuaternion(_t);
     const n = heads.length; for (const b of heads) { turn(b.o, _y, ly / n); turn(b.o, _x, lp / n); }
     const N = tails.length, amp = (N > 6 ? 0.1 : 0.2) * (still ? 0.8 : 1.25), sp = still ? 1.5 : 3.4;
-    tails.forEach((b, i) => turn(b.o, _y, Math.sin(ph * sp - i * 0.55) * amp));
+    tw += ((A1 - S1 * 1.4) * K.side - tw) * Math.min(1, dt * 16);
+    tails.forEach((b, i) => turn(b.o, _y, Math.sin(ph * sp - i * 0.55) * amp + tw * (N > 6 ? 0.05 : 0.35)));
   };
-  wrap.userData.parts = { rig: true, mixer, acts, play, live, get cur() { return cur; } };
+  wrap.userData.parts = { rig: true, mixer, acts, play, live, M, get cur() { return cur; } };
   return wrap;
 }
 function fromAI(species) {
@@ -1051,8 +1083,9 @@ function hollowify(group) {
   return aura;
 }
 
+const smooth01 = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 function buildKin0(species, { hollow = false, scale = 1, stage = 0, path = null, echo = false } = {}) {
-  const root = new THREE.Group();
+  const root = new THREE.Group(); root.rotation.order = 'YXZ';   // leaning follows the way the Kin faces
   const g = fromGlb(species) || (BUILDERS[species] || BUILDERS.fawnroot)();
   addAwakening(g, species, stage, path);
   root.add(g);
@@ -1061,34 +1094,34 @@ function buildKin0(species, { hollow = false, scale = 1, stage = 0, path = null,
   g.scale.setScalar(scale);
   const P = g.userData.parts;
   let ph = Math.random() * 6;
-  let kt = Math.random() * 10, mvS = 0, atkS = 0, rs = 0;
+  let kt = Math.random() * 10, mvS = 0, atkS = 0, rs = 0, fl = 0, fv = 0, sinkY = 0;
   root.userData.anim = (dt, speed, attacking = 0) => {
     if (P && P.rig) {
       // smoothed speed picks the clip, so the Kin doesn't flicker between walk and run every frame
       rs += (speed - rs) * Math.min(1, dt * 8); const speedS = rs;
-      const A = P.acts, busy = P.cur && (P.cur === A.slash || P.cur === A.hurt) && P.cur.isRunning();
-      if ((root.userData.recoil || 0) > 0.3 && A.hurt && P.cur !== A.hurt) P.play('hurt', 0.08);
-      else if (attacking && A.slash && P.cur !== A.slash) P.play('slash', 0.08);
-      else if (!busy) {
-        if (speedS > 5.5 && A.run) P.play('run');
-        else if (speedS > 0.4 || !A.idle) P.play('walk');
-        else P.play('idle');
-      }
-      if (A.walk) A.walk.timeScale = !A.idle && speedS <= 0.4 ? 0.4 : Math.min(1.6, Math.max(0.6, speedS / 4));
-      if (A.run) A.run.timeScale = Math.min(1.4, Math.max(0.8, speedS / 8));
-      if (A.slash) A.slash.timeScale = 1.35;   // snappier hits   // no idle clip: walk barely moving reads as breathing
-      P.mixer.update(dt); P.live(dt, speedS, root);
+      const A = P.acts, K = root.userData.atk, turn = Math.min(1.2, Math.abs(root.userData.turn || 0)), go = Math.max(speedS, turn > 0.25 ? turn * 1.1 : 0), ws = root.scale.x * scale || 1;   // it steps round when it turns on the spot
+      if (K && A.slash && K.kind !== 'heal' && K.kind !== 'guard') { P.play('slash', 0.1); A.slash.paused = false; A.slash.timeScale = 0; A.slash.time = Math.max(0, Math.min(A.slash.getClip().duration - 0.01, P.M.hit + (K.p < 0 ? K.p * 0.75 : K.p * 0.55))); }
+      else if (go > 5.5 && A.run) P.play('run');
+      else if (go > 0.35 || !A.idle) P.play('walk');
+      else P.play('idle', 0.35);
+      const st = P.M.stride * ws, rs2 = P.M.runStride * ws;
+      if (A.walk) A.walk.timeScale = !A.idle && go <= 0.35 ? 0.4 : Math.min(2.6, Math.max(0.45, st > 0.15 ? go / st : go / 2.4));
+      if (species === 'solvyrm' && A.walk) A.walk.setEffectiveWeight(0.22);   // a serpent glides on its belly: its walk clip lifted half the body, so only a trace of it is kept and the tail does the rest
+      sinkY += ((P.cur === A.run && A.run ? P.M.sinkRun : species !== 'solvyrm' && P.cur === A.walk && (A.idle || go > 0.35) ? P.M.sink : 0) - sinkY) * Math.min(1, dt * 8);
+      if (A.run) A.run.timeScale = Math.min(1.9, Math.max(0.6, rs2 > 0.4 ? go / rs2 : go / 8));
+      P.mixer.update(dt);
     }
     if (P && P.motion) { kt += dt; mvS += (Math.min(1, speed / 5) - mvS) * Math.min(1, dt * 6); atkS = Math.max(attacking ? 1 : 0, atkS - dt * 4); const pr = (root.userData.recoil || 0);
-      P.motion.forEach(u => { u.uT.value = kt; u.uPhase.value += dt * (2 + speed * 1.6); u.uMove.value = Math.max(mvS, 0.08); u.uAtk.value = Math.max(atkS, pr * 2); }); }
-    ph += dt * (speed > 0.3 ? 10 : 2.5);
+      P.motion.forEach(u => { u.uT.value = kt; u.uPhase.value += dt * (2 + speed * 1.6); u.uMove.value = Math.max(mvS, 0.08); { const q = root.userData.atkPose; u.uAtk.value = Math.max(q ? q.a * 0.35 + q.s : atkS, pr * 2); } }); }
+    let gait = 0; ph += dt * (speed > 0.3 ? 10 : 2.5);
     const mv = speed > 0.3;
-    g.scale.setScalar(scale * (1 + Math.sin(ph * 0.8) * 0.012));
+    g.scale.setScalar(scale); { const br = Math.sin(kt * 1.9) * (mv ? 0.004 : 0.012); g.scale.y *= 1 + br; g.scale.x *= 1 - br * 0.4; } if (!(P && P.motion)) kt += dt;   // breathing
     if (P.flyer) {
       g.position.y = 0.05 + Math.sin(ph * 0.5) * 0.08;
       if (P.wings) P.wings.forEach(w => (w.rotation.y = Math.sin(ph * (mv ? 1.2 : 0.7)) * 0.6 * -w.userData.side));
     } else {
-      g.position.y = mv ? Math.abs(Math.sin(ph)) * 0.06 : Math.sin(ph) * 0.012;
+      if (P.rig) { const w = P.acts.walk, bound = P.acts.run ? 0 : Math.min(1, Math.max(0, (rs - 3) / 3)), c = w ? w.time / w.getClip().duration * Math.PI * 2 : 0; g.position.y = bound * Math.abs(Math.sin(c)) * 0.09; gait = bound * Math.cos(c) * 0.075; }   // fast four-legged Kin bound: front and back rise in turn
+      else g.position.y = mv ? Math.abs(Math.sin(ph)) * 0.06 : Math.sin(ph) * 0.012;
       if (P.legs) P.legs.forEach((l, i) => (l.rotation.x = mv ? Math.sin(ph + (i % 2) * Math.PI) * 0.6 : 0));
       if (P.tail) P.tail.rotation.y = Math.sin(ph * (mv ? 1 : 0.7)) * 0.35;
     }
@@ -1097,10 +1130,25 @@ function buildKin0(species, { hollow = false, scale = 1, stage = 0, path = null,
     if (P.calmOrbit) P.calmOrbit.rotation.y -= dt * 0.8;
     if (P.head) P.head.rotation.x = attacking > 0 ? -0.4 * attacking : Math.sin(ph * 0.5) * 0.05;
     // lunge forward when attacking, recoil when hit
-    const rc = root.userData.recoil || 0; if (rc > 0) root.userData.recoil = Math.max(0, rc - dt);
-    g.position.z = attacking * 0.18 - rc * 0.8;
-    g.rotation.x = -rc * 1.4;
-    g.scale.z = scale * (1 + attacking * 0.12);
+    // the blow: gather back and low, burst forward, then settle. a = gathering, s = striking (from userData.atk.p: -1 start, 0 hit, 1 over)
+    const K = root.userData.atk, U = root.userData; let A1 = 0, S1 = 0;
+    if (K) { const p = K.p; A1 = p < -0.25 ? smooth01((p + 1) / 0.6) : p < 0 ? -p / 0.25 : 0; S1 = p < -0.25 ? 0 : p < 0 ? 1 + p / 0.25 : p < 0.18 ? 1 : 1 - smooth01((p - 0.18) / 0.82); }
+    U.atkPose = K ? { a: A1, s: S1, side: K.side || 1, kind: K.kind } : null;
+    const kd = K ? K.kind : '', sd = K ? K.side || 1 : 1, over = K && K.p > 0.2 ? Math.sin(Math.min(1, (K.p - 0.2) / 0.8) * Math.PI * 2) * 0.05 * (1 - K.p) : 0;
+    let px = 0, py = 0, pz = 0, rx = gait, ry = 0, rz = U.shake || 0;
+    if (kd === 'melee') { pz = -0.2 * A1 + 0.3 * S1; py = -0.05 * A1 + 0.08 * Math.sin(S1 * Math.PI); rx += -0.16 * A1 + 0.24 * S1; ry = sd * (0.3 * A1 - 0.34 * S1); rz += sd * 0.07 * (A1 - S1); }
+    else if (kd === 'dash') { pz = -0.24 * A1 + 0.12 * S1; py = -0.05 * A1; rx += 0.12 * A1 + 0.1 * S1; }
+    else if (kd === 'proj') { pz = -0.14 * A1 + 0.1 * S1 - 0.16 * Math.max(0, K.p > 0 ? 1 - Math.abs(K.p - 0.25) * 4 : 0); rx += -0.26 * A1 + 0.14 * S1; py = 0.03 * A1; }
+    else if (kd === 'area') { py = -0.05 * A1; rx += -0.1 * A1 + 0.12 * S1; }
+    else if (kd === 'heal') { py = 0.06 * A1; rx += -0.18 * A1; }
+    else if (kd === 'guard') { py = -0.05 * (A1 + S1); rx += 0.1 * (A1 + S1); }
+    // hit: a kick into a spring, so the body rocks back and settles instead of jumping
+    const rc = U.recoil || 0; if (rc > (U.rcWas || 0) + 0.01) fv += 3.2; U.rcWas = rc; if (rc > 0) U.recoil = Math.max(0, rc - dt);
+    { const h = Math.min(dt, 0.05); fv += (-fl * 190 - fv * 15) * h; fl += fv * h; } U.flinch = fl;
+    if (P && P.rig) P.live(dt, rs, root);
+    const tip = Math.abs(rx - fl * 1.6 + over); if (P && P.rig) py += sinkY * scale + Math.sin(tip) * P.M.half * scale * 0.7;   // tilting the body never pushes feet into the ground
+    g.position.x = px; g.position.y += py + over * 0.3; g.position.z = pz - fl * 0.9; g.rotation.set(rx - fl * 1.6 + over, ry, rz);
+    const sq = kd === 'area' ? 0.12 * A1 - 0.1 * S1 : 0.05 * A1; g.scale.x *= 1 + sq * 0.6; g.scale.y *= 1 - sq; g.scale.z *= kd === 'dash' ? 1 - 0.1 * A1 + 0.14 * S1 : 1 + 0.05 * S1;
     if (aura) aura.children.forEach(p => {
       p.userData.a += dt * 1.5; p.userData.h = (p.userData.h + dt * 0.4) % 1;
       p.position.set(Math.cos(p.userData.a) * 0.55, 0.2 + p.userData.h * 1.0, Math.sin(p.userData.a) * 0.55);
@@ -1150,7 +1198,13 @@ export function propShape(o) {
   return { cx: (_bx.min.x + _bx.max.x) / 2 - o.position.x, cz: (_bx.min.z + _bx.max.z) / 2 - o.position.z, sx: _bx.max.x - _bx.min.x, sz: _bx.max.z - _bx.min.z, top: _bx.max.y, rot: ry };
 }
 // long props (fences, walls, boats, houses) get a row of circles along their length, so their ends block you too
+// solids of a prop, each with the height of its top so a jump can clear it; a stone you could step over blocks nothing
 export function propColliders(name, o, r) {
+  const list = propCols(name, o, r); _bx.setFromObject(o); const top = _bx.max.y - o.position.y;
+  if (top < 0.34 && !/gate|door/.test(name)) return list.map(c => ({ ...c, r: 0, top: 0 }));
+  for (const c of list) c.top = top; return list;
+}
+function propCols(name, o, r) {
   const X = o.position.x, Z = o.position.z;
   if (/oak|pine|palm|giant|bush|deadtree|shroom|lamp/.test(name)) return [{ x: X, z: Z, r: r * sizeOf(name)[0] }];
   const s = propShape(o), c = Math.cos(s.rot), sn = Math.sin(s.rot), w = (lx, lz) => ({ x: X + lx * c + lz * sn, z: Z - lx * sn + lz * c });

@@ -95,3 +95,10 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 
 - Tests: `sound.py` in Chromium: 53 of 53 files load, right music and nature in each place, no clipping with seven loud sounds at once (peak 0.76), silent when muted. monkey.py 0 errors. Speed at Minimum 35 and 45 FPS
 - Limits: checked by measurement and spectrogram, not by ear; the owner still has to listen. story.py was not repeated
+
+## Iteration: 0.43.0 (2026-12-26), free movement and living Kin
+
+- Tests: story.py to the end of Chapter 2 with no page errors (before the last change, which only moved the goal arrow; that was checked in 8 places on the road), monkey 0 errors, items passed, caves 37 and 38 FPS and coast 48 FPS at Minimum, `roam43.py` (camp work through the menu, partner gathering, lava lift, save and reload), `kinstrips.py` pictures of the Kin
+- `walls.py`: 7 empty solids before; the 3 it still flags are mushrooms that are really there (photographed), plus one buried stone since removed
+- Found while testing: a missing import hid the message after a win; a won fight paid nothing unless you bonded or knocked the Kin out; the arrow pointed back to a gate you had passed
+- Limits: not tested on a real graphics card or Windows PC. The message at the edge of the sea was not seen in the test. Boss balance with the extra strength was only checked by the story bot

@@ -517,3 +517,13 @@ First playable build.
 - `js/audio.js`: `play(name)` uses the recorded file with a small pitch change each time; the old live sound is the fallback. `kin(species, distance)` is a Kin's voice: when a fight starts, now and then with its attacks, when it is beaten, fed or ridden, and wild Kin calling nearby. `place(track, nature)` sets the music and nature of a place. A limiter stops many loud sounds from crackling
 - `soundPlace` in `main.js` chooses by region, day or night, rain and caves
 - Test: `sound.py`
+
+## v0.43.0 — 2026-12-26: free movement and living Kin
+
+- Walls: rocks of the north gate left their solids behind on the main road, one stone was buried under a cave mouth. Both fixed. `slideMove` turns a blocked step along the edge of water, lava and slopes instead of stopping it. The hero swims in any depth. Solids know their height (`top`), so a jump clears low ones and they never block the camera
+- Kin bodies (`models.js`): each blow is gather, hit, settle (`userData.atk`, set by `startAtk` in `main.js`), different for bite, charge, shot and slam. `rigFacts` measures step speed, how far a walk clip sinks and the hit moment. Standing Kin sniff, look round and shake. Hits push them into a spring. Kin speed up, slow down and turn gradually. Shots leave when the head comes forward
+- Way to go: arrow with distance (`updateMark`), also while you still have to bond; T changes it to camps, chests or wind springs. The trail follows the road when the goal is far
+- Wind springs (20) throw you up, the wing opens; hold the jump key after a jump off a hill to glide. Hot air over lava lifts you
+- Levels: a won battle pays when the wild Kin is calmed or driven off (before, only a bond or a knockout paid). Partner 100%, Echo 60%, others 35%. Each win makes the partner 1% stronger, up to 30%
+- Camps: send up to three Kin to work from the camp fire menu; they gather by Lineage while you play. The partner gathers plants and ore near you
+- Tests: `walls.py`, `kinstrips.py`, `roam43.py`

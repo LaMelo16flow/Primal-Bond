@@ -2,7 +2,7 @@ import { icon, esc } from './icons.js';
 import { itemPic, QUICK_KEYS } from './items.js';
 // Primal Bond — dialogue, toasts, HUD, Resonance minigame
 import { t } from './i18n.js';
-import { SPECIES, MOVES, TYPES, statsFor, kinName as kn, kinMoves } from './data.js';
+import { SPECIES, MOVES, TYPES, kinStats, xpToNext, kinName as kn, kinMoves } from './data.js';
 import { getLang } from './i18n.js';
 
 const $ = id => document.getElementById(id);
@@ -98,13 +98,13 @@ export function kinName(k) { return kn(k); }
 export function renderParty(state) {
   const el = $('party');
   const card = (k, role) => {
-    const mx = statsFor(k.species, k.level, k.stage || 0, k.path || null).maxHp, pct = Math.max(0, k.hp / mx * 100);
+    const mx = kinStats(k).maxHp, xp = `<div class="xp"><i style="width:${Math.min(100, k.xp / xpToNext(k.level) * 100)}%"></i></div>`, pct = Math.max(0, k.hp / mx * 100);
     return `<div class="pmem ${role === 'partner' ? 'active' : ''} ${k.hp <= 0 ? 'fainted' : ''}">
       <div class="row"><b>${role === 'echo' ? '◇ ' : '★ '}${kinName(k)}</b><span>${t('lv')} ${k.level}</span></div>
-      ${role === 'echo' ? `<div class="bar"><div class="fill" id="echo-cd" style="width:100%;background:#9ff0ff"></div></div><small style="opacity:.7">${t('echoKey')}</small>` : `<div class="bar"><div class="fill hp ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>`}</div>`;
+      ${role === 'echo' ? `<div class="bar"><div class="fill" id="echo-cd" style="width:100%;background:#9ff0ff"></div></div><small style="opacity:.7">${t('echoKey')}</small>` : `<div class="bar"><div class="fill hp ${pct < 30 ? 'low' : ''}" style="width:${pct}%"></div></div>`}${xp}</div>`;
   };
   const p = state.party[state.active];
-  let ei = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active);
+  let ei = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active && !k.job);
   el.innerHTML = (p ? card(p, 'partner') : '') + (ei >= 0 ? card(state.party[ei], 'echo') : '') +
     `<div class="pmem" style="width:fit-content">◆ ${t('shards')}: ${state.shards || 0}</div>`;
 }

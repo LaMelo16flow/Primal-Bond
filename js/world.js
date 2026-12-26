@@ -561,7 +561,7 @@ export function buildWorld(scene, dense = 1) {
   [[-36, -12, 0], [-30, 2, 2], [-42, 0, 1], [26, 10, 0], [36, 16, 1], [-6, -34, 2], [6, -34, 2], [-20, 20, 1], [14, -16, 0], [40, -2, 1]].forEach(([x, z, v]) => put('pillar' + v, x, z, rnd() * 6, 1, 0.7));
   // boulders blocking the north path until two bonds are made
   const gateRocks = [];
-  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); if (o) { o.userData.static = false; o.userData.dynamic = true; } colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, col: colliders[colliders.length - 1] }); }
+  for (let i = -3; i <= 3; i++) { const x = i * 1.6, z = -45 + Math.abs(i) * 0.3; const from = colliders.length, o = put('rock' + (i & 1), x, z, rnd() * 6, 1.4); if (o) { o.userData.static = false; o.userData.dynamic = true; } colliders.push({ x, z, r: 1.2 }); gateRocks.push({ mesh: o, cols: colliders.slice(from) }); }
 
   // ---------- grass and flowers ----------
   const grassPick = () => {
@@ -649,7 +649,7 @@ export function buildWorld(scene, dense = 1) {
     get waters() { return WATERS; }, get sun() { return sun; }, get hemi() { return hemi; },
     setSkyCenter(p) { sky.position.copy(p); },   // around the camera, so no side of it is ever cut off
     setSkyRadius(r) { sky.scale.setScalar(r / 300); },
-    openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); const i = colliders.indexOf(g.col); if (i >= 0) colliders.splice(i, 1); }); gateRocks.length = 0; },
+    openGate() { gateRocks.forEach(g => { if (g.mesh) scene.remove(g.mesh); for (const c of g.cols) { const i = colliders.indexOf(c); if (i >= 0) colliders.splice(i, 1); } }); gateRocks.length = 0; },
     get raining() { return rain > 0.3; },
     setRain(v) { rain = rainGoal = v; weatherT = 200; },
     // hour: 0..24. Drives the sun, sky colours, light, stars, glowing windows, fireflies and rain.
@@ -727,8 +727,10 @@ function buildGrid(cols) {
   }
 }
 export function nearColliders(x, z, cols) { if (cols.length < 32) return cols; if (cols !== gridFor || cols.length !== gridLen) buildGrid(cols); return grid.get(cell(x, z)) || []; }
-export function resolveCollisions(p, radius, colliders) {
+// up: how high above the ground the body is (a jump or a glide clears low rocks and fences)
+export function resolveCollisions(p, radius, colliders, up = 0) {
   for (const c of nearColliders(p.x, p.z, colliders)) {
+    if (up > 0.05 && up >= (c.top ?? 7) - 0.15) continue;
     const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + radius;
     if (d < min && d > 0.0001) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
   }

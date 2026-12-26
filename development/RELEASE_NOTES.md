@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.43.0 (2026-12-26)
+
+- Kin move, stand and attack in a more natural way
+- No more invisible walls on the north road; you slide along edges and swim anywhere
+- An arrow shows the way and the distance (T changes what it shows)
+- Wind springs and a wing to glide
+- The whole team learns from every battle won
+- Kin can work at your camps, and your partner gathers for you
+
 ## 0.42.0 (2026-12-26)
 
 - New recorded sounds for fights, items, steps and menus, and a voice for every Kin

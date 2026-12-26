@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PADS, DECKS, buildWorld, height, walkable, WATER_Y, resolveCollisions, PLACES, ZONES, inThornwood, TW_PLACES, inAshveil, AV_PLACES, ROADS, roadAt, roadCenter, XROADS, xroadAt, xroadCenter, region2At, CAMPS, GRASS } from './world.js';
+import { inLava } from './ashveil.js';
+import { JOBS, CREW_MAX, CRATE_MAX, workOf, crewOf, crateCount, stepWork } from './camp.js';
 import * as SFX from './audio.js';
 import * as FX from './fx.js';
 import { ITEMS, CATS, RECIPES, QUICK_KEYS, QUICK_START, canMake, itemPic } from './items.js';
@@ -17,9 +19,9 @@ import { speak } from './voice.js';
 import { icon } from './icons.js';
 import { setPathWorld, findPath, steer, freeAt } from './path.js';
 let VIS_D = 70; const visD = () => VIS_D;   // people and Kin past this are not drawn or animated
-import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS } from './settings.js';
+import { initSettings, openSettings, closeSettings, settingsOpen, SETTINGS, keyName } from './settings.js';
 import { buildHuman, buildKin, purifyModel, toon, inked, setPainterly, setOutlines, loadTripoPeople, hasTripoPeople, loadKinModels, loadEnv, loadPeople, SKINS, HAIRCOLORS, OUTFITS } from './models.js';
-import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, AWAKEN_NAMES, statsFor, makeKin, lineageMult, xpToNext, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
+import { SPECIES, MOVES, TYPES, STARTERS, AWAKEN, AWAKEN_NAMES, statsFor, makeKin, lineageMult, xpToNext, WIN_MAX, kinName, kinTypes, kinMoves, kinScale, kinStats, kinStage, nextAwaken, awakenState } from './data.js';
 import { t, setLang, getLang, applyDom } from './i18n.js';
 import { CinePass, Mirror } from './cine.js';
 import { pollPad } from './gamepad.js';
@@ -113,9 +115,17 @@ const world = buildWorld(scene, SOFT_GPU ? 1 : 1.6);   // a graphics card carrie
 function canWalkZ(x, z) {
   return x > -400 && x < 400 && z > -880 && z < 120;   // no walls: only the edge of the world, out at sea
 }
+// where the hero may be: dry ground, any water (you swim), the caves; in the air also over lava (hot air holds you up)
+const canGo = (x, z) => canWalkZ(x, z) && (walkable(x, z) || heroWater(x, z) || rideCanCross(x, z) || (player.jy || 0) > 0.9);
+// moves p by (dx, dz); what blocks the way turns the step along its edge instead of stopping it dead. Returns the part of the step that was kept (0-1)
+const SLIDE = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.35, -1.35];
+function slideMove(p, dx, dz, ok = canGo) {
+  for (const a of SLIDE) { const c = Math.cos(a), s = Math.sin(a), x = p.x + (dx * c - dz * s) * c, z = p.z + (dx * s + dz * c) * c; if (ok(x, z)) { p.x = x; p.z = z; return c; } }
+  return 0;
+}
 setPathWorld(world.colliders, canWalkZ);
 initMinimap(height, WATER_Y, z => inAshveil(z), (x, z) => { const R = roadAt(z), X = xroadAt(x, z); return (R && !region2At(x, z) && Math.abs(x - roadCenter(R, z)) < 2.5) || (X && Math.abs(z - xroadCenter(X, x)) < 2.5); });
-let mapT = 0;
+let mapT = 0, edgeT = 0, gliding = false;
 { const r = bakeStatic(scene); console.log('scenery merged', r.before, '→', r.after); }
 FX.initFx(scene, camera);
 applyQuality();
@@ -161,6 +171,12 @@ function rebuildPlayer() {
 // soft round shadow under characters and Kin when real shadows are off (Minimum/Low), so they sit on the ground
 const BLOB_GEO = new THREE.CircleGeometry(0.55, 16).rotateX(-Math.PI / 2);
 const BLOB_MAT = /* soft contact shadow under every character */ new THREE.MeshBasicMaterial({ color: 0x1a1020, transparent: true, opacity: 0.32, depthWrite: false });
+// one blow, told to the body: pre seconds of gathering, the hit, post seconds of settling (the body itself is moved in models.js)
+function startAtk(e, kind, pre, post, at = 0) { e.side = -(e.side || 1); e.atkM = { kind, t: at, pre, post, side: e.side }; }
+function stepAtk(e, dt) { const U = e.obj.userData, M = e.atkM; if (M) { M.t += dt; if (M.t >= M.pre + M.post) e.atkM = null; else { U.atk = { kind: M.kind, side: M.side, p: M.t < M.pre ? M.t / M.pre - 1 : (M.t - M.pre) / M.post }; return; } } U.atk = null; }
+// living things do not start, stop or turn in one frame: e.vs is the real speed, on its way to the wanted one
+const ease1 = (e, want, dt, up = 5, down = 8) => (e.vs = (e.vs || 0) + (want - (e.vs || 0)) * Math.min(1, dt * (want > (e.vs || 0) ? up : down)));
+const turnTo = (a, b, max) => { const d = Math.atan2(Math.sin(b - a), Math.cos(b - a)); return a + Math.max(-max, Math.min(max, d)); };
 function place(e, dt = 0, lift = 0) {
   const gy = height(e.pos.x, e.pos.z);
   e.obj.position.set(e.pos.x, gy + lift, e.pos.z);
@@ -171,6 +187,7 @@ function place(e, dt = 0, lift = 0) {
   const cur = e.obj.rotation.y; let d = e.yaw - cur;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   e.obj.rotation.y = cur + d * Math.min(1, dt * 9);
+  if (dt > 0) { const U = e.obj.userData; U.turn = (U.turn || 0) + (d * 9 * 0.35 - (U.turn || 0)) * Math.min(1, dt * 8); }
   // lean into turns a little while moving, like a body shifting its weight
   if (dt > 0 && !e.down && !(e.fadeT > 0) && !(e === player && (player.rollT || 0) > 0)) { const lean = THREE.MathUtils.clamp(-d * 0.35, -0.14, 0.14) * Math.min(1, (e.speed || 0) / 5); e.obj.rotation.z += (lean - e.obj.rotation.z) * Math.min(1, dt * 6); }
 }
@@ -271,6 +288,7 @@ function spawnCompanion() {
   if (comp) { scene.remove(comp.obj); if (comp.blob) scene.remove(comp.blob); if (comp.shield) scene.remove(comp.shield); }
   const k = activeKin();
   if (!k || k.hp <= 0) { comp = null; UI.renderMoves(null); return; }
+  delete k.job;   // your partner is with you, not at a camp
   const obj = buildKin(k.species, { scale: kinScale(k), stage: kinStage(k), path: k.path }); scene.add(obj);
   const p = player.pos.clone().add(V(rand(-1.5, 1.5), 0, rand(-1.5, 1.5)));
   comp = { kin: k, obj, pos: p, yaw: player.yaw, speed: 0, cds: {}, guardT: 0, invT: 0, backT: 0, action: null, atkAnim: 0, dodgeCd: 0, dodgeT: 0, dodgeDir: V() };
@@ -363,9 +381,9 @@ function hitWild(w, power, moveType, atkOverride = null, hero = false) {
   if (w.state === 'wander') engage(w);
   if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t(w.species === 'kharnox' ? 'bossPhase2k' : 'bossPhase2'), 2600); shake = 0.6; bossVoice(w); ringFx(w.pos, 9, w.species === 'kharnox' ? '#ff7a2a' : '#7be06a', 0.9); }
   if (!w.boss && !w.enraged && w.state === 'aggro' && w.hp <= w.maxHp * 0.45 && w.hp > w.maxHp * 0.25) { w.enraged = true; w.spd *= 1.25; }
-  if (w.state === 'aggro' && !w.creation && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); kinLog(w.species).calm++; }
+  if (w.state === 'aggro' && !w.creation && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); kinLog(w.species).calm++; wonFight(w); }
   if (w.hp <= 0) {
-    if (w.story) { w.hp = 1; w.state = 'calm'; return; }
+    if (w.story) { w.hp = 1; w.state = 'calm'; wonFight(w); return; }
     feat('knockout'); if (comp) setTimeout(() => { if (comp && !engaged) { comp.mood = { k: 'cheer', t: 1.3 }; SFX.play('quest'); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ffe08a'); } }, 1600);
     w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - from.x, 0, w.pos.z - from.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
     slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam'); SFX.kin(w.species, 4, 0.7, 0.1);
@@ -373,7 +391,7 @@ function hitWild(w, power, moveType, atkOverride = null, hero = false) {
     UI.toast(t('fled', { kin: w.displayName || SPECIES[w.species].name }));
     if (w.elite) addShards(1);
     kinLoot(w);
-    gainXP(Math.round((8 + w.level * 3) * 0.6));
+    wonFight(w);
     if (engaged === w) engaged = null;
   }
 }
@@ -571,8 +589,9 @@ async function fastTravel() {
   const p = list[k].p, reg = inAshveil(p.z) || inThornwood(p.z) ? 'forest' : 'coast'; await travel(p, reg, list[k].n);
 }
 async function cookMenu() {
-  const c = await UI.say(t('campfire'), [t('cookQ')], [t('restOpt'), t('craftOpt'), t('travelOpt'), t('close')]);
+  const c = await UI.say(t('campfire'), [t('cookQ')], [t('restOpt'), t('craftOpt'), t('travelOpt'), t('workOpt'), t('close')]);
   if (c === 2) return fastTravel();
+  if (c === 3) return workMenu();
   if (c === 0) { healAll(); state.php = 100; UI.playerHp(100); save(); SFX.play('bond'); UI.toast(t('campRest'), 2200); }
   else if (c === 1) { menuTab = 'craft'; if (phase === 'play') toggleMenu(); }
 }
@@ -683,7 +702,7 @@ async function rivalYields(w) {
   if (rivalRun.i < rivalRun.r.team.length) { UI.toast(t('rivalNext'), 1600); setTimeout(rivalNext, 1800); return; }
   const r = rivalRun.r; rivalRun = null; state.rival[r.id] = 1;
   phase = 'cutscene'; await UI.say(t('rivalName'), t('rival_' + r.id + '_lose', { name: state.name })); phase = 'play';
-  addShards(2 + r.team.length); gainXP(50 + r.team.length * 20); SFX.play('quest'); save();
+  addShards(2 + r.team.length); gainXP(50 + r.team.length * 20, true); SFX.play('quest'); save();
 }
 async function arenaTalk() {
   const won = state.arena && state.arena.week === week() ? state.arena.won : {};
@@ -835,15 +854,13 @@ function useMove(i) {
   comp.yaw = Math.atan2(dir.x, dir.z);
   const color = TYPES[mv.type].color;
   comp.flair = { kind: mv.kind, t: 0, dur: { melee: 0.35, dash: 0.4, proj: 0.3, area: 0.6, heal: 0.8, guard: 0.4 }[mv.kind] || 0.3, type: mv.type, dir };
+  { const T = { melee: [0.22, 0.42], dash: [0.14, 0.6], proj: [0.24, 0.42], area: [0.42, 0.55], heal: [0.5, 0.4], guard: [0.16, 0.5] }[mv.kind] || [0.2, 0.4]; startAtk(comp, mv.kind, T[0], T[1]); }
   switch (mv.kind) {
     case 'melee': comp.action = { kind: 'melee', t: 0.22, mv, target, dir }; FX.slash(mv.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), dir); break;
-    case 'dash': comp.action = { kind: 'dash', t: 0.35, mv, target, dir, hit: false }; break;
+    case 'dash': comp.action = { kind: 'dash', wait: 0.14, t: 0.35, mv, target, dir, hit: false }; break;
     case 'proj': {
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32, 1), toon('#ffffff', new THREE.Color(color).getHex(), 2.6));
-      comp.pos.addScaledVector(dir, -0.35);   // recoil
-      const start = V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z);
-      m.position.copy(start); scene.add(m);
-      projectiles.push({ m, pos: start, vel: dir.clone().multiplyScalar(18), ally: true, mv, life: mv.range / 18 });
+      comp.shots = comp.shots || []; comp.shots.push({ m, mv, dir, target, t: 0.24 });   // leaves the mouth when the head comes forward
       break;
     }
     case 'area': {   // leap, then slam down: the blast comes when it lands
@@ -928,17 +945,34 @@ function tetherStrike() {
   for (const w of wilds) if (flat(w.pos, comp.pos) <= 6) hitWild(w, 42, type);
 }
 
-function gainXP(n) {
+// experience: the partner that fought gets all of it, the Echo 60%, the rest of the team 35%. won: a battle was won
+function gainXP(n, won = false) {
   if (!comp) return;
-  const k = comp.kin; k.xp += n; k.trust = Math.min(100, k.trust + 2);
-  while (k.xp >= xpToNext(k.level)) {
-    const ratio = k.hp / maxHp(k);
-    k.xp -= xpToNext(k.level); k.level++;
-    k.hp = Math.round(maxHp(k) * Math.max(ratio, 0.5));
-    setTimeout(() => UI.toast(t('levelUp', { kin: kinName(k), lv: k.level })), 900);
+  const lead = comp.kin, ek = echoKin();
+  for (const k of state.party) {
+    const mine = k === lead, before = kinStats(k), lv0 = k.level, x = Math.round(n * (mine ? 1 : k === ek ? 0.6 : 0.35)); if (!(x > 0)) continue;
+    const ratio = Math.min(1, k.hp / before.maxHp);
+    k.xp += x; if (mine) k.trust = Math.min(100, k.trust + 2);
+    if (won && mine) k.wins = Math.min(9999, (k.wins || 0) + 1);
+    while (k.level < 100 && k.xp >= xpToNext(k.level)) { k.xp -= xpToNext(k.level); k.level++; }
+    const up = k.level > lv0, now = kinStats(k); if (k.hp > 0 || up && mine) k.hp = Math.min(now.maxHp, Math.max(1, Math.round(now.maxHp * (up ? Math.max(ratio, 0.5) : ratio))));
+    if (up) setTimeout(() => { UI.toast(t('levelUp', { kin: kinName(k), lv: k.level }) + ' ' + t('statUp', { hp: now.maxHp - before.maxHp, atk: pct(now.atk, before.atk), def: pct(now.def, before.def) }), 3000); if (mine && comp && comp.kin === k) levelFx(); }, mine ? 900 : 2200);
+    else if (mine && won && k.wins <= WIN_MAX) setTimeout(() => UI.toast(t('winUp', { kin: kinName(k), n: k.wins }), 1800), 1200);
   }
-  UI.renderParty(state);
-  checkGrowth(k);
+  const [px, py] = screenPos(comp.pos, 1.4); UI.floatText(px, py, '+' + n + ' XP', false, '#8fffcf');
+  UI.renderParty(state); save();
+  checkGrowth(lead);
+}
+// a battle is won when the wild Kin is calmed or driven off, bond or no bond; each one pays once
+function wonFight(w) {
+  if (w.paid || !comp) return; w.paid = true;
+  gainXP(Math.round((10 + w.level * 4) * (w.elite ? 1.6 : 1) * (1 + Math.max(0, Math.min(8, w.level - comp.kin.level)) * 0.1)), true);   // a stronger foe teaches more
+}
+const pct = (a, b) => Math.max(1, Math.round((a / b - 1) * 100));
+function levelFx() {   // light rises round the Kin that grew
+  const g = V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z);
+  ringFx(comp.pos, 2.6, '#ffe08a', 0.8); ringFx(comp.pos, 1.6, '#ffffff', 0.55); FX.rise(g, '#ffe08a'); burstFx(g.clone().setY(g.y + 0.8), '#ffe9a8', 16, 0.1);
+  comp.mood = { k: 'cheer', t: 1.3 }; SFX.play('bond'); SFX.kin(comp.kin.species, 2, 0.8, 0.2);
 }
 
 // ---------- Awakening ----------
@@ -1000,7 +1034,7 @@ async function awaken(k, path) {
 let echoCd = 0;
 const ECHO_CD = 18;
 function echoKin() {
-  const i = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active);
+  const i = state.echo >= 0 && state.echo !== state.active && state.party[state.echo] ? state.echo : state.party.findIndex((k, j) => j !== state.active && !k.job);
   return i >= 0 ? state.party[i] : null;
 }
 function callEcho() {
@@ -1104,15 +1138,18 @@ function wildAI(w, dt) {
     if (!w.wanderTo || flat(w.pos, w.wanderTo) < 0.6) {
       const cx = z ? z.x : w.pos.x, cz = z ? z.z : w.pos.z, r = z ? z.r : 3;
       const a = rand(0, 6.28), d = rand(0, r);
-      w.wanderTo = V(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d); w.pause = rand(0.5, 2.5); w.nav = null;
+      w.wanderTo = V(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d); w.pause = rand(0.5, 3.5) * (Math.random() < 0.3 ? 2 : 1); w.trot = Math.random() < 0.25; w.stuckT = 0; w.nav = null;
     }
     if (w.pause > 0) { w.pause -= dt; } else {
       const wp = steer(w.nav || (w.nav = {}), w.pos.x, w.pos.z, w.wanderTo.x, w.wanderTo.z, dt);
-      const dir = V(wp.x - w.pos.x, 0, wp.z - w.pos.z).normalize();
-      w.pos.addScaledVector(dir, w.spd * 0.35 * dt); w.yaw = Math.atan2(dir.x, dir.z); w.speed = w.spd * 0.35;
+      const hd = Math.atan2(wp.x - w.pos.x, wp.z - w.pos.z), shy = w.passive && flat(w.pos, player.pos) < 6;
+      w.yaw = turnTo(w.yaw, hd, dt * (shy ? 7 : 2.8)); const off = Math.cos(w.yaw - hd), near = Math.min(1, flat(w.pos, w.wanderTo) / 1.4 + 0.25);   // it turns first, then walks where it looks, and slows down before it stops
+      ease1(w, w.spd * (shy ? 0.85 : w.trot ? 0.6 : 0.32) * Math.max(0.12, off) * near, dt, 2.5, 4); w.stuckT = (w.stuckT || 0) + dt; if (w.stuckT > 12) { w.stuckT = 0; w.wanderTo = null; }
     }
+    if (w.pause > 0) ease1(w, 0, dt, 5, 5);
+    w.pos.x += Math.sin(w.yaw) * w.vs * dt; w.pos.z += Math.cos(w.yaw) * w.vs * dt; w.speed = w.vs;
     const range = w.aggroRange || (w.story ? 9 : 6.5);
-    if (comp && !engaged && phase === 'play' && !w.passive && flat(w.pos, player.pos) < range) engage(w);
+    if (comp && !engaged && phase === 'play' && !w.passive && !(player.jy > 2.5) && flat(w.pos, player.pos) < range) engage(w);
     if (w.passive && flat(w.pos, player.pos) < 5) { const away = V(w.pos.x - player.pos.x, 0, w.pos.z - player.pos.z).normalize(); w.wanderTo = V(w.pos.x + away.x * 5, 0, w.pos.z + away.z * 5); w.pause = 0; }
     return;
   }
@@ -1130,14 +1167,14 @@ function wildAI(w, dt) {
   }
   if (w.wind) {
     w.wind.t -= dt;
-    { const k = Math.min(1, 1 - w.wind.t / w.wind.dur); w.obj.scale.set(1 + k * 0.07, 1 - k * 0.1, 1 + k * 0.07).multiplyScalar(bodyS(w)); w.leanX = -0.18 * k; }   // gather: crouch and pull back
+    if (!w.wind.side) w.wind.side = w.side = -(w.side || 1); w.vs = 0;
     if (w.telegraph) { const k = 1 - w.wind.t / w.wind.dur; w.telegraph.material.opacity = 0.18 + k * 0.2; if (w.telegraph.userData.fill) w.telegraph.userData.fill.scale.setScalar(Math.max(0.01, k)); }
     if (!w.warn) { w.warn = new THREE.Sprite(WARN_MAT.clone()); w.warn.scale.set(0.55, 0.55, 1); scene.add(w.warn); }
     w.warn.visible = true; w.warn.position.set(w.pos.x, height(w.pos.x, w.pos.z) + 2.1 * (w.boss ? 2 : 1) + Math.sin(elapsed * 20) * 0.05, w.pos.z);
     w.warn.material.color.set(w.wind.t < 0.25 ? 0xff3030 : 0xffd040);
     if (w.wind.mv.kind !== 'area') w.yaw = Math.atan2(toC.x, toC.z);
     if (w.wind.t <= 0) {
-      const mv = w.wind.mv; w.obj.scale.setScalar(bodyS(w)); w.leanX = 0; w.lunge = { t: 0, dur: mv.kind === 'area' ? 0.35 : 0.28, kind: mv.kind };
+      const mv = w.wind.mv; w.side = -w.wind.side; startAtk(w, mv.kind, 0.001, { melee: 0.5, dash: 0.6, proj: 0.45, area: 0.6 }[mv.kind] || 0.4, 0.001); w.lunge = { t: 0, dur: mv.kind === 'area' ? 0.35 : 0.28, kind: mv.kind };
       if (mv.kind === 'melee') { FX.slash(mv.type, V(w.pos.x, height(w.pos.x, w.pos.z), w.pos.z), toC); if (w.wind.atPlayer) { if (flat(w.pos, player.pos) <= mv.range + 0.6) hurtPlayer(mv.power, w); } else if (flat(w.pos, comp.pos) <= mv.range + 0.7) hurtComp(mv.power, mv.type, w); else if (flat(w.pos, player.pos) <= mv.range + 0.5) hurtPlayer(mv.power, w); burstFx(V(w.pos.x + toC.x, height(w.pos.x, w.pos.z) + 0.5, w.pos.z + toC.z), TYPES[mv.type].color, 5); }
       else if (mv.kind === 'area') { const c = w.wind.center || w.pos; ringFx(c, mv.range, TYPES[mv.type].color, 0.45); FX.area(mv.type, V(c.x, height(c.x, c.z), c.z), mv.range); SFX.play('slam'); if (flat(c, comp.pos) <= mv.range + 0.3) hurtComp(mv.power, mv.type, w); if (flat(c, player.pos) <= mv.range + 0.3) hurtPlayer(mv.power, w); if (w.boss) shake = 0.3; }
       else if (mv.kind === 'proj') {
@@ -1155,8 +1192,8 @@ function wildAI(w, dt) {
   if (w.sideT > 0) { w.sideT -= dt; w.pos.addScaledVector(w.sideDir, 9 * dt); w.speed = 8; return; }
   // movement: keep fighting distance, circle a bit
   const want = 2.2;
-  if (dist > want + 0.4) { const wp = steer(w.nav || (w.nav = {}), w.pos.x, w.pos.z, comp.pos.x, comp.pos.z, dt); const dv = V(wp.x - w.pos.x, 0, wp.z - w.pos.z).normalize(); w.pos.addScaledVector(dv, w.spd * 0.75 * dt); w.speed = w.spd * 0.75; }
-  else { const side = V(-toC.z, 0, toC.x); w.pos.addScaledVector(side, w.spd * 0.25 * dt); w.speed = 1; }
+  if (dist > want + 0.4) { const wp = steer(w.nav || (w.nav = {}), w.pos.x, w.pos.z, comp.pos.x, comp.pos.z, dt); const dv = V(wp.x - w.pos.x, 0, wp.z - w.pos.z).normalize(); ease1(w, w.spd * 0.75 * Math.min(1, (dist - want) / 1.2 + 0.2), dt, 6, 8); w.pos.addScaledVector(dv, w.vs * dt); w.speed = w.vs; }
+  else { const side = V(-toC.z, 0, toC.x); if ((w.circT = (w.circT || 0) - dt) <= 0) { w.circT = rand(0.8, 2.4); w.circ = Math.random() < 0.3 ? 0 : Math.random() < 0.5 ? 1 : -1; } w.vc = (w.vc || 0) + (w.circ * w.spd * 0.28 - (w.vc || 0)) * Math.min(1, dt * 4); ease1(w, 0, dt); w.pos.addScaledVector(side, w.vc * dt); w.speed = Math.abs(w.vc); }
   w.yaw = Math.atan2(toC.x, toC.z);
   w.nextAtk -= dt;
   if (w.nextAtk <= 0) {
@@ -1207,8 +1244,8 @@ function updateProjectiles(dt) {
 // ---------- companion ----------
 // ---------- riding: a strong partner (level 12+) carries you; fire Kin cross lava, tide Kin swim ----------
 let riding = false;
-// the hero may wade and swim near the shore; deep sea stays closed (depth below the water line, metres)
-function heroWater(x, z) { const d = WATER_Y - height(x, z); return d > -0.2 && d <= 2.2 && !riding; }
+// the hero swims in any water; only the far edge of the map turns you back (depth below the water line, metres)
+function heroWater(x, z) { return WATER_Y - height(x, z) > -0.2 && !riding && !inLava(x, z); }
 function rideCanCross(x, z) {
   if (!riding || !comp) return false; const ty = SPECIES[comp.kin.species].type, h = height(x, z);
   return (ty === 'tide' && h > WATER_Y - 6) || (ty === 'forge' && inAshveil(z) && h > WATER_Y + 0.15);
@@ -1296,10 +1333,11 @@ function updateComp(dt) {
   if (comp.dodgeT > 0) {
     comp.dodgeT -= dt; comp.pos.addScaledVector(comp.dodgeDir, 15 * dt); comp.speed = 10;
   } else if (comp.action) {
-    const a = comp.action; a.t -= dt;
+    const a = comp.action; if (a.wait > 0) a.wait -= dt; else a.t -= dt;
     if (a.kind === 'melee') {
       if (a.target && flat(comp.pos, a.target.pos) > a.mv.range * 0.7) { comp.pos.addScaledVector(a.dir, 20 * dt); comp.speed = 10; }
       if (a.t <= 0) { if (a.target && flat(comp.pos, a.target.pos) <= a.mv.range + 0.8) hitWild(a.target, a.mv.power, a.mv.type); comp.action = null; }
+    } else if (a.kind === 'dash' && a.wait > 0) { comp.speed = 0;
     } else if (a.kind === 'dash') {
       comp.pos.addScaledVector(a.dir, 20 * dt); comp.speed = 12;
       if (Math.random() < 0.5) burstFx(V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.15, comp.pos.z), '#d8c8a8', 1, 0.07);
@@ -1315,20 +1353,24 @@ function updateComp(dt) {
     } else {
       const back = V(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
       const side = 1.9;   // beside the hero
-      goal = player.pos.clone().addScaledVector(back, 0.5).add(V(Math.cos(player.yaw) * side, 0, -Math.sin(player.yaw) * side)); stop = 0.6;
+      goal = player.pos.clone().addScaledVector(back, 0.5).add(V(Math.cos(player.yaw) * side, 0, -Math.sin(player.yaw) * side)); stop = comp.vs > 0.5 ? 0.5 : 1.1;
+      if (comp.fetch) { goal = V(comp.fetch.o.p.x, 0, comp.fetch.o.p.z); stop = 1.5; }
     }
     if (engaged) comp.yaw = Math.atan2(engaged.pos.x - comp.pos.x, engaged.pos.z - comp.pos.z);   // always look at the foe in a fight
     const d = flat(comp.pos, goal);
     if (d > stop) {
       const wp = steer(comp.nav || (comp.nav = {}), comp.pos.x, comp.pos.z, goal.x, goal.z, dt);
       const dir = V(wp.x - comp.pos.x, 0, wp.z - comp.pos.z).normalize();
-      const s = Math.min(d * 3, spd * (d > 6 ? 1.6 : 1.1));
-      comp.pos.addScaledVector(dir, s * dt); comp.speed = s;
-      if (!engaged) comp.yaw = Math.atan2(dir.x, dir.z);
-    }
+      const s = ease1(comp, Math.min(d * 2.2, Math.max(spd * (d > 6 ? 1.6 : 1.1), d > 2.5 ? player.speed * 1.12 : 0)), dt, 6, 7);
+      const p0x = comp.pos.x, p0z = comp.pos.z; slideMove(comp.pos, dir.x * s * dt, dir.z * s * dt, (x, z) => walkable(x, z) || WATER_Y - height(x, z) > -0.2 && !inLava(x, z)); comp.speed = Math.min(s, Math.hypot(comp.pos.x - p0x, comp.pos.z - p0z) / Math.max(dt, 0.001) + 0.3);
+      if (!engaged) comp.yaw = turnTo(comp.yaw, Math.atan2(dir.x, dir.z), dt * 8);
+    } else ease1(comp, 0, dt);
     if (flat(comp.pos, player.pos) > 30) comp.pos.copy(player.pos);
   }
-  if (!walkable(comp.pos.x, comp.pos.z)) comp.pos.lerp(player.pos, 0.2);
+  if (inLava(comp.pos.x, comp.pos.z)) comp.pos.lerp(player.pos, 0.2);
+  if (comp.shots && comp.shots.length) comp.shots = comp.shots.filter(q => { if ((q.t -= dt) > 0) return true;
+    const dir = q.target && q.target.fadeT <= 0 ? V(q.target.pos.x - comp.pos.x, 0, q.target.pos.z - comp.pos.z).normalize() : q.dir, start = V(comp.pos.x + dir.x * 0.5, height(comp.pos.x, comp.pos.z) + 0.7, comp.pos.z + dir.z * 0.5); q.m.position.copy(start); scene.add(q.m);
+    projectiles.push({ m: q.m, pos: start, vel: dir.clone().multiplyScalar(18), ally: true, mv: q.mv, life: q.mv.range / 18 }); return false; });
   resolveCollisions(comp.pos, 0.45, world.colliders);
   // personality: your partner reacts to the world when nothing else is going on
   if (!engaged && !comp.action) {
@@ -1360,19 +1402,17 @@ function updateComp(dt) {
       for (const w of wilds) if (flat(w.pos, comp.pos) <= mv.range + 0.6) hitWild(w, mv.power, mv.type); }
   }
   if (comp.flair) {
-    const f = comp.flair; f.t += dt; const k = Math.min(1, f.t / f.dur), b = comp.baseScale;
-    if (f.kind === 'melee') { o.rotation.x = Math.sin(k * Math.PI) * 0.3; comp.lungeOff = Math.sin(k * Math.PI) * 0.8; }   // lunge in
-    else if (f.kind === 'dash') { o.scale.set(b * 0.85, b * 0.9, b * 1.35); if (Math.random() < 0.7) FX.streak(f.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.4, comp.pos.z)); }
-    else if (f.kind === 'proj') o.rotation.x = -Math.sin(k * Math.PI) * 0.3;                              // rear back
-    else if (f.kind === 'heal') o.rotation.y += Math.sin(k * Math.PI) * dt * 14;                          // spin
-    else if (f.kind === 'guard') o.scale.set(b * 1.12, b * 0.85, b * 1.12);                               // brace
+    const f = comp.flair; f.t += dt; const k = Math.min(1, f.t / f.dur);
+    if (f.kind === 'melee') comp.lungeOff = Math.sin(k * Math.PI) * 0.8;   // lunge in
+    else if (f.kind === 'dash') { if (Math.random() < 0.7) FX.streak(f.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.4, comp.pos.z)); }
     if (f.t >= f.dur) comp.flair = null;
   }
   if (comp.shield) { comp.shield.visible = comp.guardT > 0; if (comp.shield.visible) { comp.shield.position.set(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.8, comp.pos.z); comp.shield.scale.setScalar(1.3 + Math.sin(elapsed * 6) * 0.05); } }
+  { const deep = WATER_Y - 0.45 * Math.min(1.2, comp.baseScale || 1) - height(comp.pos.x, comp.pos.z); if (deep > 0) lift = Math.max(lift, deep + Math.sin(elapsed * 2.4) * 0.05); }   // it paddles at the surface beside you
   place(comp, dt, lift);
   if (comp.lungeOff) { o.position.x += Math.sin(comp.yaw) * comp.lungeOff; o.position.z += Math.cos(comp.yaw) * comp.lungeOff; if (!comp.flair) comp.lungeOff = 0; }
   if (comp.moodFx) { const f = comp.moodFx; if (f.tilt) comp.obj.rotation.x = f.tilt; if (f.jit) comp.obj.position.x += f.jit; if (f.lift) comp.obj.position.y += f.lift; if (!comp.mood) comp.moodFx = null; }
-  comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
+  stepAtk(comp, dt); comp.obj.userData.anim(dt, comp.speed, comp.atkAnim);
 }
 
 // ---------- dungeons: short caves under the highlands and the Ashveil Wastes ----------
@@ -1396,6 +1436,7 @@ function buildCaveMouth(D) {
   const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshBasicMaterial({ color: '#120e0c' })); hole.position.set(0, 1.6, -0.3); g.add(hole);
   for (let i = 0; i < 7; i++) { const r = envObj('rock' + (i % 2), Math.cos(i) * 3.4, 0, -1 - Math.abs(Math.sin(i)) * 1.5, i, 1.1 + (i % 3) * 0.3); if (r) g.add(r); }
   g.position.set(D.ex, height(D.ex, D.ez), D.ez); scene.add(g); D.mouth = g;
+  for (let i = world.colliders.length - 1; i >= 0; i--) { const c = world.colliders[i]; if (c.top !== undefined && c.top < 1.4 && Math.hypot(c.x - D.ex, c.z - D.ez) < 7) world.colliders.splice(i, 1); }   // stones the hill of the cave now covers
   world.colliders.push({ x: D.ex - 3.2, z: D.ez - 1.6, r: 1.3 }, { x: D.ex + 3.2, z: D.ez - 1.6, r: 1.3 });
 }
 function buildCave(D) {
@@ -1488,12 +1529,12 @@ function attackMotion(e, dt) {
   const o = e.obj; let lx = e.leanX || 0;
   if (e.lunge) {
     const L = e.lunge; L.t += dt; const k = Math.min(1, L.t / L.dur), s = Math.sin(k * Math.PI), fx = Math.sin(e.yaw || 0), fz = Math.cos(e.yaw || 0);
-    if (L.kind === 'melee' || L.kind === 'dash') { o.position.x += fx * s * 0.75; o.position.z += fz * s * 0.75; lx = 0.28 * s; }
-    else if (L.kind === 'area') { o.position.y += Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.5; lx = 0.2 * s; if (k > 0.6) o.scale.set(1 + (1 - k) * 0.3, 1 - (1 - k) * 0.35, 1 + (1 - k) * 0.3).multiplyScalar(bodyS(e)); }
-    else { o.position.x -= fx * s * 0.25; o.position.z -= fz * s * 0.25; lx = -0.22 * s; }
+    if (L.kind === 'melee' || L.kind === 'dash') { o.position.x += fx * s * 0.75; o.position.z += fz * s * 0.75; }
+    else if (L.kind === 'area') { o.position.y += Math.sin(Math.min(1, k * 1.6) * Math.PI) * 0.5; }
+    else { o.position.x -= fx * s * 0.25; o.position.z -= fz * s * 0.25; }
     if (k >= 1) e.lunge = null;
   }
-  if (e.kb) { const K = e.kb; K.t -= dt; const s = Math.max(0, K.t / 0.25); o.position.x += K.x * s; o.position.z += K.z * s; lx -= 0.15 * s; if (K.t <= 0) e.kb = null; }   // knocked back by a hit
+  if (e.kb) { const K = e.kb; K.t -= dt; const s = Math.max(0, K.t / 0.25); o.position.x += K.x * s; o.position.z += K.z * s; if (K.t <= 0) e.kb = null; }   // knocked back by a hit
   o.rotation.x = lx;
 }
 function updateBodies() {
@@ -1503,6 +1544,7 @@ function updateBodies() {
     if (comp && !riding) separate(player, comp, 0.38 + 0.6, bodyR(comp), 0.15);   // the partner keeps a step of space instead of standing in the hero
   }
   if (comp && !riding) for (const w of live) separate(comp, w, bodyR(comp), bodyR(w), 0.6);
+  for (const id in crews) { const L = crews[id].list; for (const a of L) { separate(a, player, bodyR(a), 0.38, 0.5); if (comp) separate(a, comp, bodyR(a), bodyR(comp), 0.5); } for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) separate(L[i], L[j], bodyR(L[i]), bodyR(L[j]), 0.5); }
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) separate(live[i], live[j], bodyR(live[i]), bodyR(live[j]), 0.5);
 }
 function updateDungeons(dt) {
@@ -1582,11 +1624,13 @@ function objectiveGoal(f) {
 }
 function trailTarget() {
   if (!questGoal) return null;
-  const here = inAshveil(player.pos.z) ? 'ash' : inThornwood(player.pos.z) ? 'thorn' : 'coast', want = questGoal.region;
-  if (here === want) return questGoal.g;
-  if (here === 'coast') return PLACES.northGate;
-  if (here === 'thorn') return want === 'ash' ? { x: 0, z: -456 } : TW_PLACES.entrance;
-  return AV_PLACES.entrance;
+  const z = player.pos.z, here = inAshveil(z) ? 'ash' : inThornwood(z) ? 'thorn' : 'coast', want = questGoal.region;
+  if (here === want && (want !== 'coast' || z > -60)) return questGoal.g;
+  // the ways between regions, from south to north: the arrow shows the next one ahead of you, never the one you just passed
+  const ways = [PLACES.northGate, TW_PLACES.entrance, { x: 0, z: -456 }, AV_PLACES.entrance];
+  const to = want === 'coast' ? -44 : want === 'thorn' ? (z > -400 ? TW_PLACES.entrance.z : -456) : AV_PLACES.entrance.z;
+  if (z > to) return ways.find(w => w.z < z - 6 && w.z >= to - 1) || questGoal.g;
+  return ways.slice().reverse().find(w => w.z > z + 6 && w.z <= to + 1) || questGoal.g;
 }
 // glowing dots on the ground from the player toward the current goal (the first 30 m of the way)
 const TRAIL_N = 26, trailDots = new THREE.InstancedMesh(new THREE.CircleGeometry(0.14, 8).rotateX(-Math.PI / 2),
@@ -1599,14 +1643,14 @@ const goalArrow = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 4).rotateX(Ma
 goalArrow.visible = false; scene.add(goalArrow);
 function updateTrail(dt) {
   trailT -= dt;
-  { const tg = phase === 'play' && !engaged ? trailTarget() : null;
+  { const tg = phase === 'play' && !engaged ? markTarget() : null;
     goalArrow.visible = !!tg && flat(V(tg.x, 0, tg.z), player.pos) > 3;
     if (goalArrow.visible) { const tt = performance.now() * 0.004; goalArrow.position.set(tg.x, height(tg.x, tg.z) + 3.2 + Math.abs(Math.sin(tt)) * 0.7, tg.z); goalArrow.rotation.y = tt; } }
-  const tg = phase === 'play' && !engaged ? trailTarget() : null;
+  const tg = phase === 'play' && !engaged ? markTarget() : null;
   if (!tg || flat(V(tg.x, 0, tg.z), player.pos) < 4) { trailDots.count = 0; return; }
   if (trailT <= 0) {
     trailT = 1;
-    const path = findPath(player.pos.x, player.pos.z, tg.x, tg.z, 60);
+    const gp = guidePoint(tg), path = findPath(player.pos.x, player.pos.z, gp.x, gp.z, 60) || (gp !== tg ? findPath(player.pos.x, player.pos.z, tg.x, tg.z, 60) : null);
     trailPts = [];
     if (path) { let ax = player.pos.x, az = player.pos.z, carry = 1.5;
       for (const p of path) { const L = Math.hypot(p.x - ax, p.z - az); let d = carry;
@@ -1737,7 +1781,7 @@ async function tryBond(w) {
   if (state.party.length === 2) setTimeout(() => UI.toast(t('firstEcho', { kin: name }), 3200), 2600);
   if (w.story || Math.random() < 0.35) setTimeout(() => addShards(1), 1200);
   ringFx(w.pos, 2.5, '#ffd36e', 0.7); burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.6, w.pos.z), '#ffd36e', 16);
-  gainXP(10 + w.level * 4);
+  gainXP(8 + w.level * 3, !w.paid); w.paid = true;
   dexMark(w.species, true);
   if (w.elite) setTimeout(() => addShards(2), 1500);
   if (w.radiant) { setTimeout(() => addShards(3), 1500); feat('radiant'); }
@@ -2131,7 +2175,7 @@ async function duelYields(w) {
   phase = 'cutscene';
   await UI.say(d.name, [t('duel_' + d.id + '_win', { name: state.name })]);
   ringFx(w.pos, 2, '#ffd36e', 0.6); removeWild(w);
-  state.duels[d.id] = 1; gainXP(40 + d.lv * 4); addShards(1);
+  state.duels[d.id] = 1; gainXP(40 + d.lv * 4, true); addShards(1);
   phase = 'play'; save();
 }
 
@@ -2558,7 +2602,8 @@ function renderMenu() {
     const role = isP ? `<span style="color:#8a5608">★ ${t('partner')}</span>` : isE ? `<span style="color:#1b6a80">◇ ${t('echo')}</span>` : '';
     const path = k.path ? ` · ${t(k.path === 'calm' ? 'calmName' : 'furyName')}` : '';
     const grow = req ? `<br><small>${t('awakenNext', { lv: req.level, tr: req.trust, sh: req.shards })}</small>` : `<br><small>${t('awakenMax')}</small>`;
-    return `<div class="mrow">${role} <b>${kinName(k)}</b> <small>${TYPES[SPECIES[k.species].type][L]}${path} · ${t('lv')} ${k.level} · HP ${Math.max(0, Math.round(k.hp))}/${maxHp(k)} · ${t('trust')} ${k.trust}</small> ${btns}${grow}</div>`;
+    const job = k.job && CAMPS[+k.job.slice(1)] ? ` · ${t('atWork', { camp: campName(+k.job.slice(1)) })}` : '', won = k.wins ? ` · ${t('winsN', { n: k.wins, p: Math.min(30, k.wins) })}` : '';
+    return `<div class="mrow">${role} <b>${kinName(k)}</b> <small>${TYPES[SPECIES[k.species].type][L]}${path} · ${t('lv')} ${k.level} · HP ${Math.max(0, Math.round(k.hp))}/${maxHp(k)} · ${t('trust')} ${k.trust} · XP ${Math.round(k.xp)}/${xpToNext(k.level)}${won}${job}</small> ${btns}${grow}</div>`;
   };
   const tabs = `<div class="mtabs">${['party', 'bag', 'craft', 'dex', 'feats', 'quests'].map(k => `<button class="mtab${menuTab === k ? ' on' : ''}" data-tab="${k}">${t('tab_' + k)}</button>`).join('')}</div>`;
   if (menuTab === 'bag' || menuTab === 'craft') { $('menu-party').innerHTML = tabs + (menuTab === 'bag' ? bagHtml() : craftHtml()); $('menu-party').querySelectorAll('.mtab').forEach(b => (b.onclick = () => { menuTab = b.dataset.tab; renderMenu(); })); wireBag(); return; }
@@ -2577,7 +2622,7 @@ function renderMenu() {
     b.onclick = () => {
       const i = +b.dataset.i;
       if (b.classList.contains('lead')) { if (state.echo === i) state.echo = state.active; state.active = i; spawnCompanion(); }
-      if (b.classList.contains('echo')) state.echo = i;
+      if (b.classList.contains('echo')) { state.echo = i; delete state.party[i].job; }
       if (b.classList.contains('grow')) { toggleMenu(); askAwaken(state.party[i]); return; }
       UI.renderParty(state); renderMenu();
     };
@@ -2731,7 +2776,7 @@ function updateCamera(dt) {
   input.camManual += dt;
   if (finisherCam > 0) finisherCam -= dt;
   const fight = (engaged && engaged.state !== 'flee' ? (engaged.boss ? 7 : 1.5) + Math.min(4, flat(engaged.pos, player.pos) * 0.25) : 0) + (finisherCam > 0 ? 4 * Math.sin(Math.min(1, finisherCam / 1.2) * Math.PI) : 0);
-  const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
+  const goal = V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4 + (gliding || player.jy > 1.6 ? player.jy : 0), player.pos.z);
   if (engaged) { goal.lerp(V(engaged.pos.x, goal.y, engaged.pos.z), 0.4); if (engaged.boss) goal.y += 1.4; }   // bosses are tall: look higher
   // follow: quick sideways, slower up and down so small bumps don't shake the view
   const kxz = engaged ? 1 - Math.exp(-dt * 10) : 1, ky = 1 - Math.exp(-dt * 6);   // exact follow when exploring, eased in fights
@@ -2749,7 +2794,7 @@ function updateCamera(dt) {
   const cdx = camera.position.x - camTarget.x, cdz = camera.position.z - camTarget.z, clen = Math.hypot(cdx, cdz);
   let best = 1;
   for (const c of dgn && dgn.cols ? dgn.cols : world.colliders) {
-    if ((c.camR || c.r) < 0.35) continue;
+    if ((c.camR || c.r) < 0.35 || player.jy > 3 || (c.top ?? 9) < 1.5) continue;   // low things never block the view   // up in the air nothing pulls the camera in
     if (Math.abs(c.x - camTarget.x) > 16 || Math.abs(c.z - camTarget.z) > 16) continue;
     const fx = camTarget.x - c.x, fz = camTarget.z - c.z, a = cdx * cdx + cdz * cdz, b = 2 * (fx * cdx + fz * cdz), cc = fx * fx + fz * fz - ((c.camR || c.r) + 0.3) ** 2;
     const disc = b * b - 4 * a * cc; if (disc < 0 || cc < 0) continue;
@@ -2789,7 +2834,7 @@ function groundUnder(sx, sy) {
 }
 // the jump as a pure step, so the film-strip test plays exactly what the game plays
 function jumpStep(e, dt) {
-  if (e.jy) { e.jv -= (e.jv > 0 ? 17 : 22) * dt; e.jy += e.jv * dt; if (e.jy <= 0) { e.jy = 0; e.jv = 0; e.landT = 0.24; } }
+  if (e.jy) { e.jv -= (e.jv > 0 ? 17 : 22) * dt; if (e === player && gliding && e.jv < -1.5) e.jv = Math.min(-1.5, e.jv + 60 * dt); e.jy += e.jv * dt; if (e.jy <= 0) { e.jy = 0; e.jv = 0; e.landT = 0.24; } }
   const ud = e.obj.userData, want = e.jy > 0.08 ? 1 : 0; ud.tuck += (want - ud.tuck) * Math.min(1, dt * (want ? 14 : 18));
   if (e.landT > 0) e.landT -= dt;
   ud.rise = e.jy ? Math.max(-1, Math.min(1, e.jv / 4)) : 0; ud.squat = e.landT > 0 ? Math.sin(Math.min(1, e.landT / 0.24) * Math.PI) * 0.34 : 0;
@@ -2797,6 +2842,143 @@ function jumpStep(e, dt) {
 }
 const ROLL_T = 0.44;
 function rollPose(e, t) { const k = t / ROLL_T; e.obj.userData.roll = k > 0 && k < 1 ? k : 0; }
+// ---------- gliding: hold the jump key in the air to open the wing; wind springs throw you up high ----------
+const wing = (() => {
+  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(3, 1.15, 14, 4).rotateX(-Math.PI / 2), q = geo.attributes.position, col = [], a = new THREE.Color('#e2483a'), b = new THREE.Color('#ffd98a');
+  for (let i = 0; i < q.count; i++) { const x = q.getX(i), z = q.getZ(i), u = Math.abs(x) / 1.5; q.setZ(i, z * (1 - u * 0.55) - u * u * 0.35); q.setY(i, 0.42 * (1 - u * u) - Math.max(0, -z) * 0.12); const c = u > 0.82 || Math.abs(x) < 0.12 || Math.abs(Math.abs(x) - 0.78) < 0.12 ? b : a; col.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+  g.add(new THREE.Mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  const wood = new THREE.MeshToonMaterial({ color: '#8a5a32' }), bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 6).rotateZ(Math.PI / 2), wood); bar.position.y = -0.32; g.add(bar);
+  for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.78, 5), wood); m.position.set(s * 0.52, 0, 0); m.rotation.z = s * -0.62; g.add(m); }
+  g.visible = false; scene.add(g); return g;
+})();
+let wingK = 0, sprung = false;
+const wingHold = () => { const y = wing.position.y - 0.32 * wing.scale.y, rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw); _gl.set(wing.position.x - rx * 0.3, y, wing.position.z - rz * 0.3); _gr.set(wing.position.x + rx * 0.3, y, wing.position.z + rz * 0.3); reachArms(player.obj, { L: _gl, R: _gr }, wingK); };
+function stepGlide() {
+  const over = inLava(player.pos.x, player.pos.z), held = input.keys.has(BINDS.jump) || (player.jy > 0 && input.pad.jump);
+  if (over && player.jy > 0 && player.jy < 1.5 && player.jv < 3) { player.jv = 6; FX.rise(V(player.pos.x, height(player.pos.x, player.pos.z), player.pos.z), '#ffb060'); }   // hot air over lava pushes you up: you never land in it
+  if (!player.jy) sprung = false;
+  if (sprung && input.pressed.has('jump')) sprung = false;   // tap the jump key: fold the wing and drop
+  gliding = !!player.jy && !riding && !dgn && player.jv < 2 && (sprung || over || (held && (gliding || player.jy > 0.7)));
+}
+function updateWing(dt) {
+  const U = player.obj.userData; wingK += ((gliding ? 1 : 0) - wingK) * Math.min(1, dt * 9); wing.visible = wingK > 0.04 && player.obj.visible;
+  if (gliding) { U.tuck = Math.min(U.tuck, 0.3); U.rise = 0; if (!U.rideHold) U.rideHold = wingHold; player.obj.rotation.x += (0.32 - player.obj.rotation.x) * Math.min(1, dt * 5); }
+  else if (U.rideHold === wingHold) U.rideHold = null;
+  if (wing.visible) { wing.position.set(player.pos.x + Math.sin(player.yaw) * 0.25, player.obj.position.y + 2.12, player.pos.z + Math.cos(player.yaw) * 0.25); wing.rotation.set(0.1 + Math.sin(elapsed * 3) * 0.03, player.yaw, -(player.obj.rotation.z || 0) * 1.6 + Math.sin(elapsed * 2.1) * 0.03, 'YXZ'); wing.scale.setScalar(Math.max(0.05, wingK)); }
+}
+const SPRINGS = [];
+function buildSprings() {
+  const spots = [[20, -4], [-24, -26]]; for (const z of [-95, -150, -205, -260, -312, -495, -550, -605, -660]) { const R = roadAt(z); if (R) spots.push([roadCenter(R, z) + (spots.length % 2 ? 7 : -7), z]); }
+  for (const c of CAMPS) spots.push([c.x + 7, c.z + 6]);
+  const geo = new THREE.TorusGeometry(1, 0.05, 5, 28).rotateX(Math.PI / 2);
+  for (const [sx, sz] of spots) {
+    let x = sx, z = sz, ok = false; for (let i = 0; i < 40 && !ok; i++) { const a = i * 2.4, d = i * 0.22; x = sx + Math.cos(a) * d; z = sz + Math.sin(a) * d; ok = walkable(x, z) && height(x, z) > WATER_Y + 0.6 && !world.colliders.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 2.2) && !CAMPS.some(c => Math.hypot(c.x - x, c.z - z) < 5.5); }
+    if (!ok) continue;
+    const g = new THREE.Group(); for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: i % 2 ? '#bff4ff' : '#ffffff', transparent: true, opacity: 0.6, depthWrite: false })); g.add(m); }
+    g.position.set(x, height(x, z), z); scene.add(g); SPRINGS.push({ x, z, g });
+  }
+}
+buildSprings();
+let springT = 0;
+function updateSprings(dt) {
+  springT -= dt;
+  for (const s of SPRINGS) { const d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z); s.g.visible = d < visD() + 20 && !dgn; if (!s.g.visible) continue;
+    s.g.children.forEach((m, i) => { const k = (elapsed * 0.45 + i / 5) % 1; m.position.y = 0.15 + k * 4.6; m.scale.setScalar(1.25 - k * 0.6 + Math.sin(k * 9 + elapsed * 2) * 0.05); m.scale.y = 1; m.material.opacity = 0.55 * Math.sin(k * Math.PI) * Math.min(1, Math.max(0, camera.position.distanceTo(s.g.position) - 2.5) / 4); });
+    if (d < 1.4 && springT <= 0 && !riding && !player.sitOn && !(engaged && engaged.state === 'aggro') && (player.jy || 0) < 2) { springT = 1.5; player.jy = Math.max(0.01, player.jy || 0); player.jv = 21; sprung = true; navPath = null; SFX.play('dodge'); ringFx(player.pos, 2.4, '#dffaff', 0.6); FX.rise(V(s.x, height(s.x, s.z), s.z), '#dffaff');
+      if (!state.flags.glided) { state.flags.glided = true; UI.toast(t('glideHint', { key: keyName(BINDS.jump) }), 4200); } }
+  }
+}
+// ---------- the way to go: an arrow on screen with the distance; T changes what it points to ----------
+let markMode = 'quest';
+const nearestOf = L => L.reduce((b, p) => { const d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z); return !b || d < b.d ? { x: p.x, z: p.z, d } : b; }, null);
+const markSpots = m => m === 'camp' ? CAMPS.filter(c => !(state.camps || {})[campId(c)]) : m === 'chest' ? SPOTS.filter(s => s.kind === 'chest' && !found()[s.id]) : m === 'spring' ? SPRINGS : [];
+let markT = 0, markHere = null;
+function markTarget() {   // where the arrow, the trail and the map point now
+  if (dgn || !state.flags) return null;
+  if (markMode === 'quest') return trailTarget() || bondGoal();
+  if (elapsed >= markT || !markHere) { markT = elapsed + 1; const L = markSpots(markMode).filter(p => markMode !== 'spring' || Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > 6); markHere = nearestOf(L); }
+  return markHere;
+}
+let bondG = null, bondT = -1;
+function bondGoal() {   // while you still have to bond: the nearest wild Kin you do not have yet
+  const f = state.flags; if (!f.license || (f.bondCount || 0) >= 2) return null; if (elapsed < bondT) return bondG; bondT = elapsed + 1;
+  const have = new Set(state.party.map(k => k.species)); bondG = nearestOf(wilds.filter(w => w.state === 'wander' && !w.passive && !w.boss && !w.elite && !w.hollow && !w.trainer && !w.creation && !have.has(w.species)).map(w => w.pos)) || nearestOf(ZONES.filter(q => !have.has(q.species) && (!q.needsFlag || f[q.needsFlag]) && q.z > -80)); return bondG;
+}
+function nextMark() {
+  const order = ['quest', 'camp', 'chest', 'spring']; let i = order.indexOf(markMode);
+  do { i = (i + 1) % order.length; } while (i && !markSpots(order[i]).length);
+  markMode = order[i]; markHere = null; trailT = 0; SFX.play('ui'); UI.toast(t('mark_' + markMode), 1800);
+}
+const markEl = $('mark'), markArrow = markEl.querySelector('svg'), markTxt = markEl.querySelector('b'), _mk = V(0, 0, 0); let markShown = '';
+function updateMark() {
+  const tg = phase === 'play' && !engaged && !UI.isBusy() && !camShot ? markTarget() : null, d = tg ? Math.hypot(tg.x - player.pos.x, tg.z - player.pos.z) : 0;
+  if (!tg || d < 5) { if (markShown !== '') { markShown = ''; markEl.style.display = 'none'; } return; }
+  _mk.set(tg.x, height(tg.x, tg.z) + 4.4, tg.z).applyMatrix4(camera.matrixWorldInverse); const behind = _mk.z > -0.5; _mk.applyMatrix4(camera.projectionMatrix);
+  let x = _mk.x, y = -_mk.y; if (behind) { x = -x; y = Math.abs(y) + 1; }
+  const mx = 1 - 470 / innerWidth, top = 1 - 230 / innerHeight, bot = 1 - 330 / innerHeight, off = behind || Math.abs(x) > mx || y < -top || y > bot;
+  if (off) { const k = Math.min(mx / Math.max(1e-3, Math.abs(x)), (y < 0 ? top : bot) / Math.max(1e-3, Math.abs(y))); x *= k; y *= k; }
+  const px = (x + 1) / 2 * innerWidth, py = (y + 1) / 2 * innerHeight, txt = (markMode === 'quest' ? '' : t('markS_' + markMode) + ' ') + (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m');
+  if (markShown !== txt) { if (!markShown) markEl.style.display = 'flex'; markShown = txt; markTxt.textContent = txt; markEl.style.color = { quest: '#ffd24a', camp: '#ffab5a', chest: '#ffe9b0', spring: '#aef0ff' }[markMode]; }
+  markEl.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%)`; markArrow.style.transform = `rotate(${off ? Math.atan2(y * innerHeight, x * innerWidth) + Math.PI / 2 : Math.PI}rad)`;
+}
+// far goals: the trail follows the road there, not a straight line through hills and water
+function guidePoint(tg) {
+  const far = Math.abs(tg.z - player.pos.z); if (far < 55 || markMode !== 'quest') return tg; const s = Math.sign(tg.z - player.pos.z), z = player.pos.z + s * 42, R = roadAt(z);
+  return R ? { x: roadCenter(R, z), z } : tg;
+}
+// ---------- Kin at your camps, and a partner that helps you gather ----------
+const crews = {};   // the working Kin drawn at a camp near you
+const itemList = o => Object.entries(o).filter(([, n]) => n > 0).map(([k, n]) => n + ' ' + t('it_' + k)).join(', ');
+function campCrew(c) {
+  const id = campId(c), near = !dgn && Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 55, want = near ? crewOf(state, id) : [], C = crews[id] || (crews[id] = { list: [], crate: null });
+  for (const a of C.list.slice()) if (!want.includes(a.kin)) { scene.remove(a.obj); if (a.blob) scene.remove(a.blob); if (a.node) scene.remove(a.node); C.list.splice(C.list.indexOf(a), 1); }
+  for (const k of want) if (!C.list.some(a => a.kin === k)) {
+    const obj = buildKin(k.species, { scale: kinScale(k), stage: kinStage(k), path: k.path }); scene.add(obj);
+    let n = C.list.length, sx = c.x, sz = c.z; for (let i = 0; i < 30; i++) { const an = n * 2.1 + 0.6 + i * 0.7, R = 4.6 + (i % 4) * 0.8; sx = c.x + Math.cos(an) * R; sz = c.z + Math.sin(an) * R; if (walkable(sx, sz) && !world.colliders.some(q => Math.hypot(q.x - sx, q.z - sz) < q.r + 1.3) && !C.list.some(a => Math.hypot(a.sx - sx, a.sz - sz) < 2.4)) break; }
+    const ty = SPECIES[k.species].type, node = envObj(/forge|storm/.test(ty) ? 'rock0' : 'bush0', sx, height(sx, sz), sz, n, /forge|storm/.test(ty) ? 0.8 : 0.7); if (node) scene.add(node);
+    const out = Math.atan2(sx - c.x, sz - c.z), a = { kin: k, obj, node, sx, sz, wx: sx - Math.sin(out) * 1.35, wz: sz - Math.cos(out) * 1.35, pos: V(c.x + Math.sin(out) * 2.6, 0, c.z + Math.cos(out) * 2.6), yaw: out, speed: 0, st: 'go', t: 0, n: 0 };
+    place(a, 1); C.list.push(a);
+  }
+  if (want.length && !C.crate) { let q = null; for (let i = 0; i < 16 && !q; i++) { const an = 0.65 + i * 0.4, x = c.x + Math.sin(an) * 3.3, z = c.z + Math.cos(an) * 3.3; if (walkable(x, z) && !world.colliders.some(k => Math.hypot(k.x - x, k.z - z) < k.r + 0.7)) q = { x, z }; } q = q || { x: c.x + 2.6, z: c.z + 2 }; C.box = q; const g = new THREE.Group(), w = new THREE.MeshToonMaterial({ color: '#a8713c' }), d = new THREE.MeshToonMaterial({ color: '#7a4c26' }); const b = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.65), w); b.position.y = 0.28; g.add(b); for (const x of [-0.36, 0.36]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.7), d); s.position.set(x, 0.29, 0); g.add(s); }
+    const f = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 1), new THREE.MeshToonMaterial({ color: '#e0a040' })); f.scale.set(1.25, 0.6, 0.9); f.position.y = 0.55; g.add(f); g.userData.fill = f; g.position.set(q.x, height(q.x, q.z), q.z); g.rotation.y = 0.6; scene.add(g); C.crate = g; }
+  if (C.crate) { C.crate.visible = near && (want.length > 0 || crateCount(workOf(state, id)) > 0); C.crate.userData.fill.visible = crateCount(workOf(state, id)) > 0; }
+  return C;
+}
+let crewT = 0;
+function updateCamps(dt) {
+  stepWork(state, dt, k => SPECIES[k.species].type, (k, it) => { k.xp += 4; while (k.level < 100 && k.xp >= xpToNext(k.level)) { k.xp -= xpToNext(k.level); k.level++; UI.toast(t('levelUp', { kin: kinName(k), lv: k.level }), 2200); } });
+  if ((crewT -= dt) <= 0) { crewT = 0.5; for (const c of CAMPS) campCrew(c); }
+  for (const id in crews) for (const a of crews[id].list) {
+    const c = CAMPS[+id.slice(1)]; a.t -= dt; const go = (x, z) => { const hd = Math.atan2(x - a.pos.x, z - a.pos.z), d = Math.hypot(x - a.pos.x, z - a.pos.z); a.yaw = turnTo(a.yaw, hd, dt * 4); ease1(a, d < 0.25 ? 0 : 1.5 * Math.max(0.1, Math.cos(a.yaw - hd)), dt, 3, 6); a.pos.x += Math.sin(a.yaw) * a.vs * dt; a.pos.z += Math.cos(a.yaw) * a.vs * dt; return d < 0.45; };
+    if (a.st === 'go') { if (go(a.wx, a.wz)) { a.st = 'work'; a.n = 4 + (Math.random() * 3 | 0); a.t = 0.6; } }
+    else if (a.st === 'work') { ease1(a, 0, dt); a.yaw = turnTo(a.yaw, Math.atan2(a.sx - a.pos.x, a.sz - a.pos.z), dt * 5);
+      if (a.t <= 0) { if (a.n-- > 0) { a.t = 1.7 + Math.random() * 0.8; a.hitAt = 0.45; startAtk(a, 'melee', 0.45, 0.6); } else { a.st = 'back'; } }
+      if (a.hitAt > 0 && (a.hitAt -= dt) <= 0) { burstFx(V(a.sx, height(a.sx, a.sz) + 0.5, a.sz), /rock/.test(a.node?.name || '') ? '#d8c8a8' : '#9fd87a', 5, 0.06); if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) < 14) SFX.play('swing'); } }
+    else if (a.st === 'back') { if (go(crews[id].box.x + (a.sx - crews[id].box.x) * 0.3, crews[id].box.z + (a.sz - crews[id].box.z) * 0.3)) { a.st = 'rest'; a.t = 1 + Math.random() * 3; } }
+    else { ease1(a, 0, dt); if (a.t <= 0) a.st = 'go'; }
+    a.speed = a.vs || 0; place(a, dt); stepAtk(a, dt); a.obj.userData.anim(dt, a.speed, 0);
+  }
+}
+async function workMenu() {
+  const c = CAMPS.reduce((b, q) => (Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(b.x - player.pos.x, b.z - player.pos.z) ? q : b)), id = campId(c), w = workOf(state, id), crew = crewOf(state, id), n = crateCount(w);
+  const A = []; if (n) A.push(['get', t('workGet')]); if (crew.length < CREW_MAX && state.party.some((k, i) => i !== state.active && !k.job)) A.push(['send', t('workSend')]); if (crew.length) A.push(['call', t('workCall')]); A.push(['', t('close')]);
+  const info = [crew.length ? t('workCrew', { list: crew.map(k => kinName(k)).join(', ') }) : t('workNone')]; info[0] += ' ' + (n ? t('workReady', { list: itemList(w.store) }) : crew.length ? t('workEmpty') : '');
+  const a = (A[await UI.say(t('campfire'), info, A.map(q => q[1]))] || [''])[0];
+  if (a === 'get') { for (const [k, q] of Object.entries(w.store)) if (ITEMS[k] && q > 0) addItem(k, q); w.store = {}; save(); }
+  else if (a === 'send') { const L = state.party.filter((k, i) => i !== state.active && !k.job), i = await UI.say(t('campfire'), [t('workWho')], [...L.map(k => kinName(k) + ' (' + JOBS[SPECIES[k.species].type].filter((q, j, l) => l.indexOf(q) === j).map(q => t('it_' + q)).join(', ') + ')'), t('close')]); const k = L[i]; if (!k) return;
+    k.job = id; k.workT = 0; if (state.party[state.echo] === k) state.echo = -1; UI.renderParty(state); crewT = 0; SFX.kin(k.species, 2, 0.8); UI.toast(t('workOn', { kin: kinName(k) }), 2600); save(); }
+  else if (a === 'call') { const i = await UI.say(t('campfire'), [t('workWho')], [...crew.map(k => kinName(k)), t('close')]); const k = crew[i]; if (!k) return; delete k.job; crewT = 0; UI.renderParty(state); save(); }
+}
+// out in the world your partner trots over to a bush or vein near you and gathers it
+let fetchT = 0;
+function kinFetch(dt) {
+  if (!comp || engaged || riding || dgn || comp.action || gliding) { if (comp) comp.fetch = null; return; }
+  if (!comp.fetch) { if ((fetchT -= dt) > 0) return; fetchT = 1; const o = pickObjs.find(o => pickReady(o) && Math.hypot(o.p.x - player.pos.x, o.p.z - player.pos.z) < 9); if (o) comp.fetch = { o, t: 9, hit: 0 }; return; }
+  const F = comp.fetch, p = F.o.p; F.t -= dt; if (F.t <= 0 || !pickReady(F.o) || Math.hypot(p.x - player.pos.x, p.z - player.pos.z) > 13) { comp.fetch = null; fetchT = 2; return; }
+  if (F.hit > 0) { comp.yaw = turnTo(comp.yaw, Math.atan2(p.x - comp.pos.x, p.z - comp.pos.z), dt * 9); if ((F.hit -= dt) <= 0) { usePick(F.o); burstFx(V(p.x, height(p.x, p.z) + 0.6, p.z), '#9fd87a', 8, 0.07); comp.mood = { k: 'cheer', t: 0.9 }; comp.fetch = null; } }
+  else if (Math.hypot(p.x - comp.pos.x, p.z - comp.pos.z) < 1.75) { F.hit = 0.42; startAtk(comp, 'melee', 0.42, 0.5); }
+}
 function updatePlayer(dt) {
   let mv = moveVector();
   // tap or click on the ground: walk there around houses, trees and water
@@ -2817,8 +2999,8 @@ function updatePlayer(dt) {
   if (tapMark.visible) tapMark.scale.setScalar(1 + Math.sin(performance.now() * 0.008) * 0.12);
   const f = V(-Math.sin(camYaw), 0, -Math.cos(camYaw)), r = V(Math.cos(camYaw), 0, -Math.sin(camYaw));
   const dir = f.multiplyScalar(-mv.y).add(r.multiplyScalar(mv.x));
-  const depth = WATER_Y - height(player.pos.x, player.pos.z), swim = depth > 1.0 && !riding;
-  const waterK = riding ? 1 : swim ? (mv.run ? 0.42 : 0.55) : depth > 0.25 ? 0.65 : 1;   // wading and swimming are slower
+  const depth = WATER_Y - height(player.pos.x, player.pos.z), swim = depth > 1.0 && !riding && !((player.jy || 0) > depth);
+  const waterK = riding ? 1 : gliding ? 1.45 : (player.jy || 0) > depth ? 1 : swim ? (mv.run ? 0.42 : 0.55) : depth > 0.25 ? 0.65 : 1;   // wading and swimming are slower
   const sp = (mv.run ? 7.6 : 4.6) * (riding ? 1.75 : (worn('boots') ? 1.1 : 1) * (galeT > 0 ? 1.15 : 1) * (hs || chargeT > 0.22 ? 0.4 : 1)) * waterK * Math.min(1, dir.length());   // walk and run speeds the step animations are timed for; faster on your Kin
   if (player.sitOn) {   // sitting: any move stands you up
     const S = player.sitOn;
@@ -2830,14 +3012,15 @@ function updatePlayer(dt) {
   vel.lerp(want, Math.min(1, dt * (want.lengthSq() > vel.lengthSq() ? 9 : 12)));
   player.speed = vel.length(); if (player.speed < 0.15) { vel.set(0, 0, 0); player.speed = 0; }
   if (player.speed > 0) {
-    const next = player.pos.clone().addScaledVector(vel, dt);
-    if ((walkable(next.x, next.z) || rideCanCross(next.x, next.z) || heroWater(next.x, next.z)) && canWalkZ(next.x, next.z)) player.pos.copy(next); else vel.multiplyScalar(0.5);
+    const g0 = height(player.pos.x, player.pos.z), kept = slideMove(player.pos, vel.x * dt, vel.z * dt); if (kept < 0.95) vel.multiplyScalar(1 - Math.min(0.5, dt * 8 * (1 - kept)));
+    if (player.jy > 0 && (gliding || player.jy > 1.6)) player.jy = Math.max(0.01, player.jy + g0 - height(player.pos.x, player.pos.z));   // in a glide you keep your height while the ground falls away
+    if (!dgn && !canWalkZ(player.pos.x + vel.x, player.pos.z + vel.z) && elapsed > edgeT) { edgeT = elapsed + 9; UI.toast(t('seaEdge'), 2600); }
     if (want.lengthSq() > 0 && !hs && !(chargeT > 0.22)) player.yaw = Math.atan2(want.x, want.z);
   }
-  resolveCollisions(player.pos, 0.4, world.colliders);
+  resolveCollisions(player.pos, 0.4, world.colliders, player.jy || 0);
   for (const n of npcs) if (n.cond()) resolveCollisions(player.pos, 0.4, [{ x: n.pos.x, z: n.pos.z, r: 0.5 }]);
   // jump arc: up fast, a short float at the top, down a little faster; the legs tuck in the air
-  const wasUp = player.jy > 0; jumpStep(player, dt);
+  const wasUp = player.jy > 0; stepGlide(); jumpStep(player, dt);
   if (wasUp && !player.jy) { SFX.play('land'); ringFx(player.pos, 0.6, '#e8dcc0', 0.25); }
   const ud = player.obj.userData;
   // swimming: the body leans forward so the walk becomes a kick, head just above the surface; treading water when still
@@ -2910,6 +3093,7 @@ function handleActions() {
   if (phase !== 'play' || UI.isBusy()) return;
   for (const k of ['1', '2', '3', '4']) if (P.has(k)) useMove(+k - 1);
   if (P.has('ride')) toggleRide();
+  if (P.has('mark')) nextMark();
   if (P.has('burst')) tetherBurst();
   if (P.has('bag')) useItem('bag');
   for (let i = 0; i < 5; i++) if (P.has('q' + i) && quick()[i]) useItem(quick()[i]);
@@ -2988,13 +3172,13 @@ function frame() {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); findCamps(); checkIndex(dt); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
     SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss)); if ((placeT -= dt) <= 0) { placeT = 0.6; soundPlace(); }
-    updatePlayer(dt); updateHero(dt); updateThrown(dt); autoFight(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); for (const f of fxUpd) f(elapsed); updateBurst(dt); updateDungeons(dt); updateBodies(); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
+    updatePlayer(dt); updateHero(dt); updateThrown(dt); autoFight(dt); kinFetch(dt); updateComp(dt); updateSprings(dt); updateWing(dt); updateCamps(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); for (const f of fxUpd) f(elapsed); updateBurst(dt); updateDungeons(dt); updateBodies(); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
-    if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 8.2 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
+    if (player.rollT > 0) { slideMove(player.pos, player.rollDir.x * 8.2 * dt, player.rollDir.z * 8.2 * dt, (x, z) => walkable(x, z) && canWalkZ(x, z));
       rollPose(player, ROLL_T - player.rollT); player.yaw = Math.atan2(player.rollDir.x, player.rollDir.z); }
     else { player.obj.userData.roll = 0; if (player.obj.rotation.x) player.obj.rotation.x = 0; }
     if ((mapT -= dt) <= 0) { mapT = 0.1;   // minimap: camps (orange), the goal (gold), Kin fighting you (red), chests not yet opened (light)
-      const g = trailTarget(), marks = CAMPS.map(c => ({ x: c.x, z: c.z, color: '#ff9a3a' }));
+      const g = markTarget(), marks = CAMPS.map(c => ({ x: c.x, z: c.z, color: '#ff9a3a' }));
       SPOTS.forEach(sp => { if (sp.kind === 'chest' && !found()[sp.id]) marks.push({ x: sp.x, z: sp.z, color: '#ffe9b0', r: 2.5 }); });
       if (engaged) marks.push({ x: engaged.pos.x, z: engaged.pos.z, color: '#ff4040' });
       if (shower) marks.push({ x: shower.x, z: shower.z, color: '#7fe8ff', r: 5 });
@@ -3009,7 +3193,7 @@ function frame() {
     // a fight you walked (or were carried) far away from ends: the far Kin calms down and the camera lets go
     if (engaged && flat(engaged.pos, player.pos) > 28 && !engaged.boss) { const w = engaged; engaged = null; if (w.state === 'aggro') { w.state = 'wander'; w.hp = w.maxHp; w.wind = null; clearTelegraph(w); } }
     if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }
-    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) { if (w.blob) w.blob.visible = false; return; } wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); attackMotion(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(bodyS(w) * (1 + Math.max(0, w.flashT) * 0.9)); } } });
+    wilds.slice().forEach(w => { const far = flat(w.pos, player.pos) > visD() + 5 && !w.boss; w.obj.visible = !far; if (far) { if (w.blob) w.blob.visible = false; return; } wildAI(w, dt); if (w.obj.parent) { resolveCollisions(w.pos, 0.5, world.colliders); if (!walkable(w.pos.x, w.pos.z) && w.zone) w.pos.lerp(V(w.zone.x, 0, w.zone.z), 0.05); place(w, dt); attackMotion(w, dt); if (w.wind) w.obj.userData.atk = { kind: w.wind.mv.kind, side: w.wind.side || 1, p: Math.max(-1, -w.wind.t / w.wind.dur) }; else stepAtk(w, dt); w.obj.userData.anim(dt, w.speed, w.wind ? 1 : 0); if (w.flashT > 0 && w.fadeT <= 0) { w.flashT -= dt; w.obj.scale.setScalar(bodyS(w) * (1 + Math.max(0, w.flashT) * 0.9)); } } });
     updateProjectiles(dt); updateSpawns(dt); updateCreations(dt, { player: player.pos, wilds, spawnWild, removeWild, ready: !!(state.flags.license && comp), far: visD() + 5 }); updateShards(dt);
     UI.setEchoCd(Math.max(0, echoCd) / ECHO_CD);
     updateNpcs(dt);
@@ -3034,7 +3218,7 @@ function frame() {
   world.update(dt, elapsed, player.pos, phase === 'title' ? 16.6 : state.time ?? 16, camera);   // the title is always a warm late afternoon
   if (dgn) { const F = scene.fog, fire = dgn.puzzle === 'fire'; F.color.set(fire ? '#2a1512' : '#12202a'); F.near = 14; F.far = 58; world.sun.intensity = 0.35; world.hemi.intensity = 0.1; }   // caves: dark, close fog
   renderer.toneMappingExposure = 1.05;
-  updateConvo(dt); updateCamera(dt); world.setSkyCenter(camera.position);
+  updateConvo(dt); updateCamera(dt); camera.updateMatrixWorld(); updateMark(); world.setSkyCenter(camera.position);
   cullBaked(camera.position, camera.far * 0.85);
   if (cine.enabled) {   // sun rays by day, faint moon rays at night, none in caves; soft background while talking
     cine.sunDir.copy(LIGHTFX.sunDir.value); const I = dgn ? 0 : world.sun.intensity / 2.6; cine.sunCol.copy(world.sun.color).multiplyScalar(0.3 * I); cine.rays = world.raining || dgn ? 0 : 1;
@@ -3070,7 +3254,7 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { SFX, get pickObjs() { return pickObjs; }, colliders: () => world.colliders, heroStrike, throwItem, addItem, get shots() { return shots.length; }, inv, worn, atCamp, get tetherV() { return tether; }, cine, mirror, jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { trailTarget, springs: SPRINGS, get gliding() { return gliding; }, CAMPS, player, height, canWalkZ, canGo, gainXP, startAtk, get comp() { return comp; }, SFX, get pickObjs() { return pickObjs; }, colliders: () => world.colliders, heroStrike, throwItem, addItem, get shots() { return shots.length; }, inv, worn, atCamp, get tetherV() { return tether; }, cine, mirror, jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
 // "Try it" in My workplace opens the game with window.__try = { name }: it starts at once beside that creation. Nothing is saved.
 if (window.__try) {
   const c = creations.find(q => q && q.home && q.e.name === window.__try.name) || null;
