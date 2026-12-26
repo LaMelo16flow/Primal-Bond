@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.42.0 (2026-12-26)
+
+- New recorded sounds for fights, items, steps and menus, and a voice for every Kin
+- Forest, night, wind, rain, cave and lava sounds around you
+- New music for bosses, Ashveil and caves
+
 ## 0.41.0 (2026-12-25)
 
 - You can attack yourself: click or X for three blows, hold for a strong shot

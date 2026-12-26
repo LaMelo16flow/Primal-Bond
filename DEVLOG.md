@@ -510,3 +510,10 @@ First playable build.
 - New: ember bomb, Tether net, ward and gale tonics, 3 hero gear and 3 Kin charms (one worn each). Kin leave thread and a material of their Lineage; new herb and ember plants to gather
 - Controller: X is now the hero's attack (it was Kin move 1)
 - Test: `items.py`
+
+## v0.42.0 — 2026-12-26: recorded sounds
+
+- 53 sounds, 6 nature loops and 3 music tracks made with ElevenLabs on the owner's account (2,410 credits), cut, trimmed and brought to one level
+- `js/audio.js`: `play(name)` uses the recorded file with a small pitch change each time; the old live sound is the fallback. `kin(species, distance)` is a Kin's voice: when a fight starts, now and then with its attacks, when it is beaten, fed or ridden, and wild Kin calling nearby. `place(track, nature)` sets the music and nature of a place. A limiter stops many loud sounds from crackling
+- `soundPlace` in `main.js` chooses by region, day or night, rain and caves
+- Test: `sound.py`

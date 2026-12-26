@@ -361,14 +361,14 @@ function hitWild(w, power, moveType, atkOverride = null, hero = false) {
   if (w.wind && (mult > 1 || hero === 'big') && !w.boss) { w.wind = null; clearTelegraph(w); w.nextAtk = 1.2; const [ix, iy] = screenPos(w.pos); UI.floatText(ix, iy - 40, t('interrupt'), true, '#ffd36e'); }
   tether = Math.min(100, tether + (hero === true ? 2.5 : 7) * (worn('bell') ? 1.3 : 1));
   if (w.state === 'wander') engage(w);
-  if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t(w.species === 'kharnox' ? 'bossPhase2k' : 'bossPhase2'), 2600); shake = 0.6; SFX.play('roar'); ringFx(w.pos, 9, w.species === 'kharnox' ? '#ff7a2a' : '#7be06a', 0.9); }
+  if (w.boss && !w.phase2 && w.hp <= w.maxHp * 0.55) { w.phase2 = true; w.spd += 1.2; UI.toast(t(w.species === 'kharnox' ? 'bossPhase2k' : 'bossPhase2'), 2600); shake = 0.6; bossVoice(w); ringFx(w.pos, 9, w.species === 'kharnox' ? '#ff7a2a' : '#7be06a', 0.9); }
   if (!w.boss && !w.enraged && w.state === 'aggro' && w.hp <= w.maxHp * 0.45 && w.hp > w.maxHp * 0.25) { w.enraged = true; w.spd *= 1.25; }
   if (w.state === 'aggro' && !w.creation && w.hp <= w.maxHp * 0.25 && w.hp > 0) { w.state = 'calm'; w.wind = null; clearTelegraph(w); SFX.play('calm'); kinLog(w.species).calm++; }
   if (w.hp <= 0) {
     if (w.story) { w.hp = 1; w.state = 'calm'; return; }
     feat('knockout'); if (comp) setTimeout(() => { if (comp && !engaged) { comp.mood = { k: 'cheer', t: 1.3 }; SFX.play('quest'); FX.rise(V(comp.pos.x, height(comp.pos.x, comp.pos.z), comp.pos.z), '#ffe08a'); } }, 1600);
     w.state = 'flee'; w.fadeT = 2.4; w.down = { t: 0, dir: V(w.pos.x - from.x, 0, w.pos.z - from.z).normalize(), spin: (Math.random() < 0.5 ? -1 : 1) };
-    slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam');
+    slowMo = Math.max(slowMo, 0.45); hitStop = Math.max(hitStop, 0.18); shake = Math.max(shake, w.boss ? 0.9 : 0.5); SFX.play('slam'); SFX.kin(w.species, 4, 0.7, 0.1);
     burstFx(V(w.pos.x, height(w.pos.x, w.pos.z) + 0.8, w.pos.z), TYPES[SPECIES[w.species].type]?.color || '#ffffff', 22, 0.14);
     UI.toast(t('fled', { kin: w.displayName || SPECIES[w.species].name }));
     if (w.elite) addShards(1);
@@ -406,7 +406,7 @@ function useItem(k) {
   else if (k === 'ore') {   // ore makes your partner stronger, at a camp's fire
     if (!CAMPS.some(c => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) < 4)) return UI.toast(t('oreNeedsCamp'), 2400);
     comp.kin.forge = (comp.kin.forge || 0) + 1; UI.toast(t('oreUsed', { kin: SPECIES[comp.kin.species].name, n: comp.kin.forge }), 2400); }
-  I[k]--; SFX.play('bond'); UI.renderItems(I, useItem); UI.renderParty(state); save();
+  I[k]--; SFX.play(['potion', 'ward', 'gale'].includes(k) ? 'drink' : 'bond'); if (comp && ['berry', 'fish', 'treat'].includes(k)) SFX.kin(comp.kin.species, 2, 0.6, 0.35); UI.renderItems(I, useItem); UI.renderParty(state); save();
 }
 // ---------- things to throw: an arc from the hand, then a blast or a net of light ----------
 const thrown = [], nets = [], peaceful = w => w.passive && w.state !== 'aggro';   // quiet herds are left alone until you challenge one
@@ -419,7 +419,7 @@ function throwItem(k) {
   setTimeout(() => { if (phase !== 'play') { I[k]++; UI.renderItems(I, useItem); return; }
     if (w && w.state !== 'flee') to.copy(w.pos); const a = player.obj.userData.handAt ? player.obj.userData.handAt(1, V()) : V(player.pos.x, height(player.pos.x, player.pos.z) + 1.4, player.pos.z);
     const m = k === 'bomb' ? new THREE.Mesh(new THREE.IcosahedronGeometry(0.19, 1), toon('#7a4a5c', 0xff5a10, 0.8)) : new THREE.Mesh(new THREE.TorusKnotGeometry(0.13, 0.045, 32, 5), new THREE.MeshBasicMaterial({ color: '#ffe08a' })); scene.add(m);
-    thrown.push({ k, m, a, b: V(to.x, height(to.x, to.z) + 0.4, to.z), t: 0, dur: 0.3 + a.distanceTo(to) * 0.035, rib: FX.ribbon(k === 'bomb' ? '#ffe0a0' : '#fffbe0', k === 'bomb' ? '#ff5a18' : '#ffc24a', 0.26) }); SFX.play('dodge'); }, 330);
+    thrown.push({ k, m, a, b: V(to.x, height(to.x, to.z) + 0.4, to.z), t: 0, dur: 0.3 + a.distanceTo(to) * 0.035, rib: FX.ribbon(k === 'bomb' ? '#ffe0a0' : '#fffbe0', k === 'bomb' ? '#ff5a18' : '#ffc24a', 0.26) }); SFX.play('swing'); }, 330);
 }
 function holdKin(w, sec, net) {   // stops a Kin where it stands; its blow is lost
   if (w.state === 'flee' || w.fadeT > 0) return; w.stunT = Math.max(w.stunT || 0, w.boss ? sec * 0.4 : sec); if (w.wind && !w.boss) { w.wind = null; clearTelegraph(w); }
@@ -430,8 +430,8 @@ function updateThrown(dt) {
   UI.buffs([['treat', treatT], ['ward', wardT], ['gale', galeT]].filter(b => b[1] > 0).map(([k, s]) => [k, Math.ceil(s)]));
   for (let i = thrown.length - 1; i >= 0; i--) { const p = thrown[i]; p.t += dt / p.dur; const k = Math.min(1, p.t); p.m.position.lerpVectors(p.a, p.b, k); p.m.position.y += Math.sin(k * Math.PI) * 1.7; p.m.rotation.x += dt * 11; p.m.rotation.z += dt * 7; p.rib.push(p.m.position);
     if (k < 1) continue; scene.remove(p.m); p.m.geometry.dispose(); p.rib.done = true; thrown.splice(i, 1); const at = p.b.clone().setY(p.b.y - 0.35), atk = heroAtk();
-    if (p.k === 'bomb') { FX.area('forge', at, 3.6); FX.impact('forge', p.b, true); burstFx(p.b, '#ffb040', 18, 0.13); SFX.play('slam'); shake = Math.max(shake, 0.4); for (const w of wilds.slice()) if (w.state !== 'calm' && !peaceful(w) && flat(w.pos, p.b) < 3.6) hitWild(w, 20, 'forge', atk, 'big'); }
-    else { ringFx(p.b, 2.4, '#ffd36e', 0.5); FX.impact('tether', p.b, false); SFX.play('bond'); for (const w of wilds) if (w.state !== 'calm' && !peaceful(w) && flat(w.pos, p.b) < 2.4) { if (w.state === 'wander') engage(w); holdKin(w, 3.5, true); } } }
+    if (p.k === 'bomb') { FX.area('forge', at, 3.6); FX.impact('forge', p.b, true); burstFx(p.b, '#ffb040', 18, 0.13); SFX.play('bomb'); shake = Math.max(shake, 0.4); for (const w of wilds.slice()) if (w.state !== 'calm' && !peaceful(w) && flat(w.pos, p.b) < 3.6) hitWild(w, 20, 'forge', atk, 'big'); }
+    else { ringFx(p.b, 2.4, '#ffd36e', 0.5); FX.impact('tether', p.b, false); SFX.play('net'); for (const w of wilds) if (w.state !== 'calm' && !peaceful(w) && flat(w.pos, p.b) < 2.4) { if (w.state === 'wander') engage(w); holdKin(w, 3.5, true); } } }
   for (let i = nets.length - 1; i >= 0; i--) { const n = nets[i], w = n.w; if (!(w.stunT > 0) || !wilds.includes(w) || w.fadeT > 0) { scene.remove(n.g); n.g.geometry.dispose(); n.g.material.dispose(); nets.splice(i, 1); continue; }
     n.g.position.set(w.pos.x, w.obj.position.y + n.y, w.pos.z); n.g.scale.copy(n.s).multiplyScalar(1 + Math.sin(elapsed * 22) * 0.025); n.g.rotation.y += dt * 0.6; }
 }
@@ -455,7 +455,7 @@ function fireLight(h) {
   const g = h.big ? 0.3 : h.n === 2 ? 0.2 : 0.13, m = new THREE.Mesh(new THREE.IcosahedronGeometry(g, 1), new THREE.MeshBasicMaterial({ color: '#fff6d0' })); m.position.copy(a); scene.add(m);
   shots.push({ m, w: h.w, big: h.big, v: f.clone().multiplyScalar(h.big ? 24 : 21), life: 0.75, power: h.big ? 13 : h.n === 2 ? 6 : 3, side: h.n === 0 ? 1 : h.n === 1 ? -1 : 0, t: 0, rib: FX.ribbon('#fffbe0', '#ffb02a', h.big ? 0.85 : h.n === 2 ? 0.55 : 0.32, 14) });
   FX.blade(V(player.pos.x, y + (h.n === 2 ? 1.15 : 1.05), player.pos.z).addScaledVector(f, 0.15), player.yaw, h.n === 2 ? 0 : 0.35, h.n === 2 ? 1.5 : 1.1, '#fffbe0', '#ffb02a', 0.22, h.n === 1 ? -1 : 1);
-  SFX.play(h.big ? 'goal' : 'dodge'); if (h.big) { shake = Math.max(shake, 0.18); ringFx(player.pos, 1.8, '#ffd36e', 0.35); }
+  SFX.play(h.big ? 'bigshot' : 'swing'); if (h.big) { shake = Math.max(shake, 0.18); ringFx(player.pos, 1.8, '#ffd36e', 0.35); }
 }
 function updateHero(dt) {
   if (player.hurtT > 0) player.hurtT -= dt;
@@ -533,7 +533,7 @@ async function startFishing(sp) {
   if (fishing) return;
   fishGear(true); fishing = { sp, biteAt: elapsed + rand(1.6, 4.5), done: false };
   player.yaw = Math.atan2(sp.x - player.pos.x, sp.z - player.pos.z) || player.yaw; heroAct('pitch_baseball', 1.1);
-  UI.toast(t('fishCast'), 1400); SFX.play('tap');
+  UI.toast(t('fishCast'), 1400); SFX.play('cast_line');
 }
 function updateFishing() {
   if (!fishing) return;
@@ -801,9 +801,10 @@ async function blackout() {
   save();
 }
 
+const bossVoice = w => (['sylvara', 'bastion'].includes(w.species) ? SFX.kin(w.species, 0, 1.4) : SFX.play('roar'));
 function engage(w) {
   if (engaged && engaged !== w) return;
-  engaged = w; w.state = 'aggro'; w.nextAtk = 1.2; SFX.play('warn');
+  engaged = w; w.state = 'aggro'; w.nextAtk = 1.2; SFX.play('warn'); SFX.kin(w.species, Math.min(6, flat(w.pos, player.pos)), w.boss ? 1.3 : 1, 0.25);
   if (!state.flags.fightHint) { state.flags.fightHint = true; if (SETTINGS.autoMoves) setTimeout(() => UI.toast(t('autoHint', { kin: comp ? kinName(comp.kin) : 'Kin' }), 5200), 1900); else UI.showMoveHint(); }
   UI.toast(t(w.hollow ? 'hollowAppears' : 'wildAppears', { kin: w.creation ? w.displayName : SPECIES[w.species].name }));
 }
@@ -823,7 +824,7 @@ function useMove(i) {
   if (!target && ['melee', 'dash', 'proj', 'area'].includes(mv.kind) && !engaged) { /* still allow a show-off */ }
   comp.cds[id] = mv.cd;
   if (player.obj.userData.gesture) player.obj.userData.gesture('command', 0.7);
-  SFX.play('cast', mv.type); FX.cast(mv.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.3, comp.pos.z));
+  SFX.play('cast', mv.type); if (Math.random() < 0.45) SFX.kin(comp.kin.species, 3, 0.55); FX.cast(mv.type, V(comp.pos.x, height(comp.pos.x, comp.pos.z) + 0.3, comp.pos.z));
   lastIds.push(id); if (lastIds.length > 3) lastIds.shift();
   repeatMult = lastIds.length === 3 && lastIds.every(x => x === id) ? 0.6 : 1;      // spamming one move: the wild Kin reads it
   if (repeatMult < 1 && target) { const [px, py] = screenPos(comp.pos, 1); UI.floatText(px, py - 20, t('predictable'), false, '#c9b8a0'); }
@@ -1217,7 +1218,7 @@ function toggleRide() {
   if (riding) { riding = false; player.obj.userData.pose = null; player.obj.userData.straddle = 0; player.obj.position.y = 0; if (comp.rideS) { comp.obj.scale.setScalar(comp.rideS); comp.rideS = 0; comp.rideCfg = null; } player.obj.rotation.x = 0; holdW = 0; player.obj.userData.rideHold = null; if (comp && comp.obj) comp.obj.userData.rideHold = null; UI.toast(t('rideOff'), 1200); return; }
   if (engaged) return UI.toast(t('rideFight'), 1600);
   if (comp.kin.level < 12) return UI.toast(t('rideLevel', { kin: SPECIES[comp.kin.species].name }), 2200);
-  riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = player.obj.position.y || 0.001; player.rideT = 0; SFX.play('bond'); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);   // the seat eases up from the ground: a small hop on
+  riding = true; player.obj.userData.pose = 'sit'; player.obj.userData.straddle = 0.45; player.seatY = player.obj.position.y || 0.001; player.rideT = 0; SFX.play('bond'); SFX.kin(comp.kin.species, 1, 0.8, 0.3); UI.toast(t('rideOn', { kin: SPECIES[comp.kin.species].name }), 1800);   // the seat eases up from the ground: a small hop on
 }
 const _ray = new THREE.Raycaster();
 // how each creature carries you: tall two-legged Kin on their shoulders, four-legged ones on the back, serpents behind the head, winged ones in the air
@@ -1518,7 +1519,7 @@ function updateDungeons(dt) {
       if (Math.hypot(dx, dz) < 1.45) {   // push along the main direction you walk into it
         const ax = Math.abs(dx) > Math.abs(dz), step = Math.min(dt * 2.2, 0.2);
         if (ax) D.sx = THREE.MathUtils.clamp(D.sx + Math.sign(dx) * step, -8, 8); else D.sz = THREE.MathUtils.clamp(D.sz + Math.sign(dz) * step, -8, 8);
-        if (Math.random() < dt * 4) SFX.play('step');
+        if (Math.random() < dt * 4) SFX.play('step', 'ash');
       }
     }
     D.stone.position.set(D.x + D.sx, DG_Y + 0.75, D.z + D.sz);
@@ -1654,7 +1655,7 @@ async function talkMaren() {
       const mp = PLACES.maren, pp = player.pos;
       await sayDuring(M, t('d_wake', { name }), shot(at(mp.x + 3.5, 1.8, mp.z + 2.5), at(mp.x, 1.5, mp.z), at(mp.x + 2.2, 1.7, mp.z + 1.2), at((mp.x + pp.x) / 2, 1.4, (mp.z + pp.z) / 2), 5));
       // the bell rings in the village, then the camera races to the beach where something dark stirs
-      SFX.play('slam'); shake = 0.8; UI.toast('♪ DONG… DONG… ♪', 1800);
+      SFX.play('bell'); shake = 0.8; UI.toast('♪ DONG… DONG… ♪', 1800);
       await shot(at(9, 4, 10), at(5, 2.6, 5), at(8, 3.2, 8.5), at(5, 2.4, 5), 1.6);
       await shot(at(12, 6, 20), at(6, 0.5, 31), at(9, 3, 25), at(6, 0.8, 31), 2.2);
       await sayDuring(M, t('d_bell'), shot(at(mp.x + 2.2, 1.7, mp.z + 1.2), at(mp.x, 1.5, mp.z), at(mp.x + 1.8, 1.6, mp.z + 0.8), at(mp.x, 1.5, mp.z), 2));
@@ -1767,10 +1768,20 @@ function checkTravel() {
     else if (reg === 'ash') travel(p, 'forest', t('areaAshveil'), true);
     else travel(p, 'coast', t('areaCoast'), true);
   }
-  lastRegion = reg;
+  if (reg !== lastRegion) { lastRegion = reg; soundPlace(); }   // the new place is heard at once, also during its arrival scene
   // first steps on each road: the camera flies ahead to show where it leads
   const rd = roadAt(p.z);
   if (rd && !state.flags['road' + ROADS.indexOf(rd)] && phase === 'play' && !engaged) roadIntro(ROADS.indexOf(rd));
+}
+// which music and nature sounds belong to where the hero stands
+let placeT = 0;
+function soundPlace() {
+  const z = player.pos.z, night = isNight(), calm = engaged && engaged.state === 'aggro' ? 0.5 : 1, N = {}, put = (n, v) => { N[n] = +(v * calm).toFixed(2); };
+  if (dgn) { const f = dgn.puzzle === 'fire'; put(f ? 'lava' : 'cave', 0.75); return SFX.place('cave', N); }
+  const ash = lastRegion ? lastRegion === 'ash' : inAshveil(z), wood = lastRegion ? lastRegion === 'thorn' : inThornwood(z);
+  if (ash) { put('lava', 0.4); put('wind', 0.18); } else if (night) put('night', 0.5); else if (wood) put('forest', 0.5); else { put('wind', 0.28); put('forest', 0.16); }
+  if (world.raining && !ash) put('rain', 0.7);
+  SFX.place(ash ? 'ash' : null, N);
 }
 let lastRegion = null, vaultT = 0, stepT = 0;
 async function roadIntro(i) {
@@ -1836,7 +1847,7 @@ function checkShrine() {
   if (flat(player.pos, TW_PLACES.shrine) < 15 && !UI.isBusy()) {
     const w = spawnWild('sylvara', 12, TW_PLACES.shrine.x, TW_PLACES.shrine.z - 2, { boss: true, story: true, aggroRange: 40, scale: 1.7 });
     w.zone = { x: TW_PLACES.shrine.x, z: TW_PLACES.shrine.z, r: 9 };
-    w.yaw = Math.atan2(player.pos.x - w.pos.x, player.pos.z - w.pos.z); shake = 0.8; SFX.play('roar');
+    w.yaw = Math.atan2(player.pos.x - w.pos.x, player.pos.z - w.pos.z); shake = 0.8; bossVoice(w);
     cutscene(async () => {
       const b = w.pos;
       await sayDuring('', t('d_sylvaraAppears'), shot(at(b.x + 5, 0.6, b.z + 9), at(b.x, 5, b.z), at(b.x + 2.5, 0.9, b.z + 6.5), at(b.x, 4.2, b.z), 4));
@@ -2085,7 +2096,7 @@ async function useSpot(o) {
   const { sp } = o; if (found()[sp.id] && sp.kind === 'chest') return;
   if (sp.kind === 'chest' && vaultLocked(sp)) { SFX.play('fail'); UI.toast(t('vaultGuarded'), 2200); return; }
   if (sp.kind === 'chest') {
-    found()[sp.id] = true; SFX.play('bond'); burstFx(V(sp.x, height(sp.x, sp.z) + 0.8, sp.z), '#ffd36e', 18, 0.1);
+    found()[sp.id] = true; SFX.play('chest'); burstFx(V(sp.x, height(sp.x, sp.z) + 0.8, sp.z), '#ffd36e', 18, 0.1);
     feat('chest');
     const n = VAULTS[sp.id] ? 3 : 2; addShards(n); gainXP(25); UI.toast(t('chestFound', { n }), 2400);
     addItem('potion', 1); if (VAULTS[sp.id]) addItem('ore', 2); else addItem('berry', 2);
@@ -2529,10 +2540,10 @@ function craftHtml() {
 function wireBag() {
   const M = $('menu-party'), on = (sel, fn) => M.querySelectorAll(sel).forEach(b => (b.onclick = () => fn(b))), again = () => { const y = $('menu').scrollTop; renderMenu(); $('menu').scrollTop = y; };
   on('[data-it]', b => { bagSel = b.dataset.it; again(); $('menu').scrollTop = 0; });
-  on('[data-q]', b => { const q = quick(), i = +b.dataset.q, was = q.indexOf(bagSel); if (was === i) return; if (was >= 0) q[was] = q[i]; q[i] = bagSel; state.quick = q; UI.renderItems(inv(), useItem); SFX.play('step'); save(); again(); });   // two slots swap, so nothing is lost
+  on('[data-q]', b => { const q = quick(), i = +b.dataset.q, was = q.indexOf(bagSel); if (was === i) return; if (was >= 0) q[was] = q[i]; q[i] = bagSel; state.quick = q; UI.renderItems(inv(), useItem); SFX.play('ui'); save(); again(); });   // two slots swap, so nothing is lost
   on('[data-act=use]', () => { if (ITEMS[bagSel].cat === 'fight') toggleMenu(); useItem(bagSel); if (phase === 'menu') again(); });
-  on('[data-act=wear]', () => { const g = gearOn(), w = ITEMS[bagSel].who; g[w] = g[w] === bagSel ? null : bagSel; SFX.play('bond'); save(); again(); });
-  on('[data-make]', b => { const r = RECIPES[+b.dataset.make], I = inv(); if (!atCamp() || !canMake(r, I)) return; for (const [k, n] of Object.entries(r.need)) I[k] -= n; addItem(r.id, r.n); if (ITEMS[r.id].cat === 'gear' && !gearOn()[ITEMS[r.id].who]) gearOn()[ITEMS[r.id].who] = r.id; SFX.play('quest'); save(); again(); });
+  on('[data-act=wear]', () => { const g = gearOn(), w = ITEMS[bagSel].who; g[w] = g[w] === bagSel ? null : bagSel; SFX.play('gear'); save(); again(); });
+  on('[data-make]', b => { const r = RECIPES[+b.dataset.make], I = inv(); if (!atCamp() || !canMake(r, I)) return; for (const [k, n] of Object.entries(r.need)) I[k] -= n; addItem(r.id, r.n); if (ITEMS[r.id].cat === 'gear' && !gearOn()[ITEMS[r.id].who]) gearOn()[ITEMS[r.id].who] = r.id; SFX.play('craft'); save(); again(); });
 }
 function renderMenu() {
   const L = getLang();
@@ -2619,6 +2630,7 @@ function shot(fromPos, fromLook, toPos, toLook, dur) {
 }
 function skipCutscene() { if (document.getElementById('skipcut').classList.contains('hidden') || cutSkip) return; cutSkip = true; UI.setSkip(true); if (camShot) { const r = camShot.res; camShot = null; r && r(); } }
 addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'Enter') skipCutscene(); });
+addEventListener('click', e => { if (e.target.closest && e.target.closest('button') && !e.target.closest('[data-act], [data-make], [data-q]')) SFX.play('ui'); }, true);
 $('skipcut').addEventListener('click', e => { e.stopPropagation(); skipCutscene(); });
 async function cutscene(fn) {
   const prev = phase === 'cutscene' ? 'play' : phase;
@@ -2826,7 +2838,7 @@ function updatePlayer(dt) {
   for (const n of npcs) if (n.cond()) resolveCollisions(player.pos, 0.4, [{ x: n.pos.x, z: n.pos.z, r: 0.5 }]);
   // jump arc: up fast, a short float at the top, down a little faster; the legs tuck in the air
   const wasUp = player.jy > 0; jumpStep(player, dt);
-  if (wasUp && !player.jy) { SFX.play('step'); ringFx(player.pos, 0.6, '#e8dcc0', 0.25); }
+  if (wasUp && !player.jy) { SFX.play('land'); ringFx(player.pos, 0.6, '#e8dcc0', 0.25); }
   const ud = player.obj.userData;
   // swimming: the body leans forward so the walk becomes a kick, head just above the surface; treading water when still
   const leanWant = swim ? (player.speed > 0.3 ? 1.22 : 0.2) : 0;
@@ -2902,7 +2914,7 @@ function handleActions() {
   if (P.has('bag')) useItem('bag');
   for (let i = 0; i < 5; i++) if (P.has('q' + i) && quick()[i]) useItem(quick()[i]);
   if (P.has('strike')) heroStrike(); if (input.tap && !UI.isBusy() && clickStrike(input.tap)) input.tap = null;
-  if (P.has('jump') && !player.jy && !riding && !player.sitOn && !UI.isBusy() && WATER_Y - height(player.pos.x, player.pos.z) < 0.5) { player.jv = 6.4; player.jy = 0.001; SFX.play('step'); }   // jump: about a metre high
+  if (P.has('jump') && !player.jy && !riding && !player.sitOn && !UI.isBusy() && WATER_Y - height(player.pos.x, player.pos.z) < 0.5) { player.jv = 6.4; player.jy = 0.001; SFX.play('step', 'grass'); }   // jump: about a metre high
   if (P.has('dodge') && (player.rollT || 0) <= -0.35 && !player.swim) {   // the hero rolls too: quick, safe, in the way you're moving
     player.invT = Math.max(player.invT || 0, 0.45); player.rollT = ROLL_T;
     const mv = moveVector(); const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
@@ -2975,7 +2987,7 @@ function frame() {
   if (phase === 'play' && !UI.isBusy()) {
     switchCd -= dt; interactCd -= dt; autosaveT += dt; echoCd -= dt; comboT -= dt;
     checkTravel(); findCamps(); checkIndex(dt); checkShrine(); checkAshveil(); updateQuestItems(dt); updateHerds(dt); updateCritters(dt); updateSpots();
-    SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss));
+    SFX.battle(!!(engaged && engaged.state === 'aggro'), !!(engaged && engaged.boss)); if ((placeT -= dt) <= 0) { placeT = 0.6; soundPlace(); }
     updatePlayer(dt); updateHero(dt); updateThrown(dt); autoFight(dt); updateComp(dt); updateTrail(dt); updateEvents(dt); updateFishing(); updateRace(dt); for (const f of fxUpd) f(elapsed); updateBurst(dt); updateDungeons(dt); updateBodies(); treatT -= dt; if ((rivalT -= dt) <= 0) { rivalT = 0.5; rivalCheck(); } if ((vaultT -= dt) <= 0) { vaultT = 1; updateVaults(); }
     player.invT = (player.invT || 0) - dt; player.rollT = (player.rollT || 0) - dt;
     if (player.rollT > 0) { const nx = player.pos.clone().addScaledVector(player.rollDir, 8.2 * dt); if (walkable(nx.x, nx.z) && canWalkZ(nx.x, nx.z)) player.pos.copy(nx);
@@ -2991,8 +3003,9 @@ function frame() {
       drawMinimap(player.pos.x, player.pos.z, camYaw, player.yaw, marks, phase === 'play'); }
     // footsteps in time with the walk, and birds in the green lands now and then
     if (player.speed > 0.5) { stepT -= dt * player.speed; if (stepT <= 0) { stepT = 2.6;
-      const h = height(player.pos.x, player.pos.z), surf = inAshveil(player.pos.z) ? 'ash' : h < WATER_Y + 0.25 ? 'water' : h < 0.6 && player.pos.z > 20 ? 'sand' : 'grass'; SFX.play('step', surf); } }
-    if (!engaged && !inAshveil(player.pos.z) && Math.random() < dt * 0.06) SFX.play('bird');
+      const h = height(player.pos.x, player.pos.z), surf = dgn || inAshveil(player.pos.z) ? 'ash' : h < WATER_Y + 0.25 ? 'water' : h < 0.6 && player.pos.z > 20 ? 'sand' : 'grass'; SFX.play('step', surf); } }
+    if (!engaged && !dgn && !inAshveil(player.pos.z) && Math.random() < dt * 0.06) SFX.play('bird');
+    if (!engaged && Math.random() < dt * 0.09) { const near = wilds.filter(w => w.state === 'wander' && flat(w.pos, player.pos) < 18), w = near[Math.floor(Math.random() * near.length)]; if (w) SFX.kin(w.species, flat(w.pos, player.pos), 0.6); }   // wild Kin call to each other
     // a fight you walked (or were carried) far away from ends: the far Kin calms down and the camera lets go
     if (engaged && flat(engaged.pos, player.pos) > 28 && !engaged.boss) { const w = engaged; engaged = null; if (w.state === 'aggro') { w.state = 'wander'; w.hp = w.maxHp; w.wind = null; clearTelegraph(w); } }
     if (!engaged && (state.php ?? 100) < 100) { state.php = Math.min(100, (state.php ?? 100) + dt * 2.5); UI.playerHp(state.php); }
@@ -3057,7 +3070,7 @@ frame();
   addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 })();
 window.__pbTap = ok => SFX.play(ok ? 'tap' : 'fail');
-window.__pb = { get pickObjs() { return pickObjs; }, colliders: () => world.colliders, heroStrike, throwItem, addItem, get shots() { return shots.length; }, inv, worn, atCamp, get tetherV() { return tether; }, cine, mirror, jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
+window.__pb = { SFX, get pickObjs() { return pickObjs; }, colliders: () => world.colliders, heroStrike, throwItem, addItem, get shots() { return shots.length; }, inv, worn, atCamp, get tetherV() { return tether; }, cine, mirror, jumpStep, rollPose, get engaged() { return engaged; }, TOWN_ROUTE, SPOTS, heal: healAll, autoFight, kinGoals, kinLog, fastTravel, findInteract, toggleMenu, SETTINGS, feat, cutscene, talk, npcs, choirScene, arriveScene, wildsList: () => wilds, DECKS, CAMPS, THREE, reachArms, engage, walkable, arenaStart: i => { arenaRun = { b: BRACKETS[i], i: 0 }; arenaNext(); }, rivalFight: id => { rivalRun = { r: RIVAL.find(q => q.id === id), i: 0 }; rivalNext(); }, lightBrazier, BENCHES, sitHero: (bi, si) => { const b = BENCHES[bi], st = b.seats[si]; player.sitOn = { b, st }; st.who = 'hero'; player.obj.userData.pose = 'sit'; }, setCamYaw: y => { camYaw = y; }, get camYaw() { return camYaw; }, camera, DUNGEONS, enterCave, leaveCave, dgnBoss, isNight, checkSets, tetherBurst, dgnState: () => dgn, toggleRide, startRace, RACES, arenaTalk, rivalMeet, RIVAL, startFishing, reelIn, cookMenu, fishState: () => fishing, raceState: () => race, riding: () => riding, hurtPlayer, makeRadiant, forceEvent: () => { eventT = 0; }, travel, talkThornwood, answerSylvara, world, awaken, askAwaken, callEcho, addShards, checkGrowth, state: () => state, save, get slot() { return slot; }, get phase() { return phase; }, player, get wilds() { return wilds; }, get comp() { return comp; }, startPlay, spawnWild, useMove, tryBond, removeWild, AV: AV_PLACES, respawnBram: respawnBramKin, npcs, makeElite, renderer, scene, get quality() { return quality + (autoMode ? ' auto ' : ' manual ') + resScale.toFixed(2) + ' ' + renderer.getPixelRatio().toFixed(2); } };
 // "Try it" in My workplace opens the game with window.__try = { name }: it starts at once beside that creation. Nothing is saved.
 if (window.__try) {
   const c = creations.find(q => q && q.home && q.e.name === window.__try.name) || null;

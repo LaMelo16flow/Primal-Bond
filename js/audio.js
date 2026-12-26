@@ -1,4 +1,5 @@
-// Primal Bond — sound effects and music, synthesized live with the Web Audio API (no audio files needed)
+// Primal Bond — sounds and music. Recorded files (audio/, made with ElevenLabs) are used when they are loaded;
+// until then, or if a file is missing, a simple sound is made live with the Web Audio API.
 let ctx = null, master = null, musicBus = null, sfxBus = null, noiseBuf = null;
 let muted = false;
 try { muted = localStorage.getItem('pb_muted') === '1'; } catch (e) {}
@@ -7,21 +8,21 @@ export function start() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   ctx = new AC();
-  master = ctx.createGain(); master.gain.value = muted ? 0 : VOL.master; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : VOL.master; const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = 0.002; lim.release.value = 0.15; const trim = ctx.createGain(); trim.gain.value = 0.85; master.connect(lim); lim.connect(trim); trim.connect(ctx.destination);   // many loud sounds at once never crackle
   musicBus = ctx.createGain(); musicBus.gain.value = 0.4 * VOL.music; musicBus.connect(master);
   sfxBus = ctx.createGain(); sfxBus.gain.value = 0.8 * VOL.sfx; sfxBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   setInterval(schedule, 90);
-  initRecorded();
+  initRecorded(); loadSamples();
   if (pendingTrack) music(pendingTrack);
 }
 // ---------- recorded music (audio/*.mp3, made with ElevenLabs) ----------
 // Plays over the music volume; the live synth music is only a fallback if the files can't load.
 const REC = {}; let recOk = false, recBase = null;
 function initRecorded() {
-  for (const n of ['town', 'wild', 'battle', 'waves']) {
-    const a = new Audio('audio/' + n + '.mp3'); a.loop = true; a.preload = 'auto';
+  for (const n of ['town', 'wild', 'battle', 'waves', 'boss', 'ash', 'cave']) {
+    const a = new Audio('audio/' + n + '.mp3'); a.loop = true; a.preload = ['boss', 'ash', 'cave'].includes(n) ? 'none' : 'auto';
     const g = ctx.createGain(); g.gain.value = 0;
     try { ctx.createMediaElementSource(a).connect(g); g.connect(n === 'waves' ? sfxBus : musicBus); } catch { return; }
     a.addEventListener('canplaythrough', () => { recOk = true; }, { once: true });
@@ -30,10 +31,10 @@ function initRecorded() {
 }
 function recMix() {
   if (!ctx || !REC.town) return;
-  const want = inBattle ? 'battle' : recBase;
+  const want = inBattle ? (inBoss ? 'boss' : 'battle') : placeTrack || recBase;
   for (const [n, r] of Object.entries(REC)) {
-    const on = n === 'waves' ? recBase === 'town' && !inBattle : n === want;
-    const vol = n === 'waves' ? 0.5 : n === 'battle' ? 1.1 : 1.3;
+    const on = n === 'waves' ? recBase === 'town' && !inBattle && !placeTrack : n === want;
+    const vol = n === 'waves' ? 0.5 : n === 'battle' || n === 'boss' ? 1.1 : 1.3;
     r.g.gain.setTargetAtTime(on && !muted ? vol : 0, ctx.currentTime, 0.6);
     if (on && r.a.paused) r.a.play().catch(() => {});
     if (!on && !r.a.paused) setTimeout(() => { if (r.g.gain.value < 0.02) r.a.pause(); }, 3000);
@@ -66,6 +67,45 @@ export function setMuted(m) {
   muted = m; try { localStorage.setItem('pb_muted', m ? '1' : '0'); } catch (e) {}
   if (master) master.gain.setTargetAtTime(m ? 0 : VOL.master, ctx.currentTime, 0.05);
 }
+
+// ---------- recorded sounds ----------
+const SMP = {}, FILES = 'awaken bell bigshot bomb bond c_bloom c_dawn c_forge c_grief c_storm c_tide calm cast_line chest combo craft crit dodge drink fail gear goal hit hurt k_ashwisp k_bastion k_fawnroot k_geyserpup k_gloamkit k_kharnling k_magmaw k_mossgrim k_quartzback k_solflare k_solvyrm k_sylvara k_thalossk k_thornling k_umbrisk k_vaelynx land net quest roar shard slam step_ash step_grass step_sand step_water swing ui warn'.split(' ');
+async function loadSamples() {
+  const q = FILES.slice(), one = async () => { while (q.length) { const n = q.shift(); try { const f = await fetch('audio/sfx/' + n + '.mp3'); if (f.ok) SMP[n] = await ctx.decodeAudioData(await f.arrayBuffer()); } catch (e) { /* the live sound stays */ } } };
+  await Promise.all([one(), one(), one()]);
+}
+function sample(n, vol = 0.5, rate = 1, at = 0) {
+  if (!SMP[n]) return false;
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = SMP[n]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); g.connect(sfxBus); s.start(ctx.currentTime + at); return true;
+}
+// name: [volume, how much the pitch may change from one time to the next]
+const MIX = { hit: [0.5, 0.14], crit: [0.6, 0.1], swing: [0.32, 0.12], bigshot: [0.55, 0.05], hurt: [0.6, 0.1], dodge: [0.5, 0.1], slam: [0.62, 0.08], bomb: [0.75, 0.08], net: [0.6, 0.05], warn: [0.42, 0.04], roar: [0.8, 0.05],
+  ui: [0.35, 0.06], tap: [0.35, 0.06, 'ui'], near: [0.2, 0, 'ui'], bond: [0.42, 0], calm: [0.4, 0], shard: [0.36, 0.05], quest: [0.5, 0], goal: [0.4, 0], fail: [0.4, 0.03], combo: [0.38, 0.04], awaken: [0.75, 0],
+  craft: [0.6, 0], drink: [0.6, 0.03], gear: [0.7, 0.04], land: [0.4, 0.1], cast_line: [0.6, 0.05], bell: [0.8, 0], chest: [0.65, 0] };
+const STEP = { grass: 0.2, sand: 0.22, ash: 0.2, water: 0.32 }, CASTV = { forge: 0.5, dawn: 0.34, grief: 0.5, storm: 0.42, tide: 0.45, bloom: 0.5 };
+const vary = v => 1 + (Math.random() - 0.5) * 2 * v;
+
+// a Kin's own voice. far: metres from the hero; loud: 0 to 1
+let lastCry = -9;
+export function kin(species, far = 0, loud = 1, wait = 0) {
+  if (!ctx || muted || ctx.currentTime - lastCry < 0.35) return; const big = species === 'kharnox', n = big ? 'roar' : 'k_' + species, v = 0.62 * loud / (1 + (far / 7) ** 2);
+  if (v < 0.02 || !SMP[n]) return; lastCry = ctx.currentTime; sample(n, v, vary(0.07), wait);
+}
+
+// ---------- the place: its own music, and nature around you ----------
+let placeTrack = null; const AMB = {};
+export function place(track, nature) {   // nature: { forest: 0.4, rain: 0.6, ... }
+  if (!ctx) return; if (track !== placeTrack) { placeTrack = track; recMix(); }
+  for (const n of new Set([...Object.keys(AMB), ...Object.keys(nature)])) {
+    const v = nature[n] || 0; let a = AMB[n];
+    if (!a) { if (!v) continue; a = AMB[n] = { g: ctx.createGain(), s: null }; a.g.gain.value = 0; a.g.connect(sfxBus);
+      fetch('audio/amb/' + n + '.mp3').then(f => f.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { a.b = b; }).catch(() => {}); }
+    if (a.b && v && !a.s) { a.s = ctx.createBufferSource(); a.s.buffer = a.b; a.s.loop = true; a.s.connect(a.g); a.s.start(); }
+    if (a.v !== v) { a.v = v; a.g.gain.setTargetAtTime(v, ctx.currentTime, 1.2); a.quiet = ctx.currentTime + 8; }
+    if (!v && a.s && ctx.currentTime > a.quiet) { a.s.stop(); a.s.disconnect(); a.s = null; }
+  }
+}
+export const state = () => ({ loaded: Object.keys(SMP).length, of: FILES.length, placeTrack, playing: Object.entries(REC).filter(([, r]) => !r.a.paused).map(([n]) => n), nature: Object.entries(AMB).filter(([, a]) => a.s).map(([n, a]) => n + ' ' + a.v) });
 
 // ---------- building blocks ----------
 function tone(freq, dur, { type = 'sine', vol = 0.3, at = 0, slide = 0, bus = sfxBus, attack = 0.005, detune = 0 } = {}) {
@@ -117,12 +157,17 @@ const FX = {
   step: surf => surf === 'water' ? noise(0.12, { vol: 0.05, freq: 2400, q: 0.8 })
     : noise(0.07, { vol: surf === 'sand' || surf === 'ash' ? 0.06 : 0.035, freq: surf === 'sand' ? 3200 : surf === 'ash' ? 1800 : 900, q: 1.2 }),
   bird: () => [0, 0.09, 0.2].forEach((a, i) => tone(2600 + Math.random() * 900, 0.07, { type: 'sine', vol: 0.03, at: a, slide: i % 2 ? 0.8 : 1.25 })),                                                          // something to do here
+  swing: () => noise(0.22, { freq: 600, sweep: 6, vol: 0.2, q: 3 }), bigshot: () => FX.goal(), bomb: () => FX.slam(), net: () => FX.bond(), craft: () => FX.quest(), drink: () => FX.bond(), gear: () => FX.tap(), land: () => FX.step('grass'), cast_line: () => FX.tap(), bell: () => FX.slam(), chest: () => FX.bond(),
   ui: () => tone(660, 0.06, { type: 'triangle', vol: 0.08 }),
 };
 let lastPlay = {};
 export function play(name, lineage) {
   if (!ctx || muted) return;
   const now = ctx.currentTime; if (lastPlay[name] && now - lastPlay[name] < 0.04) return; lastPlay[name] = now;
+  if (name === 'step' && sample('step_' + lineage, STEP[lineage] || 0.2, vary(0.12))) return;
+  if (name === 'cast' && sample('c_' + lineage, CASTV[lineage] || 0.45, vary(0.08))) return;
+  if (name === 'bird' && AMB.forest && AMB.forest.b) return;   // the recorded forest has real birds
+  const M = MIX[name]; if (M && sample(M[2] || name, M[0], vary(M[1]))) return;
   if (name === 'cast') return (CAST[lineage] || CAST.bloom)();
   if (FX[name]) FX[name](lineage);
 }
@@ -142,7 +187,7 @@ export function music(name) {
   track = REC.town ? null : TRACKS[name] || null; step = 0; nextTime = ctx.currentTime + 0.1;
   recMix();
 }
-export function battle(b, boss) { if (b !== inBattle) { inBattle = b; inBoss = boss; recMix(); } inBoss = boss; }
+export function battle(b, boss) { if (b !== inBattle || (b && boss !== inBoss)) { inBattle = b; inBoss = boss; recMix(); } }
 function schedule() {
   if (!ctx || !track || muted) return;
   const spb = 60 / track.bpm / 2;                       // eighth notes

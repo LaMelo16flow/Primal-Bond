@@ -90,3 +90,8 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - Fixed while testing: the hurt timer never ran down, so the hero could not attack after the first hit; the sweeping arcs were turned 90 degrees
 - Tests: `items.py` 12 checks passed; monkey, controller, save, text size passed; texts 587/587. Speed the same as 0.40 side by side (three runs each, 26 FPS average on a slow machine that day; 0.39 measured 34)
 - `story.py`: all steps passed except one missed Corin win; six repeats of that fight recorded it every time. Likely the test clicking early, not proven
+
+## Iteration: 0.42.0 (2026-12-26), recorded sounds
+
+- Tests: `sound.py` in Chromium: 53 of 53 files load, right music and nature in each place, no clipping with seven loud sounds at once (peak 0.76), silent when muted. monkey.py 0 errors. Speed at Minimum 35 and 45 FPS
+- Limits: checked by measurement and spectrogram, not by ear; the owner still has to listen. story.py was not repeated
