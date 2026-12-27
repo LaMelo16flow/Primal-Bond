@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.44.0 (2026-12-26)
+
+- New ways to win a Kin: climb the big ones and hold on, play chase, walk up quietly, stand your ground, or offer food
+- Sneak with Z and win a Kin without a fight
+- Seven giant Kin rule their own places; win them and ride them
+- Kin now come in all sizes, from tiny to giant
+
 ## 0.43.0 (2026-12-26)
 
 - Kin move, stand and attack in a more natural way

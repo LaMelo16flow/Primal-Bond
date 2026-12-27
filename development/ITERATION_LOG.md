@@ -102,3 +102,9 @@ Carried forward (not a pass condition): splitting `main.js` into modules; it is 
 - `walls.py`: 7 empty solids before; the 3 it still flags are mushrooms that are really there (photographed), plus one buried stone since removed
 - Found while testing: a missing import hid the message after a win; a won fight paid nothing unless you bonded or knocked the Kin out; the arrow pointed back to a gate you had passed
 - Limits: not tested on a real graphics card or Windows PC. The message at the edge of the sea was not seen in the test. Boss balance with the extra strength was only checked by the story bot
+
+## Iteration: 0.44.0 (2026-12-26), taming, giants and sizes
+
+- Tests: `tame.py` wins a Kin in every way with real key presses, all seven giants appear, sneaking works from behind and not from the front; thrown off a giant, second try, won; sizes and giants kept after save and reload; story.py to the end, monkey 0 errors, items 12 of 12, coast 47 FPS at Minimum
+- Found while testing: the chase could not be won, riders sat on the heads, giants stood among trees
+- Limits: played by a bot, so how hard and how fun it feels needs a person. Giant health was raised by half after the last fight test. Not tested on a real graphics card or Windows PC

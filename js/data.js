@@ -247,7 +247,9 @@ export function kinMoves(k) {
   if (s >= 1 && k.path === 'calm' && MOVES[m[2]].kind === 'heal') m[2] = SPECIES[k.species].moves[0]; // no double heal
   return m;
 }
-export function kinScale(k) { const s = kinStage(k); return s ? AWAKEN[s].scale : 1; }
+export function kinScale(k) { const s = kinStage(k); return Math.min(3.2, (s ? AWAKEN[s].scale : 1) * (k.size || 1)); }
+// a big body is tougher and hits harder but is slower; a tiny one is quick
+export const sizeStats = s => { s = Math.max(0.5, Math.min(3, s || 1)); return { hp: s ** 0.6, atk: s ** 0.3, spd: s ** -0.22 }; };
 // requirement for the next Awakening (or null when fully awakened)
 export function nextAwaken(k) { const s = kinStage(k); return s >= 2 ? null : AWAKEN[s + 1]; }
 // 'ok' | 'shards' (only shards missing) | null
@@ -264,7 +266,7 @@ export function statsFor(speciesId, level, stage = 0, path = null) {
 }
 // every battle won makes a Kin 1% stronger for good (up to 30%), on top of its levels
 export const WIN_MAX = 30, winMult = k => 1 + Math.min(WIN_MAX, k.wins || 0) * 0.01;
-export const kinStats = k => { const s = statsFor(k.species, k.level, kinStage(k), k.path || null), m = winMult(k); return { maxHp: Math.round(s.maxHp * m), atk: s.atk * m, def: s.def * m, spd: s.spd }; };
+export const kinStats = k => { const s = statsFor(k.species, k.level, kinStage(k), k.path || null), m = winMult(k); const z = sizeStats(k.size); return { maxHp: Math.round(s.maxHp * m * z.hp), atk: s.atk * m * z.atk, def: s.def * m, spd: s.spd * z.spd }; };
 export function xpToNext(level) { return 20 + level * 15; }
 export function makeKin(speciesId, level = 5) {
   const st = statsFor(speciesId, level);

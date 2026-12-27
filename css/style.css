@@ -320,3 +320,16 @@ body.automoves #moves { transform: translateX(-50%) scale(.74); transform-origin
 #mark svg { filter: drop-shadow(0 1px 3px rgba(0,0,0,.6)); }
 .pmem .xp { height: 4px; margin-top: 3px; border-radius: 3px; background: rgba(0,0,0,.45); overflow: hidden; }
 .pmem .xp i { display: block; height: 100%; background: #8fd8ff; }
+
+/* taming a Kin in the world: what to do, how far along, and the balance bar when you ride it out */
+#tame { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(600px, 88vw); padding: 6px 16px 8px; text-align: center; color: #fff6e0; background: rgba(28, 20, 40, .82); border: 2px solid #ffd36e; border-radius: 12px; pointer-events: none; }
+#tame.hidden, #tame .hidden { display: none; }
+#tame .tt { font-weight: bold; font-size: calc(18px * var(--ts, 1)); color: #ffe08a; }
+#tame .th { font-size: calc(15px * var(--ts, 1)); margin-top: 6px; }
+#tame .tp { height: 8px; margin-top: 8px; border-radius: 5px; background: rgba(0,0,0,.5); overflow: hidden; }
+#tame .tf { display: block; height: 100%; width: 0; background: #8fe07a; }
+#tame .tb { position: relative; height: 24px; margin-top: 4px; border-radius: 12px; background: linear-gradient(90deg, #c8402e 0 14%, #6a5a3a 30%, #3f7a4a 42% 58%, #6a5a3a 70%, #c8402e 86%); }
+#tame .td { position: absolute; top: 1px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: #fff6e0; box-shadow: 0 1px 4px #000; }
+#tame .td.bad { background: #ffb02a; }
+#tame .ta { position: absolute; top: -2px; transform: translateX(-50%); font-size: 22px; line-height: 24px; font-weight: bold; color: #fff; text-shadow: 0 0 4px #000; }
+body.taming #items, body.taming #moves, body.taming #tether, body.taming #prompt { visibility: hidden; }

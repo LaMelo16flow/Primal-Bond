@@ -527,3 +527,12 @@ First playable build.
 - Levels: a won battle pays when the wild Kin is calmed or driven off (before, only a bond or a knockout paid). Partner 100%, Echo 60%, others 35%. Each win makes the partner 1% stronger, up to 30%
 - Camps: send up to three Kin to work from the camp fire menu; they gather by Lineage while you play. The partner gathers plants and ore near you
 - Tests: `walls.py`, `kinstrips.py`, `roam43.py`
+
+## v0.44.0 — 2026-12-26: taming, giants and sizes
+
+- The owner chose: climb on and hold on, sneak and surprise, each Kin its own way, giant Kin you can tame, sizes from tiny to giant
+- `js/tame.js`: ways are climb (size 1.45 and up), chase, quiet, stand and food (`wayOf`). Rings stay for the story, trainers, Hollow Kin and when you have no gift. `__pbAutoBond` skips the ways in the story test; `__pbTameReal` plays them
+- Sneaking: Z, slow and low. Kin notice you in front, not behind (`w.notice`). Close and unseen: E surprises it
+- Sizes: `k.size` 0.58 to 1.85 for wild Kin, saved, changes health, attack and speed (`sizeStats`); reach grows with the body (`wide`)
+- `GIANTS` in `main.js`: seven stone circles on the flattest open ground near a wanted place, kept in `state.giants` ('mine', or the time it was driven off; back after ten minutes). T can point to the nearest one
+- Tests: `tame.py`

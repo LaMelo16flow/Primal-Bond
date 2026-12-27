@@ -31,6 +31,7 @@ export function validate(s, species, fresh) {
     c.trust = num(k.trust, 10, 0, 100); c.stage = Math.round(num(k.stage, 0, 0, 2));
     if (c.path !== null && c.path !== 'calm' && c.path !== 'fury') c.path = null;
     for (const f of ['level', 'xp', 'hp', 'trust', 'stage']) if (c[f] !== k[f]) fixed++;
+    if (k.size !== undefined) c.size = num(k.size, 1, 0.5, 3);
     party.push(c);
   }
   if (!party.length) return null; // no partner: nothing to continue
